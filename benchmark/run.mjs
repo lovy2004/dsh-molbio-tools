@@ -32,7 +32,7 @@ import { PROFILE_NAME } from './profile.mjs';
 import { changedFiles, resolveChanged } from './changed.mjs';
 import { foldEvents, loadTasks, renderInstruction, scoreSuiteOffline, scoreTrace, tasksForTier } from './score.mjs';
 import { makeWorkspace } from './tools.mjs';
-import { FIXTURES } from './sequences.mjs';
+import { FIXTURES, v28EditReadsFasta } from './sequences.mjs';
 
 /**
  * The workspace files a task's tools read but no `fixtures` entry declares.
@@ -52,6 +52,8 @@ const FILE_FIXTURES = {
   'chart-volcano': { 'de.csv': FIXTURES.DE_CSV },
   'chart-heatmap': { 'expression.tsv': FIXTURES.HEATMAP_TSV },
   'fastq-trim': { 'reads.fq': FIXTURES.TRIM_FASTQ_TEXT },
+  // Long, repeat-rich reads: inline them and the model retypes them (and drops a base).
+  'editing-outcome': { 'reads.fa': v28EditReadsFasta() },
 };
 
 /** Where reports land. Gitignored: a report is a measurement, not a source. */

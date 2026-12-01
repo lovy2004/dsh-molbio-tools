@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { FIXTURES, NAMED_SEQUENCES, QPCR_TEMPLATE, makeTemplate, reverseComplementOf } from './sequences.mjs';
+import { FIXTURES, V28_EDIT_READS, V28_EDIT_REF, NAMED_SEQUENCES, QPCR_TEMPLATE, makeTemplate, reverseComplementOf } from './sequences.mjs';
 
 /** The committed GenBank fixture's text, read once at module scope. */
 const GENBANK_TEXT = readFileSync(
@@ -43,13 +43,7 @@ const V28_ASSEMBLY_READS = [
   { name: 'r2', sequence: V28_ASSEMBLY_REF.slice(150, 370) },
   { name: 'r3', sequence: 'TCCATGTTCGGTATAAACATTGCTGGTCCCTACGTTATCATCAGCTCAAAGTCACCACCCAACTACGCTTTAAGGTAATGTCGCCTTGACAATTCAGTTCCAAACCACGGTTGTCCTCCA' },
 ];
-const V28_EDIT_REF = 'ATG' + 'GCT'.repeat(30) + 'TAA';
-const V28_EDIT_READS = [
-  { name: 'wt1', sequence: V28_EDIT_REF },
-  { name: 'wt2', sequence: V28_EDIT_REF },
-  { name: 'del', sequence: V28_EDIT_REF.slice(0, 3) + V28_EDIT_REF.slice(6) },
-  { name: 'sub', sequence: V28_EDIT_REF.slice(0, 3) + 'A' + V28_EDIT_REF.slice(4) },
-];
+
 /** The plasmid sequence, loaded once per offline run. */
 let puc118;
 

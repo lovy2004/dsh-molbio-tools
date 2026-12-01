@@ -1,6 +1,6 @@
 {
   "name": "dsh-molbio-tools",
-  "version": "0.28.0",
+  "version": "0.28.1",
   "description": "Zero-dependency molecular-biology plugin bundle for the DeepSeek Harness: sequence analysis, primer design (incl. cross-intron qPCR primers, TaqMan hydrolysis/MGB probes with ordering CSV and multiplex compatibility, duplex thermodynamics (ΔH/ΔS/ΔG37/Tm with hairpin and dimer checks)), in-silico PCR, cloning simulation, SnapGene .dna parsing and plasmid maps, Sanger verification, protein tools (incl. helical wheel, hydropathy and charge-pH plots), methylation-aware restriction analysis with double-digest buffer checks, qPCR analysis and plotting, multiple sequence alignment that conserves every input residue, conservation analysis, sequence logos, codon-usage analysis, phylogenetic trees with bootstrap support, Newick I/O and long-name label wrapping, CpG-island/GC-skew composition analysis, k-mer dotplots, read-level FASTQ QC, vector/adapter contamination screening, FASTQ trimming/filtering, batch file analysis with CSV export, silent restriction-site mutagenesis, family-aware CRISPR gRNA design (SpCas9/SaCas9/Cas12a/Cas13) with off-target search, an opt-in hand-off that shows a generated plot to the model as an attached image, plus a browser-side right-sidebar panel (plasmid maps, sequence logos, and a rotatable realistic 3D ball-and-stick/space-filling preview of PDB/mmCIF/SDF structures drawn in the Web GUI) and a literature/protocol/experiment record system.",
   "type": "module",
   "main": "index.mjs",
@@ -17,9 +17,10 @@
   },
   "scripts": {
     "build:client": "node build/client-bundle.mjs",
-    "test": "node --run test:unit && node test/contract.mjs && node test/drift-probe.mjs && node test/preset-health.mjs && node test/release.mjs && node test/benchmark-profile.mjs && node test/benchmark-score.mjs && node test/benchmark-coverage.mjs && node test/benchmark-changed.mjs && node --run bench:offline",
+    "test": "node --run test:unit && node test/prompt.mjs && node test/contract.mjs && node test/drift-probe.mjs && node test/preset-health.mjs && node test/release.mjs && node test/benchmark-profile.mjs && node test/benchmark-score.mjs && node test/benchmark-coverage.mjs && node test/benchmark-changed.mjs && node --run bench:offline",
     "test:unit": "node test/smoke.mjs && node test/svgpng.mjs && node test/svgio.mjs && node test/charts.mjs && node test/structure.mjs && node test/client.mjs && node test/panel-render.mjs && node test/map-card.mjs && node test/client-mount.mjs",
     "test:smoke": "node test/smoke.mjs",
+    "test:prompt": "node test/prompt.mjs",
     "test:svgpng": "node test/svgpng.mjs",
     "test:charts": "node test/charts.mjs",
     "test:svgio": "node test/svgio.mjs",

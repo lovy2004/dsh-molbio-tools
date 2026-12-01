@@ -10,6 +10,63 @@
   改为按**包名**引用后模块缓存问题随之消失——没有拷贝，也就没有需要保持同步的版本目录。
   下文历史条目里出现的 `vN` 目录保持原样，作为当时的记录。
 
+## [0.28.1] — 2026-12-01（提示面受测化 + 文件输入收敛 + 判分口径修正）
+
+**工具数 72 不变，benchmark 73 题不变。** 这一版全部是 0.28.0 之后的提示词与工具接口修复：`prompt` 面
+第一次成为受测产物，四个工具补齐了文件输入/输出边界，三处 benchmark 判分口径被修正。没有新增工具，
+`engines`、preset 行清单与面板包均未改。
+
+### 1. 提示面（prompt）受测化
+
+- **`PROMPT_SECTION` 重写**：按问题路由（72 个工具全覆盖）+ 8 条硬规则 + 5 条约定；删掉 `(v19)`/`(v28)`
+  之类版本标记与重复段落；11,185 → 5,813 字符（预算 6,000），最长行 1,408 → 364 字符。
+- **新增 `test/prompt.mjs`**：段落预算 / 单行宽度 / 无版本标记 / 工具覆盖（双向）/ 与工具描述 ≥60 字符
+  逐字去重，五个不变量 + 五个突变实验（规则 9：守卫必须被证明会失败），已并入 `npm test`。
+- **描述去重与行为指引**：跨描述 ≥70 字符逐字重合 11 对 → 0 对；同时补进"一次调用拿全"、"报数而不只是
+  报路径"、"不要用 translate/脚本复核工具已算过的结果"等指引。
+
+### 2. 工具接口修复（来自 4 轮全量 benchmark 的逐题会话复盘）
+
+- **`molbio_parse_genbank` 新增 `path`**：此前只收内联文本，逼模型读文件再重打，实测产生 3163 bp 的转录错误
+  并丢失 `complement()`；现在与 `molbio_parse_snapgene` 一样直接吃文件。
+- **`molbio_align` 新增 `path1`/`path2`**，并识别 FASTA / GenBank（`LOCUS`）/ SnapGene `.dna`：两条长序列的
+  一致性比对从「extract_region ×4 + pwsh 比字符串」收敛为一次调用。
+- **`molbio_editing_outcome` 的 `paths` 支持多记录 FASTA**：此前会把整份 `reads.fa` 当成单条 trace 拒绝
+  （`a trace is a single read`）。
+- **`molbio_pcr_simulate`** 对 5' 克隆尾给出明确诊断（整条引物匹配、尾不退火），描述同步；克隆引物设计后
+  的"验证"不再显示成假的 `no product`。
+- **`molbio_verify_sanger`**：trace 长于参考直接拒绝；比对窗小于参考全长时输出 **PARTIAL** 说明；等长时
+  提示改用 `molbio_align`（此前 1221/3162 bp 的局部窗口会报 `verdict: match`）。
+- **`molbio_conservation`** 超 3000 bp 的错误信息指向 `molbio_align`。
+- **`molbio_enzyme_lookup` 新增 `only_cutting`**。
+- **`molbio_restriction_sites`**：`enzymes: ["common"]` 默认只列真正切开的酶（`only_cutting: false` 可看全表），
+  103 个酶的刷屏消失；`test/smoke.mjs` 的契约断言同步覆盖两种模式。
+- **`molbio_clone_primers`** 渲染明确反向引物的"3' 结合段以订购方向给出"，避免把模板互补序列当引物。
+
+### 3. benchmark 与判分口径
+
+- **`editing-outcome` 改用 `reads.fa` fixture**：高重复的 96-mer 不再内联在指令里（序列上移到
+  `benchmark/sequences.mjs` 单一来源），从结构上消除转录误差。
+- **`taqman-assay` 不再钉死 #1 探针**：该探针只有 +0.44 °C 余量，与题面"probe 至少高出几度"自相矛盾；
+  模型改推一个真正达标的 assay 是正确行为。
+- **`methylation-block` / `fastq-trim`** 的判分正则接受等价表述（`usable`、表格形式的 "Reads 4 → 3"）。
+- **`benchmark/profile.mjs` 修复**：`yaml.dump`/`schema` 未定义导致 profile 生成直接崩溃；`loaderYaml` 现在
+  同时提供 `dump`（js-yaml + Include 的 `entryListSchema`，能往返 `!!js`）。
+
+### 4. 实测（单模型单日，样本不是保证）
+
+- 全量 73 题：**工具调用 257 → 217（重复调用 67 → 35）**，12.50M → 11.66M token；
+  `genbank-parse` 14 次/93.9s → **3 次/14.4s**，`clone-primers` 6 → 3 次，`intron-qpcr` 71 → 19s，
+  `multiplex-panel` 23 → 6 次，`codon-optimize` 16 → 4 次，`editing-outcome` 83 → 34s。
+- 保留一处真实模型失败：`restraint-simple-math`（10 µL × 50 mM / 500 µL 被模型算成 0.5 mM，正确是 1 mM）——
+  这是模型口算错误，不用提示词修饰。
+
+### 5. 文档
+
+- `docs/rules.md` 新增规则 10：提示面（段落 + 工具描述）是受测产物，有预算、覆盖与去重三条不变量。
+- 根包 `0.28.0 → 0.28.1`；面板包保持 `0.1.17`。
+
+---
 ## [0.28.0] — 2026-11-26（蛋白注释 + 格式互操作 + 测序判读：survey #13/#14/#21/#10/#27/#31）
 
 **工具数 65 → 72，benchmark 66 → 73 题（72/72 覆盖）。** 这一版把三条候选线一次做完：蛋白注释、

@@ -28,6 +28,22 @@ import { FIXTURES, reverseComplementOf } from './fixtures.mjs';
 
 export { FIXTURES, reverseComplementOf };
 
+/** The 96 bp reference of the v28 editing-outcome task. */
+export const V28_EDIT_REF = 'ATG' + 'GCT'.repeat(30) + 'TAA';
+
+/** Its four reads, derived from the reference so the ground truth cannot drift. */
+export const V28_EDIT_READS = [
+  { name: 'wt1', sequence: V28_EDIT_REF },
+  { name: 'wt2', sequence: V28_EDIT_REF },
+  { name: 'del', sequence: V28_EDIT_REF.slice(0, 3) + V28_EDIT_REF.slice(6) },
+  { name: 'sub', sequence: V28_EDIT_REF.slice(0, 3) + 'A' + V28_EDIT_REF.slice(4) },
+];
+
+/** The same reads as the FASTA file the task's workspace carries. */
+export function v28EditReadsFasta() {
+  return V28_EDIT_READS.map((read) => `>${read.name}\n${read.sequence}`).join('\n') + '\n';
+}
+
 /** Deterministic pseudo-random DNA (the generator `test/smoke.mjs` uses). */
 export function makeTemplate(n, seed = 42) {
   let s = seed;

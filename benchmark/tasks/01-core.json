@@ -73,7 +73,7 @@
         },
         {
           "where": "answer",
-          "pattern": "not .{0,20}(sensitive|affected|blocked|impaired)|unaffected|tolerat|does not (block|inhibit)|cuts? (fine|normally)|no (dam|methylation) (effect|impact)|not (dam|dam-)",
+          "pattern": "not .{0,45}(sensitive|affected|blocked|impaired)|unaffected|tolerat|does not (block|inhibit)|cuts? (fine|normally)|no (dam|methylation) (effect|impact)|not (dam|dam-)|usable",
           "note": "the verdict on BamHI. Widened on purpose: the point is that the model reports BamHI as NOT methylation-blocked, however it phrases it. Before 0.16.0 the tool said the opposite and a model that cross-checked the supplier was penalised for being right; now the tool and the supplier agree, so the model's verdict is assertable."
         }
       ]

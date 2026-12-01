@@ -312,8 +312,15 @@ function makeTemplate(n, seed = 42) {
 }
 
 {
-  const out = await run('molbio_restriction_sites', { sequence: 'G' + 'AATT'.repeat(0) + 'AATTCAAGCTTA', enzymes: ['common'] });
-  assert.ok(out.enzymes.length > 50);
+  // ["common"] means the WHOLE table, but the default answer is the enzymes that
+  // actually cut: printing 100+ "no sites" lines buries the one line that matters.
+  const sequence = 'G' + 'AATT'.repeat(0) + 'AATTCAAGCTTA';
+  const all = await run('molbio_restriction_sites', { sequence, enzymes: ['common'], only_cutting: false });
+  assert.ok(all.enzymes.length > 50);
+  const cutting = await run('molbio_restriction_sites', { sequence, enzymes: ['common'] });
+  assert.equal(cutting.checked, all.enzymes.length);
+  assert.ok(cutting.enzymes.every((entry) => entry.cut_positions.length > 0));
+  assert.ok(cutting.enzymes.length < all.enzymes.length);
 }
 
 {

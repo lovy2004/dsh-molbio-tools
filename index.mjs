@@ -661,7 +661,7 @@ const translateTool = define({
 
 const restrictionTool = define({
   name: 'molbio_restriction_sites',
-  description: 'Find restriction enzyme recognition sites in a sequence and compute the expected digestion fragments (linear or circular). Pass the enzyme names you care about, or ["common"] to scan every enzyme in the built-in table. Cut positions use the standard cut notation of each site (e.g. EcoRI G^AATTC).',
+  description: 'Find restriction enzyme recognition sites in a sequence and compute the expected digestion fragments (linear or circular). Pass the enzyme names you care about, or ["common"] to scan every enzyme in the built-in table. Cut positions use the standard cut notation of each site (e.g. EcoRI G^AATTC). With ["common"] only the enzymes that actually cut are listed — pass only_cutting: false for the full table, or name the enzymes you care about.',
   parameters: {
     type: 'object',
     required: ['sequence', 'enzymes'],
@@ -669,6 +669,7 @@ const restrictionTool = define({
       sequence: requiredString('DNA sequence to digest (IUPAC; ambiguous bases in the sequence are treated as no-match).'),
       enzymes: { type: 'array', items: { type: 'string' }, description: 'Enzyme names, or ["common"] for all built-in enzymes.' },
       circular: { type: 'boolean', description: 'True for circular DNA (plasmids): fragments wrap around the origin. Default false (linear).' },
+      only_cutting: { type: 'boolean', description: 'Report only enzymes that cut at least once. Defaults to true when `enzymes` is ["common"] (the whole table), which otherwise prints 100+ lines of "no sites"; pass false to see the full table.' },
     },
   },
   outputSchema: {
@@ -677,6 +678,8 @@ const restrictionTool = define({
     required: ['circular', 'enzymes'],
     properties: {
       circular: { type: 'boolean' },
+      only_cutting: { type: 'boolean' },
+      checked: { type: 'integer' },
       enzymes: {
         type: 'array',
         items: {
@@ -717,16 +720,22 @@ const restrictionTool = define({
         lines.push(`    ${enzyme.fragments.length} fragment(s): ${enzyme.fragments.join(', ')} bp`);
       }
     }
+    if (value.only_cutting === true && value.checked !== undefined && value.checked > value.enzymes.length) {
+      lines.push(`note: showing only the ${value.enzymes.length} of ${value.checked} enzyme(s) that cut; pass only_cutting: false for the full table`);
+    }
     return lines.join('\n');
   },
   execute(args) {
     const seq = normalizeSequence(args.sequence);
     let enzymes = args.enzymes;
     if (!Array.isArray(enzymes) || enzymes.length === 0) throw new MolbioInputError('enzymes must be a non-empty array of enzyme names');
-    if (enzymes.length === 1 && enzymes[0] === 'common') enzymes = ENZYME_NAMES;
+    const expandAll = enzymes.length === 1 && enzymes[0] === 'common';
+    if (expandAll) enzymes = ENZYME_NAMES;
     const circular = args.circular === true;
     const results = digest(seq, enzymes, circular);
-    return { circular, enzymes: results };
+    const onlyCutting = args.only_cutting ?? expandAll;
+    const kept = onlyCutting ? results.filter((entry) => entry.cut_positions.length > 0) : results;
+    return { circular, enzymes: kept, only_cutting: onlyCutting, checked: results.length };
   },
 });
 
@@ -771,6 +780,7 @@ const enzymeLookupTool = define({
       enzymes: { type: 'array', items: { type: 'string' }, description: 'Enzyme names to look up; omit (or pass ["common"]) for the whole table, sorted.' },
       sequence: { type: 'string', description: 'Optional sequence (IUPAC) to count cuts and compute fragment sizes on.' },
       circular: { type: 'boolean', description: 'Treat the sequence as circular for the fragment math (default false).' },
+      only_cutting: { type: 'boolean', description: 'Report only enzymes that cut the given sequence at least once (default false). Use it when looking for alternatives — the full table prints 100+ enzymes.' },
     },
   },
   outputSchema: {
@@ -803,10 +813,12 @@ const enzymeLookupTool = define({
       : ENZYME_NAMES;
     const sequence = args.sequence !== undefined && args.sequence !== '' ? normalizeSequence(args.sequence) : undefined;
     const circular = args.circular === true;
+    let entries = names.map((name) => enzymeCatalog(name, sequence, circular));
+    if (args.only_cutting === true && sequence !== undefined) entries = entries.filter((entry) => (entry.cuts ?? 0) > 0);
     return {
-      total: names.length,
+      total: entries.length,
       ...(sequence !== undefined ? { sequence_length: sequence.length, circular } : {}),
-      enzymes: names.map((name) => enzymeCatalog(name, sequence, circular)),
+      enzymes: entries,
     };
   },
 });
@@ -1204,7 +1216,7 @@ const PRIMER_SCHEMA = {
 
 const designPrimersTool = define({
   name: 'molbio_design_primers',
-  description: 'Design PCR primer pairs on a template sequence. Scans for forward and reverse primers that satisfy Tm (SantaLucia 1998 NN; defaults 50 mM Na+, 1.5 mM Mg2+, 200 nM primer — adjustable via na_mm/mg_mm/dntp_mm/primer_nm), GC content, length, GC clamp (0-3 consecutive G/C at the 3\' end), mononucleotide-run, end-stability and Primer3-style structural constraints — self-complementarity (local alignment score, match +1/mismatch -1/gap -0.25), hairpin folding Tm and primer-dimer Tm (default 47 °C each, from the same NN parameters) — then ranks pairs inside the amplicon window (lower penalty is better). v12: pass max_mismatches > 0 to also allow primers with a few positional mismatches (never on the 3\'-terminal base, avoided in the 3\'-terminal critical zone by default; each is reported and penalized); pass check_mispriming: true to reject/penalize primers whose 3\' tail anneals at extra template sites. v13: pass target_position to prefer pairs whose nearer 3\' end lands close to that template position (SNP / site-directed design).',
+  description: 'Design PCR primer pairs on a template. Scans forward and reverse primers that satisfy Tm (SantaLucia 1998 NN; defaults 50 mM Na+, 1.5 mM Mg2+, 200 nM primer — adjustable via na_mm/mg_mm/dntp_mm/primer_nm), GC content, length, GC clamp, mononucleotide runs, end stability and Primer3-style structural constraints (self-complementarity local alignment, hairpin and primer-dimer Tm at 47 °C), then ranks the pairs inside the amplicon window; lower penalty is better. One call returns the ranked pairs with their Tm, GC and penalties, so a follow-up primer_tm or primer_check pass is not needed. max_mismatches > 0 also allows a few positional mismatches (never at the 3\'-terminal base); check_mispriming penalises primers whose 3\' tail anneals at extra template sites; target_position prefers pairs whose nearer 3\' end lands close to that position. When nothing is returned, the parameters you set are the filters — relax the tightest one and call again.',
   parameters: {
     type: 'object',
     required: ['template'],
@@ -1422,7 +1434,7 @@ const CONDITIONS_SCHEMA = {
 const taqmanTool = (ctx) => define({
   safe: (args) => args.save_path === undefined || args.save_path === '',
   name: 'molbio_design_taqman',
-  description: 'Design a TaqMan (5\'-nuclease, hydrolysis probe) assay: it runs the standard primer-pair designer first (qPCR-sized amplicons, 70-200 bp by default), then places a probe inside the amplicon between the primers and applies the probe rules — no 5\' terminal G (it quenches the reporter), probe Tm at least min_tm_delta °C above the hotter primer, no mononucleotide run or repeat, bounded self-complementarity, and a check that the probe does not dimerize with either primer. Each assay reports the primer pair, the probe (sequence to order, position, orientation, Tm margin) and a transparent ranking penalty. Probe and primer Tm are the same SantaLucia-1998 nearest-neighbour estimates the other molbio tools use; they are design heuristics, not an efficiency prediction.',
+  description: 'Design a TaqMan (5\'-nuclease, hydrolysis probe) assay: it runs the standard primer-pair designer first (qPCR-sized amplicons, 70-200 bp by default), then places a probe inside the amplicon between the primers and applies the probe rules — no 5\' terminal G (it quenches the reporter), probe Tm at least min_tm_delta °C above the hotter primer, no mononucleotide run or repeat, bounded self-complementarity, and a check that the probe does not dimerize with either primer. Each assay reports the primer pair, the probe (sequence to order, position, orientation, Tm margin) and a transparent ranking penalty. Probe and primer Tm are the same SantaLucia-1998 nearest-neighbour estimates the other molbio tools use; they are design heuristics, not an efficiency prediction. The probe-Tm margin RANKS candidate amplicons and is reported with each one: when the top assay\'s margin falls short of min_tm_delta the result says so — pass that note on instead of re-ranking or tightening the Tm window, unless the user explicitly asks for a stricter margin.',
   parameters: {
     type: 'object',
     required: ['sequence'],
@@ -1636,7 +1648,7 @@ const MULTIPLEX_PRIMER_IN_SCHEMA = {
 
 const multiplexTool = define({
   name: 'molbio_multiplex_check',
-  description: 'Check whether several PCR primer pairs can be run together in one multiplex tube. It reports (1) every primer-primer interaction across the panel with the most stable (any) and 3\'-anchored duplex Tm, flagging the ones above the dimer threshold, (2) unintended annealing of each primer\'s 3\' tail — off-target sites in its own template and perfect matches in another target\'s template (the multiplex cross-reaction), and (3) amplicon sizes that are too close to resolve on a gel, plus concrete redesign advice. All Tms come from the same NN model as the primer designer and are risk estimates, not a prediction of the multiplex result.',
+  description: 'Check whether several primer pairs can share one multiplex tube — one call answers the whole panel: every primer-primer interaction with the most stable (any) and 3\'-anchored duplex Tm (flagged above dimer_tm_threshold), unintended 3\'-tail annealing in the primer\'s own template and in the other targets\' templates, amplicon sizes too close to resolve on a gel, plus concrete redesign advice. Design the pairs first (molbio_design_primers) and pass them all in `targets`; do not pre-screen the panel pair-by-pair with align, primer_tm, primer_check or pcr_simulate — that recomputes what this call reports. Every Tm comes from the primer designer\'s NN model and is a risk estimate, not a prediction of the multiplex result.',
   parameters: {
     type: 'object',
     required: ['targets'],
@@ -2109,14 +2121,15 @@ function multiPartNote(features) {
     : `note: ${count} feature(s) have a multi-part location (join/order, or several segments); start-end is their OUTER bound and includes the gaps — read "location" for the parts.`;
 }
 
-const parseGenbankTool = define({
+const parseGenbankTool = (ctx) => define({
   name: 'molbio_parse_genbank',
   description: 'Parse a GenBank flatfile record into structured data: locus name, accession, definition, topology (circular/linear), features (type, 1-based span, strand, label from /product or /gene), and the origin sequence. A feature whose location has several parts (join/order) comes back with `multi_part: true` and its original location string: `start`/`end` are then only the OUTER bounds and include the gaps, so read `location` before calling it a length. Feed the returned features to molbio_plasmid_map to draw the map.',
   parameters: {
     type: 'object',
-    required: ['genbank'],
+    required: [],
     properties: {
-      genbank: requiredString('Complete GenBank record text (LOCUS ... //).'),
+      genbank: { type: 'string', description: 'Complete GenBank record text (LOCUS ... //).' },
+      path: { type: 'string', description: 'Workspace path to a .gb/.gbk file; alternative to `genbank`. Prefer this for a file: retyping a record can corrupt the sequence (a dropped base changes the ORIGIN length, and a lost complement() flips a strand).' },
     },
   },
   outputSchema: {
@@ -2168,8 +2181,12 @@ const parseGenbankTool = define({
     if (value.length_declared !== undefined) lines.push(`note: the LOCUS line declares ${value.length_declared} bp but ORIGIN holds ${value.length} bp; the sequence is what the tools use.`);
     return lines.join('\n');
   },
-  execute(args) {
-    return parseGenBank(args.genbank);
+  async execute(args, exec) {
+    const hasText = args.genbank !== undefined && args.genbank !== '';
+    const hasPath = args.path !== undefined && args.path !== '';
+    if (hasText === hasPath) throw new MolbioInputError('provide exactly one of genbank (the record text) or path (a .gb/.gbk file in the workspace)');
+    const text = hasPath ? new TextDecoder().decode(await readFileBytes(ctx, exec, args.path)) : args.genbank;
+    return parseGenBank(text);
   },
 });
 
@@ -2217,7 +2234,7 @@ async function autoViewWritten(args, file) {
 const plasmidMapTool = (ctx) => define({
   safe: false,
   name: 'molbio_plasmid_map',
-  description: 'Render a plasmid map (circular by default, or linear) from a sequence plus features (from molbio_parse_genbank / molbio_parse_snapgene or hand-written) and WRITE it as a standalone SVG file in the session workspace. The tool writes the file itself — the SVG text never reaches the conversation, so do not try to re-render or copy it. After writing, the tool also opens the SVG automatically with the OS default application (auto_view, default true) so the user sees the picture without hunting for the file; pass auto_view: false to skip.',
+  description: 'Render a plasmid map (circular by default, or linear) from a sequence plus features (from molbio_parse_genbank / molbio_parse_snapgene or hand-written) and WRITE it as a standalone SVG file in the session workspace. The tool writes the file itself and returns its path.  When the user asks about the plasmid itself, relay the topology, feature count and cut-mark count the result states.',
   parameters: {
     type: 'object',
     required: ['sequence'],
@@ -2422,7 +2439,7 @@ const parseSnapgeneTool = (ctx) => define({
 const plasmidMapFileTool = (ctx) => define({
   safe: false,
   name: 'molbio_plasmid_map_file',
-  description: 'Read a plasmid file (.dna SnapGene, or .gb/.gbk GenBank) from disk and render its map, WRITING it as a standalone SVG file in the session workspace in one call. Features come from the file\'s annotations; optionally mark restriction enzyme cut sites. The tool writes the file itself — the SVG text never reaches the conversation, so do not try to re-render or copy it. After writing, the tool also opens the SVG automatically with the OS default application (auto_view, default true) so the user sees the picture without hunting for the file; pass auto_view: false to skip.',
+  description: 'Read a plasmid file (.dna SnapGene, or .gb/.gbk GenBank) from disk and render its map, WRITING it as a standalone SVG file in the session workspace in one call. Features come from the file\'s annotations; optionally mark restriction enzyme cut sites. The tool writes the file itself and returns its path.  When the user asks about the plasmid itself, relay the topology, feature count and cut-mark count the result states.',
   parameters: {
     type: 'object',
     required: ['path'],
@@ -2645,7 +2662,7 @@ const INTRON_PRIMER_SCHEMA = {
 
 const intronPrimersTool = (ctx) => define({
   name: 'molbio_design_intron_primers',
-  description: 'Design qPCR primer pairs where ONE primer spans an exon-exon junction (>= min_junction_bases on each side) so genomic DNA cannot be amplified. In the returned pair the junction is carried by the REVERSE primer (the assay sits 5\' of the junction): the forward primer is upstream inside a single exon, and the reverse sequence is the molecule to order (the reverse complement of its spliced site), so F is upstream of R and the pair amplifies as printed. Provide the genomic sequence and the exon spans (1-based, inclusive). min_genomic_span enforces a minimal genomic distance between the primers (making gDNA amplification impossible or easily detectable). Coordinates come back both on the spliced transcript and on the genomic sequence. v12: Primer3-style structural filters (self-complementarity alignment scores, hairpin/dimer folding Tm at 47 °C defaults, end stability/end GC, GC clamp levels); pass max_mismatches > 0 to allow mismatched primers (never on the 3\'-terminal base) with spliced+genomic mismatch reports; pass check_mispriming: true to reject/penalize non-specific 3\'-tail annealing on the transcript.',
+  description: 'Design qPCR primer pairs where ONE primer spans an exon-exon junction (>= min_junction_bases on each side) so genomic DNA cannot be amplified. In the returned pair the junction is carried by the REVERSE primer (the assay sits 5\' of the junction): the forward primer is upstream inside a single exon, and the reverse sequence is the molecule to order (the reverse complement of its spliced site), so F is upstream of R and the pair amplifies as printed. Provide the genomic sequence and the exon spans (1-based, inclusive). min_genomic_span enforces a minimal genomic distance between the primers (making gDNA amplification impossible or easily detectable). Coordinates come back both on the spliced transcript and on the genomic sequence. v12: Primer3-style structural filters (self-complementarity alignment scores, hairpin/dimer folding Tm at 47 °C defaults, end stability/end GC, GC clamp levels); pass max_mismatches > 0 to allow mismatched primers (never on the 3\'-terminal base) with spliced+genomic mismatch reports; pass check_mispriming: true to reject/penalize non-specific 3\'-tail annealing on the transcript. The design, the structural filters and the optional mismatch/mispriming screens all run inside this one call; primer_check and pcr_simulate afterwards only recompute the same pair.',
   parameters: {
     type: 'object',
     required: ['exons'],
@@ -3001,7 +3018,7 @@ const uniqueCuttersTool = (ctx) => define({
 const cloneSimulateTool = (ctx) => define({
   safe: (args) => args.save_path === undefined && args.map_path === undefined,
   name: 'molbio_clone_simulate',
-  description: 'Simulate a cloning reaction in silico and return the final plasmid sequence with its remapped features. method=restriction: the tool itself checks that each enzyme cuts the vector exactly once (do not pre-verify by thinking), digests the insert with the same enzymes, ligates, remaps feature coordinates, and predicts verification digests; add_flanks: true lets the tool add the enzyme sites to a bare insert; orientation=auto (default) reverse-complements an inverted insert automatically. method=gibson: replace the vector region (region_start..region_end) with the insert and report the insert-to-order with homology arms. Save the final plasmid with save_path (FASTA) and/or draw the new plasmid map directly with map_path (SVG), which then opens automatically with the OS default application (auto_view default true; set auto_view: false to skip).',
+  description: 'Simulate a cloning reaction in silico and return the final plasmid sequence with its remapped features. method=restriction: the tool itself checks that each enzyme cuts the vector exactly once (do not pre-verify by thinking), digests the insert with the same enzymes, ligates, remaps feature coordinates, and predicts verification digests; add_flanks: true lets the tool add the enzyme sites to a bare insert; orientation=auto (default) reverse-complements an inverted insert automatically. method=gibson: replace the vector region (region_start..region_end) with the insert and report the insert-to-order with homology arms. Save the final plasmid with save_path (FASTA) and/or draw the new plasmid map directly with map_path (SVG), .',
   parameters: {
     type: 'object',
     required: ['insert'],
@@ -3192,7 +3209,7 @@ const GG_FRAGMENT_SCHEMA = {
 const goldenGateTool = (ctx) => define({
   safe: false,
   name: 'molbio_golden_gate',
-  description: 'Simulate a Golden Gate assembly (type IIS enzyme, e.g. BsaI) in silico. Pass the vector (with its own inward BsaI-style cassette, or BARE with replace_region so the tool adds the cassette and designs both vector junctions) and the BARE fragment sequences in assembly order: the tool designs unique, non-palindromic, non-complementary 4 bp junctions, checks that the enzyme never cuts inside a fragment or the bare vector, builds the fragments-to-order with recognition sites and filler bases, assembles the final plasmid (no recognition site appears at any junction; the vector cassette sites stay in the backbone, as in standard destination vectors), remaps feature coordinates, and predicts verification digests. Save the final plasmid with save_path (FASTA) and/or draw the map with map_path (SVG), which then opens automatically with the OS default application (auto_view default true; set auto_view: false to skip).',
+  description: 'Simulate a Golden Gate assembly (type IIS enzyme, e.g. BsaI) in silico. Pass the vector (with its own inward BsaI-style cassette, or BARE with replace_region so the tool adds the cassette and designs both vector junctions) and the BARE fragment sequences in assembly order: the tool designs unique, non-palindromic, non-complementary 4 bp junctions, checks that the enzyme never cuts inside a fragment or the bare vector, builds the fragments-to-order with recognition sites and filler bases, assembles the final plasmid (no recognition site appears at any junction; the vector cassette sites stay in the backbone, as in standard destination vectors), remaps feature coordinates, and predicts verification digests. Save the final plasmid with save_path (FASTA) and/or draw the map with map_path (SVG), .',
   parameters: {
     type: 'object',
     required: ['inserts'],
@@ -3340,7 +3357,7 @@ const goldenGateTool = (ctx) => define({
 
 const clonePrimersTool = (ctx) => define({
   name: 'molbio_clone_primers',
-  description: 'Design primers that amplify a template with cloning tails. mode=restriction: adds 5\' protection bases and restriction site(s) (1 or 2 enzymes) to the primer ends and re-checks Tm/GC/dimers; warns when an enzyme also cuts inside the template. mode=gibson: adds the vector homology arms flanking the replaced region to the primer ends.',
+  description: 'Design primers that amplify a template with cloning tails. mode=restriction: adds 5\' protection bases and restriction site(s) (1 or 2 enzymes) to the primer ends and re-checks Tm/GC/dimers; warns when an enzyme also cuts inside the template. mode=gibson: adds the vector homology arms flanking the replaced region to the primer ends. The render gives the reverse primer\'s 3\' binding part AS ORDERED — pass that string, not its reverse complement, when you verify the pair with molbio_pcr_simulate.',
   parameters: {
     type: 'object',
     required: ['template'],
@@ -3392,7 +3409,7 @@ const clonePrimersTool = (ctx) => define({
     const lines = [
       `cloning primers (${value.mode}):`,
       `  forward: ${value.forward}  (binding ${value.forward_binding})`,
-      `  reverse: ${value.reverse}  (binding ${value.reverse_binding})`,
+      `  reverse: ${value.reverse}  (3' binding part as ordered ${reverseComplement(value.reverse_binding)}; template site ${value.reverse_binding})`,
       `Tm: forward ${c.forward_tm} °C / reverse ${c.reverse_tm} °C (binding parts: ${c.binding_tm_forward} / ${c.binding_tm_reverse} °C)`,
       `GC: ${c.gc_forward}% / ${c.gc_reverse}% · dimer score ${c.dimer_score} · self scores ${c.forward_self_score}/${c.reverse_self_score}`,
     ];
@@ -3423,7 +3440,7 @@ const clonePrimersTool = (ctx) => define({
 
 const mutagenesisTool = define({
   name: 'molbio_mutagenesis_primers',
-  description: 'Design QuickChange-style site-directed mutagenesis primer pairs. Mutations are given as strings on the original template coordinates: substitutions "A123G" or "123A>G", deletions "123_125del", insertions "after123insGCT". The mutation is centered in the primers, which are checked for Tm (NN estimate), GC, G/C ends, runs and self-complementarity. The amino-acid change is reported assuming the template reads in frame 1.',
+  description: 'Design QuickChange-style site-directed mutagenesis primer pairs. Mutations use the original template coordinates: substitutions "A123G" or "123A>G", deletions "123_125del", insertions "after123insGCT". Pass ALL mutations of the experiment in one `mutations` call: it returns one pair per mutation with Tm (NN estimate), GC, G/C ends, runs and self-complementarity, plus the amino-acid change from the template read in frame 1, so neither a per-mutation re-run nor a separate translate call is needed. The mutation position and the amino-acid change come back in the same result, so do not rebuild or translate the mutant to confirm them; if the result says no pair satisfied the constraints, widen primer_len_min/max or tm_min/max once and retry.',
   parameters: {
     type: 'object',
     required: ['template', 'mutations'],
@@ -3511,7 +3528,7 @@ const mutagenesisTool = define({
 
 const verifySangerTool = (ctx) => define({
   name: 'molbio_verify_sanger',
-  description: 'Verify a clone by Sanger sequencing: read a trace file (.ab1 with quality values, or .seq/.txt/.fasta plain text), align it against a reference (sequence or .dna/.gb plasmid file, circular-aware), and report mismatches, deletions, insertions, coverage, identity, and amino-acid consequences inside a CDS window. Low-quality (<20) positions are flagged and excluded from a "differences found" verdict.',
+  description: 'Verify a clone by Sanger sequencing: read a trace file (.ab1 with quality values, or .seq/.txt/.fasta plain text), align it against a reference (sequence or .dna/.gb plasmid file, circular-aware), and report mismatches, deletions, insertions, coverage, identity, and amino-acid consequences inside a CDS window. Low-quality (<20) positions are flagged and excluded from a "differences found" verdict. The trace must be a sequencing read: an input as long as the reference is refused, because a partial alignment window is not a whole-molecule comparison (use molbio_align for that).',
   parameters: {
     type: 'object',
     required: ['trace_path'],
@@ -3584,6 +3601,12 @@ const verifySangerTool = (ctx) => define({
     const lines = [
       `verdict: ${value.verdict}`,
       `aligned ${value.aligned_span.start}-${value.aligned_span.end} of ${value.reference_length} bp reference; identity ${value.identity_percent}%`,
+      ...value.aligned_span.end - value.aligned_span.start + 1 < value.reference_length
+        ? [`note: the aligned window is ${value.aligned_span.end - value.aligned_span.start + 1} of ${value.reference_length} bp — a PARTIAL window, not a whole-molecule comparison`]
+        : [],
+      ...value.trace_length === value.reference_length
+        ? ['note: the trace is as long as the reference — if this is a whole molecule rather than a read, use molbio_align']
+        : [],
     ];
     if (value.quality_mean !== undefined) lines.push(`mean trace quality: ${value.quality_mean}`);
     const confident = value.differences.filter((d) => !(d.quality !== undefined && d.quality < 20));
@@ -3616,6 +3639,9 @@ const verifySangerTool = (ctx) => define({
       circular = vector.circular;
     } else {
       throw new MolbioInputError('provide either `reference` (a sequence) or `reference_path` (a .dna/.gb/.fa file)');
+    }
+    if (trace.bases.length > reference.length) {
+      throw new MolbioInputError(`the trace is ${trace.bases.length} bp, longer than the ${reference.length} bp reference — a read cannot exceed its reference; use molbio_align for a two-sequence comparison`);
     }
     return verifySanger({
       traceBases: trace.bases,
@@ -3869,7 +3895,7 @@ const peptideDigestTool = define({
 
 const codonOptimizeTool = define({
   name: 'molbio_codon_optimize',
-  description: 'Codon-optimize a protein sequence for a host (E. coli, yeast, or human) using published high-frequency codon tables (heuristic). Optionally avoid introducing restriction sites (avoid_enzymes): synonymous swaps remove them where possible, deterministically.',
+  description: 'Codon-optimize a protein sequence for a host (E. coli, yeast, or human) using published high-frequency codon tables (heuristic). Optionally avoid introducing restriction sites (avoid_enzymes): synonymous swaps remove them where possible, deterministically. The result already carries the optimised CDS with its GC, restriction-site screen and translation check, so re-verifying it with translate, gc_content or restriction_sites adds nothing.',
   parameters: {
     type: 'object',
     required: ['sequence'],
@@ -3933,7 +3959,7 @@ const helicalWheelTool = (ctx) => define({
   // never concurrency-safe; the old predicate marked the common case safe.
   safe: false,
   name: 'molbio_helical_wheel',
-  description: 'Draw the helical wheel (Schiffer-Edmundson projection) of a peptide or protein stretch and analyse it: residues are placed 100° apart on the circle (3.6 residues per turn of an ideal alpha-helix), coloured by residue class (hydrophobic/polar/acidic/basic), with the Eisenberg hydrophobic moment μH of the stretch and the maximum μH over every window of moment_window residues (11 by default). An amphipathic helix shows one hydrophobic face and one polar face. The tool WRITES an SVG file and opens it with the OS default viewer (auto_view, default true); all values are sequence-propensity estimates from published scales, not a structure prediction.',
+  description: 'Draw the helical wheel (Schiffer-Edmundson projection) of a peptide or protein stretch and analyse it: residues are placed 100° apart on the circle (3.6 residues per turn of an ideal alpha-helix), coloured by residue class (hydrophobic/polar/acidic/basic), with the Eisenberg hydrophobic moment μH of the stretch and the maximum μH over every window of moment_window residues (11 by default). An amphipathic helix shows one hydrophobic face and one polar face. The tool writes the SVG file itself (auto_view, default true); all values are sequence-propensity estimates from published scales, not a structure prediction.',
   parameters: {
     type: 'object',
     required: ['sequence'],
@@ -4053,7 +4079,7 @@ const hydropathyTool = (ctx) => define({
   // Always writes the SVG; see the helical-wheel note.
   safe: false,
   name: 'molbio_hydropathy_plot',
-  description: 'Plot the Kyte-Doolittle hydropathy profile of a protein: a sliding-window average (window, default 9; use 19-21 for transmembrane spans), the GRAVY value, and every peak whose window average reaches the threshold (default 1.6, the classic membrane-spanning cutoff). The tool WRITES an SVG file and opens it with the OS default viewer (auto_view, default true); the per-residue profile is also returned so it can feed further analysis. Values are the Kyte-Doolittle propensity scale, not a topology prediction.',
+  description: 'Plot the Kyte-Doolittle hydropathy profile of a protein: a sliding-window average (window, default 9; use 19-21 for transmembrane spans), the GRAVY value, and every peak whose window average reaches the threshold (default 1.6, the classic membrane-spanning cutoff). The tool writes the SVG file itself (auto_view, default true); the per-residue profile is also returned so it can feed further analysis. Values are the Kyte-Doolittle propensity scale, not a topology prediction.',
   parameters: {
     type: 'object',
     required: ['sequence'],
@@ -4114,7 +4140,7 @@ const hydropathyTool = (ctx) => define({
 const qpcrEfficiencyTool = (ctx) => define({
   safe: (args) => args.plot_path === undefined || args.plot_path === '',
   name: 'molbio_qpcr_efficiency',
-  description: 'Fit a qPCR standard curve from a dilution series: dilution_factors (e.g. [1, 10, 100, 1000]) with the matching ct_values. Fits Ct vs log10(relative quantity), reports slope, intercept, R², and amplification efficiency E = 10^(−1/slope) − 1. Pass plot_path to write the scatter + fit line as an SVG file in the workspace and open it automatically with the OS default application (auto_view default true).',
+  description: 'Fit a qPCR standard curve from a dilution series: dilution_factors (e.g. [1, 10, 100, 1000]) with the matching ct_values. Fits Ct vs log10(relative quantity), reports slope, intercept, R², and amplification efficiency E = 10^(−1/slope) − 1. Pass plot_path to write the scatter + fit line as an SVG file in the workspace.',
   parameters: {
     type: 'object',
     required: ['dilution_factors', 'ct_values'],
@@ -4609,7 +4635,7 @@ const plotTool = (ctx) => define({
 const virtualGelTool = (ctx) => define({
   safe: false,
   name: 'molbio_virtual_gel',
-  description: 'Render a virtual agarose gel as an SVG file in the workspace. Each lane lists the EXPECTED DNA fragment sizes in bp (e.g. a restriction digest, a PCR, or a ligation check) and the tool draws the band pattern with a size ladder so the expected picture can be compared against a real gel. The tool writes the file itself — the SVG never reaches the conversation — and then opens it automatically with the OS default application (auto_view default true; set auto_view: false to skip).',
+  description: 'Render a virtual agarose gel as an SVG file in the workspace. Each lane lists the EXPECTED DNA fragment sizes in bp (e.g. a restriction digest, a PCR, or a ligation check) and the tool draws the band pattern with a size ladder so the expected picture can be compared against a real gel. The tool writes the SVG file itself.',
   parameters: {
     type: 'object',
     required: ['lanes'],
@@ -4679,15 +4705,17 @@ const virtualGelTool = (ctx) => define({
   },
 });
 
-const alignTool = define({
+const alignTool = (ctx) => define({
   name: 'molbio_align',
-  description: 'Locally align two sequences (Smith-Waterman). Returns the aligned strings, the aligned span, identity %, and a list of mismatches/gaps. NOTE the span fields: a_start/b_start are 0-BASED offsets and a_end/b_end are 0-based EXCLUSIVE ends — the 1-based inclusive span is a_start+1..a_end, which is what the rendered text prints. The pairwise matrix is capped at 50,000,000 cells (sequence1 x sequence2, roughly 7,000 x 7,000 bases); a larger pair is refused with an error rather than exhausting host memory, so align a window or use molbio_verify_sanger, which anchors a read to a reference. Use it to compare two sequences, check a primer against a template, or verify an edited region.',
+  description: 'Locally align two sequences (Smith-Waterman). Returns the aligned strings, the aligned span, identity %, and a list of mismatches/gaps. NOTE the span fields: a_start/b_start are 0-BASED offsets and a_end/b_end are 0-based EXCLUSIVE ends — the 1-based inclusive span is a_start+1..a_end, which is what the rendered text prints. The pairwise matrix is capped at 50,000,000 cells (sequence1 x sequence2, roughly 7,000 x 7,000 bases); a larger pair is refused with an error rather than exhausting host memory, so align a window or use molbio_verify_sanger, which anchors a read to a reference. Use it to compare two sequences, check a primer against a template, or verify an edited region. Either side may instead be a workspace file (path1/path2), which makes this the pairwise comparison for two long sequences where the MSA has a 3000 bp cap.',
   parameters: {
     type: 'object',
-    required: ['sequence1', 'sequence2'],
+    required: [],
     properties: {
-      sequence1: requiredString('First sequence (typically the query/read).'),
-      sequence2: requiredString('Second sequence (typically the reference).'),
+      sequence1: { type: 'string', description: 'First sequence (typically the query/read).' },
+      path1: { type: 'string', description: 'Workspace file holding sequence1 (FASTA or plain text); alternative to `sequence1`.' },
+      sequence2: { type: 'string', description: 'Second sequence (typically the reference).' },
+      path2: { type: 'string', description: 'Workspace file holding sequence2; alternative to `sequence2`.' },
     },
   },
   outputSchema: {
@@ -4740,9 +4768,20 @@ const alignTool = define({
     }
     return lines.join('\n');
   },
-  execute(args) {
-    const a = normalizeSequence(args.sequence1, 'sequence1');
-    const b = normalizeSequence(args.sequence2, 'sequence2');
+  async execute(args, exec) {
+    const readSide = async (sequence, path, label, pathLabel) => {
+      const hasSequence = sequence !== undefined && sequence !== '';
+      const hasPath = path !== undefined && path !== '';
+      if (hasSequence === hasPath) throw new MolbioInputError(`provide exactly one of ${label} (a sequence) or ${pathLabel} (a workspace file)`);
+      if (hasSequence) return sequence;
+      const bytes = await readFileBytes(ctx, exec, path);
+      if (String(path).toLowerCase().endsWith('.dna')) return parseSnapGeneBytes(bytes).sequence;
+      const text = new TextDecoder().decode(bytes).replace(/^\uFEFF/, '');
+      if (/^LOCUS\s/.test(text.trimStart())) return parseGenBank(text).sequence;
+      return text.trimStart().startsWith('>') ? parseFasta(text)[0].sequence : text;
+    };
+    const a = normalizeSequence(await readSide(args.sequence1, args.path1, 'sequence1', 'path1'), 'sequence1');
+    const b = normalizeSequence(await readSide(args.sequence2, args.path2, 'sequence2', 'path2'), 'sequence2');
     const result = smithWaterman(a, b);
     const differences = result.differences.map((d) => ({
       kind: d.kind,
@@ -4892,7 +4931,7 @@ const msaAlignTool = (ctx) => define({
 const conservationTool = (ctx) => define({
   safe: true,
   name: 'molbio_conservation',
-  description: 'Conservation analysis of a set of IUPAC DNA sequences: consensus sequence, per-column identity (fraction of residues matching the top residue), entropy-based conservation score, conserved/variable columns, and pairwise identity statistics. Provide exactly one of `alignment` (pre-aligned equal-length sequences, "-" for gaps — e.g. the output of molbio_msa_align), `sequences` (unaligned; aligned first with the molbio_msa_align method), or `fasta_path`. `threshold` (default 0.8) is the column identity at or above which a column counts as conserved; columns below it are listed in variable_positions (capped at 200, see variable_positions_truncated). All-gap columns count as conserved; per_column details are returned for alignments up to 300 columns. Deterministic; all scores are heuristic estimates.',
+  description: 'Conservation analysis of a set of IUPAC DNA sequences: consensus sequence, per-column identity (fraction of residues matching the top residue), entropy-based conservation score, conserved/variable columns, and pairwise identity statistics. Provide exactly one of `alignment` (pre-aligned equal-length rows), `sequences` (unaligned) or `fasta_path`. `threshold` (default 0.8) is the column identity at or above which a column counts as conserved; columns below it are listed in variable_positions (capped at 200, see variable_positions_truncated). All-gap columns count as conserved; per_column details are returned for alignments up to 300 columns. Deterministic; all scores are heuristic estimates. Each sequence is capped at 3000 bases; for a two-sequence comparison above that, use molbio_align instead.',
   parameters: {
     type: 'object',
     properties: {
@@ -4982,7 +5021,14 @@ const conservationTool = (ctx) => define({
       source = 'alignment';
     } else {
       const entries = await msaEntries(ctx, exec, args, 'molbio_conservation');
-      rows = progressiveAlign(entries).alignment.map((row) => row.sequence);
+      try {
+        rows = progressiveAlign(entries).alignment.map((row) => row.sequence);
+      } catch (error) {
+        if (error instanceof MolbioInputError && /3000/.test(error.message)) {
+          throw new MolbioInputError(`${error.message} — for a TWO-sequence comparison above that limit use molbio_align (pairwise, up to 50M matrix cells).`);
+        }
+        throw error;
+      }
       source = 'msa';
     }
     return { source, ...conservationAnalysis(rows, threshold) };
@@ -4991,12 +5037,12 @@ const conservationTool = (ctx) => define({
 
 const alignmentPostprocessTool = (ctx) => define({
   name: 'molbio_alignment_postprocess',
-  description: 'Post-process an alignment: IUPAC consensus, gap-ratio column trimming, a pairwise identity matrix, and per-column coverage. Provide exactly one of `alignment` (pre-aligned equal-length sequences, "-" for gaps — e.g. the output of molbio_msa_align), `sequences` (unaligned; aligned first with the same method as molbio_msa_align), or `fasta_path`. '
+  description: 'Post-process an alignment: IUPAC consensus, gap-ratio column trimming, a pairwise identity matrix, and per-column coverage. One of `alignment` (pre-aligned rows), `sequences` (unaligned) or `fasta_path` (same inputs as molbio_conservation). '
     + '`consensus_mode` picks which consensus is reported, and they are genuinely different answers: "plurality" (default) gives the top residue when it reaches `consensus_threshold` (default 0.5) and otherwise the IUPAC code for everything observed; "union" always gives that IUPAC code; "strict" gives the top residue above the threshold and N otherwise, so a mixed position never masquerades as a base. '
     + '`max_gap_fraction` (default 0.5) marks columns to trim and reports the column numbers BEFORE trimming (original 1-based coordinates, so they stay comparable with the input); the trimmed alignment itself is not returned — only which columns would go and how many remain. '
     + '`coverage_threshold` (default 0.8, a non-gap fraction) lists poorly covered columns; `mean_coverage` and `fully_covered_columns` summarise the same numbers. '
     + 'NOTE ON THE IDENTITY MATRIX: its denominator is the columns where at least one of the two rows has a residue (double-gap columns excluded), which is NOT the convention molbio_conservation uses for its pairwise_identity_percent (that one divides by all columns). Both are documented and internally consistent; do not compare the two numbers directly. '
-    + 'Heuristic reporting for working comparisons; deterministic.',
+    + 'Heuristic reporting for working comparisons; deterministic. The four outputs come back together; a second call is only for a different alignment.',
   parameters: {
     type: 'object',
     properties: {
@@ -5143,7 +5189,7 @@ const sequenceLogoTool = (ctx) => define({
   // safe let two parallel calls overwrite one file.
   safe: false,
   name: 'molbio_sequence_logo',
-  description: 'Render a sequence logo (per-position base composition, letter height = information content in bits) as an SVG file in the session workspace, then open it with the OS default application. Provide exactly one of `alignment` (pre-aligned equal-length sequences, "-" for gaps — e.g. the output of molbio_msa_align), `sequences` (unaligned; aligned first), or `fasta_path`. Frequencies are computed over residues only (gaps excluded and reported per column); IUPAC ambiguity codes are expanded into their base sets. `small_sample` (default true) subtracts the conventional (K-1)/(2·ln2·n) entropy correction, which matters most for few sequences; `score_type: "frequency"` switches to a plain frequency plot (letters sum to 1, y axis 0-1) instead of bits (0-2). Heuristic visualisation of an alignment — it shows the data you give it, and says nothing about function on its own.',
+  description: 'Render a sequence logo (per-position base composition, letter height = information content in bits) as an SVG file in the session workspace, then open it with the OS default application. Accepts the same `alignment`, `sequences` or `fasta_path` inputs as molbio_conservation. Frequencies are computed over residues only (gaps excluded and reported per column); IUPAC ambiguity codes are expanded into their base sets. `small_sample` (default true) subtracts the conventional (K-1)/(2·ln2·n) entropy correction, which matters most for few sequences; `score_type: "frequency"` switches to a plain frequency plot (letters sum to 1, y axis 0-1) instead of bits (0-2). Heuristic visualisation of an alignment — it shows the data you give it, and says nothing about function on its own.',
   parameters: {
     type: 'object',
     properties: {
@@ -5618,7 +5664,7 @@ const fastaFastqTool = (ctx) => define({
   safe: (args) => !(args.action === 'convert'
     || (args.action === 'extract' && args.output_path !== undefined && args.output_path !== '')),
   name: 'molbio_fasta_fastq',
-  description: 'Work with FASTA/FASTQ files in the workspace. action=stats: per-entry and overall statistics (length/GC). action=extract: pull entries by id (exact or substring) and optionally write them to a FASTA file. action=convert: FASTQ → FASTA (output_path required). action=qc: FASTQ quality statistics (mean/min/max Phred, low-quality fraction, per-position means).',
+  description: 'Work with FASTA/FASTQ files in the workspace. action=stats: per-entry and overall statistics (length/GC). action=extract: pull entries by id (exact or substring) and optionally write them to a FASTA file. action=convert: FASTQ → FASTA (output_path required). action=qc: FASTQ quality statistics (mean/min/max Phred, low-quality fraction, per-position means). The result carries the per-file counts and quality numbers: quote them in the answer instead of only pointing at the files. When the request is a QC question, the read count and mean quality ARE the answer: a reply that only lists the written files is incomplete.',
   parameters: {
     type: 'object',
     required: ['path'],
@@ -6312,7 +6358,7 @@ const PCR_PAIR_IN_SCHEMA = {
 const pcrSimulateTool = (ctx) => define({
   safe: false,
   name: 'molbio_pcr_simulate',
-  description: 'In-silico PCR: find every amplicon a primer pair produces on a template, searching both strands, with product sizes, coordinates and mismatch detail. Answers "where else will this pair amplify, and what band should I see". Mismatch tolerance (`max_mismatches`) and the exact-match requirement at the primer 3\' end (`three_prime_exact`, default 3 bases) are separate knobs, because a middle mismatch still extends while a 3\' mismatch usually does not. Handles circular templates (products across the origin) and can screen extra templates such as a vector. Draws the expected gel with the same renderer as molbio_virtual_gel.',
+  description: 'In-silico PCR: every amplicon a primer pair produces on a template, both strands, with product sizes, coordinates and mismatch detail. Answers where else a pair amplifies and what band to expect. Pass ALL pairs in one `primer_pairs` call, one template per call — re-calling per pair only repeats the same scan. Mismatch tolerance (`max_mismatches`) and the exact-match requirement at the primer 3\' end (`three_prime_exact`, default 3 bases) are separate knobs: a middle mismatch still extends, a 3\' mismatch usually does not. Handles circular templates (products across the origin) and extra templates, and draws the expected gel. For a whole multiplex panel use molbio_multiplex_check instead of running this pair by pair. Matches the WHOLE primer, so a 5\' cloning or restriction tail cannot anneal — for tailed primers verify the binding part, or pass the bare binding sequence.',
   parameters: {
     type: 'object',
     properties: {
@@ -6367,6 +6413,9 @@ const pcrSimulateTool = (ctx) => define({
       }
       if (pair.truncated) lines.push(`  more products exist than the listing cap (${pair.amplicon_count} shown)`);
       if (pair.out_of_range > 0) lines.push(`  ${pair.out_of_range} product(s) fell outside the size window`);
+      if (pair.amplicon_count === 0 && pair.forward_sites.length === 0 && pair.reverse_sites.length === 0) {
+        lines.push("  no full-length primer site: this tool matches the WHOLE primer, so a 5' cloning tail (protection bases + restriction site) never anneals — verify the binding part alone, or rely on molbio_clone_primers' own warning.");
+      }
     }
     for (const screen of value.screens) {
       const hits = screen.products.filter((entry) => entry.amplicon_count > 0);
@@ -7947,7 +7996,7 @@ function paperServiceDeps(ctx, exec, args) {
 
 const pubmedSearchTool = (ctx) => define({
   name: 'molbio_pubmed_search',
-  description: 'Search PubMed for literature. With an NCBI API key (the api_key argument, the harness credential store under NCBI_API_KEY / MOLBIO_NCBI_API_KEY, or the environment) it queries the official E-utilities API and returns PubMed records with PMIDs, titles, journal/year, authors and DOI; without a key it falls back to the harness web-search service. Add the papers you keep to the reading library with molbio_paper_add.',
+  description: 'Search PubMed for literature. With an NCBI API key (the api_key argument, the harness credential store under NCBI_API_KEY / MOLBIO_NCBI_API_KEY, or the environment) it queries the official E-utilities API and returns PubMed records with PMIDs, titles, journal/year, authors and DOI; without a key it falls back to the harness web-search service. Add the papers you keep to the reading library with molbio_paper_add. One query returns the PMIDs: search once with the combined terms, then fetch abstracts only for the PMIDs you will cite.',
   parameters: {
     type: 'object',
     required: ['query'],
@@ -8615,6 +8664,17 @@ async function readSequencingInputs(ctx, exec, args) {
   const reads = [];
   for (const path of args.paths ?? []) {
     const bytes = await readFileBytes(ctx, exec, path);
+    const lower = String(path).toLowerCase();
+    // A multi-record FASTA is a read SET, not a malformed trace: expand it into
+    // one named read per record so a file can be handed over as-is.
+    if (lower.endsWith('.fasta') || lower.endsWith('.fa') || lower.endsWith('.fna')) {
+      const text = new TextDecoder().decode(bytes).replace(/^\uFEFF/, '');
+      const entries = text.trimStart().startsWith('>') ? parseFasta(text) : [];
+      if (entries.length > 1) {
+        for (const entry of entries) reads.push({ name: entry.id, sequence: normalizeSequence(entry.sequence, `read ${entry.id}`) });
+        continue;
+      }
+    }
     const trace = readTraceFromBytes(bytes, path);
     const name = String(path).split(/[\\/]/).pop().replace(/\.[^.]*$/, '') || 'read';
     reads.push({ name, sequence: trace.bases, qualities: trace.qualities });
@@ -8754,7 +8814,7 @@ const ALLELE_SCHEMA = {
 
 const editingOutcomeTool = (ctx) => define({
   name: 'molbio_editing_outcome',
-  description: 'Cluster ALL reads against the reference in ONE call and report each allele\'s frequency and (inside an optional CDS) its protein effect — do not call this once per read and do not re-derive the effect with molbio_translate, a script, or a shell command; the result already carries frameshift/missense/nonsense/silent/in_frame_indel. Pass every read in `reads` as [{name, sequence}] with sequences copied exactly (or pass `paths` for .ab1/.seq/.fasta files instead of retyping them), and pass the COMPLETE reference molecule in `reference` — not the CDS and not one of the reads; `cds_start`/`cds_end` are 1-based inclusive coordinates ON that reference. Reads align in both orientations; reads below the identity/span thresholds are reported as unaligned rather than forced into an allele. Frequencies are fractions of the ALIGNED reads (read-fraction clustering, NOT TIDE peak decomposition). A `wild_type` allele means a read identical to the reference; if you expected wild-type reads and none appear, check that `reference` is the full molecule.',
+  description: 'Cluster ALL reads against the reference in ONE call and report each allele\'s frequency and (inside an optional CDS) its protein effect — do not call this once per read and do not re-derive the effect with molbio_translate, a script, or a shell command; the result already carries frameshift/missense/nonsense/silent/in_frame_indel. Pass every read in `reads` as [{name, sequence}] with sequences copied exactly (or pass `paths` for .ab1/.seq/.fasta files instead of retyping them), and pass the COMPLETE reference molecule in `reference` — not the CDS and not one of the reads; `cds_start`/`cds_end` are 1-based inclusive coordinates ON that reference. Reads align in both orientations; reads below the identity/span thresholds are reported as unaligned rather than forced into an allele. Frequencies are fractions of the ALIGNED reads (read-fraction clustering, NOT TIDE peak decomposition). A `wild_type` allele means a read identical to the reference; if you expected wild-type reads and none appear, check that `reference` is the full molecule. One call answers the whole read set: the CDS effect is already classified, so a translate pass, a shell script or a per-allele re-call adds nothing. Read fidelity decides the answer: prefer `paths`, and if you retype a sequence check its length against the reference first — one missing base turns a 3 bp in-frame deletion into a frameshift.',
   parameters: {
     type: 'object',
     properties: {
@@ -8810,38 +8870,56 @@ const editingOutcomeTool = (ctx) => define({
   },
 });
 
-// ── prompt guidance for the v0.28.0 tools ──────────────────────────────────
+// ── prompt guidance ─────────────────────────────────────────────────────────
+//
+// Routing and cross-tool rules ONLY. What a tool does, what its arguments mean
+// and which model or table it uses live in that tool's own description, so each
+// rule belongs in exactly one place. test/prompt.mjs enforces the split: it
+// fails on a registered tool this list never names, on a release marker such as
+// "(v19)", on a span copied from a tool description, on an over-long line, and
+// on a section over its character budget.
 
-const NEW_PROMPT_LINES = [
-  '- Protein annotation (v0.28): molbio_protein_features (PTM motifs, SEG-style low-complexity regions, aromaticity, instability index), molbio_signal_peptide (von Heijne 1986 cleavage score + candidate transmembrane segments + a score SVG) and molbio_antigenicity (Kolaskar-Tongaonkar 7-mer propensity with Parker/Emini/Vihinen region means). All three are heuristics from published tables: never call them SignalP/TMHMM/NetNGlyc/BepiPred predictions.',
-  '- Formats and sequence surgery (v0.28): molbio_feature_export writes features as GFF3 (1-based inclusive), BED (0-based half-open) or CSV and states which convention it used; molbio_sequence_edit rotates/inserts/deletes/replaces/splits/joins and does NOT remap features — re-export annotations when an edit moves them.',
-  '- Sequencing read sets (v0.28): molbio_sanger_assemble builds a quality-weighted consensus contig from a few reads (both orientations, opt-in circular closure); molbio_editing_outcome clusters reads into alleles and classifies the CDS effect. Its frequencies are fractions of aligned reads, not TIDE peak decomposition.',
+const PROMPT_SECTION = [
+  'Molecular-biology tools (dsh-molbio-tools) are available with the molbio_* prefix. Route by the question being asked: each tool description carries its arguments, its model and its limits, so read it before filling parameters.',
+  '',
+  '## Route by question',
+  '- sequence basics — reverse complement, GC, translation and ORFs, where enzymes cut: molbio_reverse_complement, molbio_gc_content, molbio_translate, molbio_restriction_sites.',
+  '- enzymes — catalog entry and cut geometry, Dam/Dcm blocking, two-enzyme plans: molbio_enzyme_lookup, molbio_methylation_check, molbio_double_digest.',
+  '- primers — automatic pair design, a qPCR pair across an exon junction, Tm, red-flag screen: molbio_design_primers, molbio_design_intron_primers, molbio_primer_tm, molbio_primer_check.',
+  '- probe assays and multiplexing — hydrolysis probe with an ordering CSV, several pairs in one tube: molbio_design_taqman, molbio_multiplex_check.',
+  '- thermodynamics of one exact duplex: molbio_duplex_thermo.',
+  '- qPCR numbers and bench math — Ct to fold change, standard curve, dilutions and molarity: molbio_qpcr_analysis, molbio_qpcr_efficiency, molbio_lab_math.',
+  '- plasmids — open a GenBank text or a SnapGene .dna file, draw and annotate the map: molbio_parse_genbank, molbio_parse_snapgene, molbio_plasmid_map_file, molbio_plasmid_map.',
+  '- cloning — unique cutters, restriction or Gibson simulation, Golden Gate, tails on primers: molbio_unique_cutters, molbio_clone_simulate, molbio_golden_gate, molbio_clone_primers.',
+  '- mutagenesis — QuickChange-style primers, add or drop a site without changing the protein: molbio_mutagenesis_primers, molbio_silent_site_mutagenesis.',
+  '- sequencing — verify a trace against the reference, assemble reads into a contig, classify editing outcomes: molbio_verify_sanger, molbio_sanger_assemble, molbio_editing_outcome.',
+  '- proteins — properties and charge curve, peptide digest, codon optimisation, wheel, hydropathy: molbio_protein_props, molbio_protein_charge, molbio_peptide_digest, molbio_codon_optimize, molbio_helical_wheel, molbio_hydropathy_plot.',
+  '- protein annotation — PTM motifs and low-complexity regions, signal peptide, antigenicity: molbio_protein_features, molbio_signal_peptide, molbio_antigenicity.',
+  '- figures — experiment-data charts, expected gel: molbio_plot, molbio_virtual_gel.',
+  '- alignments — pairwise, multiple, conservation, consensus and column trimming, logo, dotplot: molbio_align, molbio_msa_align, molbio_conservation, molbio_alignment_postprocess, molbio_sequence_logo, molbio_dotplot.',
+  '- CRISPR guide candidates with off-target search: molbio_grna_design.',
+  '- files — FASTA/FASTQ stats and conversion, read QC, trimming, vector/adapter screen: molbio_fasta_fastq, molbio_fastq_qc, molbio_fastq_trim, molbio_contamination_screen.',
+  '- batch and formats — one table for a whole directory, region extraction, feature export (GFF3/BED/CSV), sequence surgery: molbio_batch_analyze, molbio_extract_region, molbio_feature_export, molbio_sequence_edit.',
+  '- predictions over a sequence — in-silico PCR and expected bands, composition and CpG islands, phylogeny, codon usage: molbio_pcr_simulate, molbio_gc_composition, molbio_phylogenetic_tree, molbio_codon_usage.',
+  '- literature and records — search, abstracts, BibTeX, reading library, protocols, experiment log: molbio_pubmed_search, molbio_pubmed_abstract, molbio_paper_export_bibtex, molbio_paper_add, molbio_paper_list, molbio_paper_update, molbio_paper_remove, molbio_protocol_add, molbio_protocol_list, molbio_protocol_update, molbio_experiment_log, molbio_experiment_list.',
+  '',
+  '## Hard rules',
+  '1. Coordinates, feature positions and insert orientation come from tool output. Never re-derive them by reasoning, and never rebuild a feature list by hand.',
+  '2. Call a tool once with all the input it takes — every read, every allele, every row. Do not re-call it per record, and do not recompute what it already returned with another tool, a script or a shell command.',
+  '3. Files a tool writes (SVG, CSV, FASTA, GenBank) are reported by path — but a path is not the answer: state the numbers the tool computed (sizes, counts, quality, verdict) in the reply too. Do not reproduce file content; when one run writes several, pass auto_view: false and list the paths.',
+  '4. Image tools open the SVG themselves (auto_view defaults to true; auto_viewed reports whether it worked). Tell the user it opened, and do not claim to have looked at the picture unless attach_image delivered it to you.',
+  '5. Estimates stay labelled as estimates: Tm (SantaLucia-1998 nearest-neighbour), pI, A280, GRAVY, and every heuristic ranking (guide score, antigenicity, signal peptide, hydropathy peaks). Never present them as SignalP/TMHMM/BepiPred/BLAST/TIDE output.',
+  '6. Positions are 1-based inclusive unless the tool or format says otherwise: GFF3 is 1-based inclusive, BED is 0-based half-open, and molbio_feature_export reports which one it wrote.',
+  '7. On a MolbioInputError, fix the arguments and retry. Do not fall back to computing the biology by hand.',
+  '8. Skip a tool call for a conceptual or literature-only question: these tools compute on real input, they are not needed to explain a method.',
+  '',
+  '## Conventions',
+  '- Prefer a *_path argument over retyping a sequence; workspace files are the normal input.',
+  '- When the numbers are already in a file, pass data_path with columns naming the roles. Do not retype a column into a call.',
+  '- The reading library, protocols and experiments persist in papers.json, protocols.json and experiments.json in the workspace; every other tool is a pure computation.',
+  '- Literature tools need the network: molbio_pubmed_search uses E-utilities when it has an NCBI key (api_key, credential store or environment) and otherwise falls back to the harness search.',
+  '- Report numbers at the precision the tool returns, with units, and say which model produced them when it matters.',
 ].join('\n');
-const PROMPT_SECTION = `Molecular-biology tools (dsh-molbio-tools) are available with the molbio_* prefix:
-- Sequence math: molbio_reverse_complement, molbio_gc_content, molbio_translate, molbio_restriction_sites, molbio_methylation_check (which enzymes a Dam/Dcm-methylated template blocks, plus the enzymes that survive), molbio_double_digest (two enzymes: per-enzyme and combined fragments + whether they share a buffer).
-- Primer work: molbio_design_primers (automatic pair design), molbio_design_intron_primers (qPCR primers spanning an exon-exon junction against a genomic sequence + exon list, so gDNA does not amplify), molbio_primer_tm, molbio_primer_check, molbio_duplex_thermo (ΔH/ΔS/ΔG°37/Tm for one exact duplex plus hairpin and dimer checks; a mismatched partner is refused, not estimated), molbio_design_taqman (hydrolysis-probe assay: primer pair + probe with the no-5'-G / probe-Tm-margin rules; probe_chemistry='mgb' for shorter MGB probes with an explicitly unmodified NN Tm, and save_path for an ordering CSV of F/R/P with modifications/scale/purification), molbio_multiplex_check (whether several primer pairs can share one tube: cross-dimers, cross-template annealing, gel-resolvable amplicon sizes, plus an annealing-temperature recommendation and a size-balanced starting primer-concentration plan).
-- qPCR and bench math: molbio_qpcr_analysis, molbio_lab_math.
-- Plasmids: molbio_parse_genbank (GenBank text), molbio_parse_snapgene (SnapGene .dna files — researchers usually have .dna files, so when the user names a .dna path use this), molbio_plasmid_map_file (reads a .dna/.gb file and writes the map SVG directly into the workspace in one call), molbio_plasmid_map (same, from a sequence + features). Both map tools WRITE the .svg file themselves and return svg_path — never try to reproduce SVG text in the conversation. Every image-writing tool (maps, plots, virtual gels, qPCR standard curves, clone/Golden Gate maps) opens the generated SVG automatically with the OS default application (auto_view defaults to true; the result's auto_viewed field says whether the hand-off worked), so there is normally nothing for the user to open manually; pass auto_view: false only when the caller explicitly wants no viewer window.
-- Cloning: molbio_unique_cutters (pick enzymes that cut the vector once and never the insert), molbio_clone_simulate (restriction-ligation or Gibson assembly → final plasmid sequence + verification digests; pass save_path to write a FASTA), molbio_golden_gate (type IIS multi-fragment assembly: the tool designs the 4 bp junctions and the fragments-to-order, and simulates the final plasmid — use it for BsaI-style Golden Gate instead of reasoning about overhangs by hand), molbio_enzyme_lookup (enzyme catalog: recognition/cut geometry/overhang, plus every cut of a sequence in both strand orientations), molbio_clone_primers (enzyme tails or Gibson arms on amplification primers, with re-checks), molbio_mutagenesis_primers (QuickChange-style mutation primers), molbio_silent_site_mutagenesis (add or remove a restriction site with synonymous codons only, keeping the protein unchanged; the returned mutation_texts feed molbio_mutagenesis_primers).
-- Verification: molbio_verify_sanger (read .ab1/.seq traces, align to the reference plasmid — circular-aware — and report mismatches/indels/amino-acid changes).
-- Proteins: molbio_protein_props (MW/pI/A280/GRAVY — estimates), molbio_peptide_digest (trypsin etc. for MS), molbio_codon_optimize (E. coli/yeast/human, can avoid restriction sites), molbio_helical_wheel (Schiffer-Edmundson wheel + Eisenberg hydrophobic moment, written as an SVG), molbio_hydropathy_plot (Kyte-Doolittle sliding-window profile with the 1.6 threshold peaks, written as an SVG).
-- Quantitation: molbio_qpcr_efficiency (standard curve + plot), molbio_plot (experiment-data charts written to files), molbio_virtual_gel (expected band pattern as an SVG gel image with a size ladder).
-- molbio_plot kinds: bar (labelled values + optional SD error bars) and scatter (x/y + optional least-squares line) take their arrays directly in the call; the table kinds read a workspace CSV/TSV — pass data_path plus columns naming which column plays which role, or pass data with the table text inline. Use a table kind whenever the numbers are already in a file: do NOT retype a column into the call. line = one series per group_column; histogram = distribution of one column (bins default to Freedman-Diaconis unless you pass bins); box = Q1-Q3 box, median, 1.5xIQR whiskers, outliers as dots; violin = the same samples as a kernel-density silhouette with the box summary inside (use it when the SHAPE matters, not just the five numbers); volcano = effect size against significance from a log2-fold-change column and a p column, with dashed thresholds — it computes no statistics of its own, so the p-values must already be in the table; heatmap = a row x column matrix, one cell per value plus a colour bar, accepting either a wide table (first column = row labels, the rest = samples) or the long form (columns.row/column/value), with scale row_zscore|log2 as an explicitly-reported DISPLAY transform. The result carries the computed statistics (medians, quartiles, outliers, bin counts, axis ranges, significance counts, matrix extent), so quote THOSE instead of estimating values off the picture.
-- Sequences & files: molbio_align (local alignment with a readable match line), molbio_msa_align (progressive multiple sequence alignment — pass an array of sequences or a workspace FASTA), molbio_conservation (consensus + per-column identity/conservation + variable positions; accepts aligned rows or raw sequences it aligns first), molbio_sequence_logo (draws the same alignment as a sequence logo SVG — pass the molbio_msa_align output rows as the alignment argument; letters are sized by per-position information content), molbio_fasta_fastq (FASTA/FASTQ stats/extract/convert/QC on workspace files), molbio_contamination_screen (embedded short vector/adapter signatures, both strands, exact or 0-2 mismatches — a short-signature screen, not BLAST), molbio_batch_analyze (run one summary/ORF/enzyme analysis over every matching FASTA/FASTQ/GenBank/.dna file in a directory and write one CSV/TSV table), molbio_extract_region (pull a CDS/promoter/region from a plasmid file by feature label or coordinates).
-- CRISPR: molbio_grna_design (family-aware guide RNAs over a sequence or plasmid file: cas_family spcas9/sacas9/cas12a/cas13a/cas13b/cas13d selects the PAM side, crRNA length, seed and target type — Cas12a uses a 5' TTTV PAM and 23 nt crRNA; Cas13 targets RNA and reports a PFS preference rather than a PAM. Both strands are scanned for DNA families, the sense strand by default for Cas13; guides are filtered on GC/poly-T/self-complementarity and ranked, with a mismatch-tolerant off-target search over the same sequence — reaching a whole genome simply means passing it as the target). Pass the top candidates on for ordering with save_path (CSV) or map_path (SVG map); the ranking is a heuristic and says so, so present it as candidate ranking, never as a validated efficiency prediction.
-- Map extras: pass gc_skew: true for the GC skew ring, show_unique_cutters: true to mark single-cutting enzymes on the map.
-- Literature & records: molbio_pubmed_abstract (fetch abstracts by PMID — needs web fetch; an NCBI key comes from the api_key argument, the credential store's NCBI_API_KEY, or the environment), molbio_paper_export_bibtex (papers.json → .bib), molbio_protocol_add / molbio_protocol_list / molbio_protocol_update (protocols.json), molbio_experiment_log / molbio_experiment_list (experiments.json).
-- Bench analysis (v19): molbio_fastq_qc (read-level QC for a FASTQ file: per-base quality with quartiles, per-read quality, base content, GC distribution, length, exact duplication, over-represented sequences, adapter screen, plus a report SVG — use it for "is this run good"), molbio_codon_usage (CAI/RSCU/Nc/GC3, rare-codon list and CDS CpG against E. coli/yeast/human — use it for "will this gene express"; it explains, molbio_codon_optimize rewrites), molbio_phylogenetic_tree (distance method: p-distance/JC/K2P/Tamura-Nei, UPGMA or neighbour-joining, bootstrap support, consensus, Newick file and an SVG tree — it is NOT a maximum-likelihood or Bayesian analysis, and bootstrap percentages are not p-values), molbio_pcr_simulate (where a primer pair amplifies: product sizes and coordinates on both strands, mismatch detail, the 3'-end exact-match requirement, circular templates, screening other templates, and an expected gel — use it for "what band will I see"), molbio_gc_composition (sliding-window GC, CpG islands under the Gardiner-Garden or Takai criteria, GC/AT skew with the cumulative-skew origin/terminus indication, dinucleotide obs/exp, entropy, complexity, N50/L50, plus a figure — use it for "is this a promoter or an origin"), molbio_fastq_trim (trim low-quality 3' tails, exact adapters/primers, poly-G/poly-A, then filter by length/N and write FASTQ/FASTA — not a paired-end merger).
-- Literature: molbio_pubmed_search — with an NCBI API key (api_key argument, the credential store under NCBI_API_KEY / MOLBIO_NCBI_API_KEY, or the environment) it uses the official PubMed E-utilities API and returns PMIDs, titles, journal/year, authors and DOI; without a key it falls back to the harness web search. The reading library is molbio_paper_add / molbio_paper_list / molbio_paper_update / molbio_paper_remove (papers.json in the workspace).
-
-${NEW_PROMPT_LINES}
-
-Cloning workflow rules (follow them to avoid slow re-derivation):
-- To clone a sequence into a plasmid, call molbio_clone_simulate FIRST — pass the BARE insert with add_flanks: true and the tool adds the enzyme recognition sites itself. The tool also validates single cutting, insert orientation, and internal sites itself: never pre-verify enzymes, cutting counts, or flank construction by thinking. Its output already contains final_sequence AND the remapped feature coordinates (features field). NEVER recompute feature coordinates or insert positions by reasoning — always take them from the tool output.
-- To draw the new plasmid, either pass map_path to molbio_clone_simulate (one call writes the SVG with remapped features and verification enzymes marked) or feed its features + final_sequence to molbio_plasmid_map. Never rebuild the feature list by hand.
-- Insert orientation is the tool's job: orientation=auto (the default) reverse-complements an inverted insert automatically. If the tool still reports an inverted insert, pass orientation=reverse instead of re-deriving coordinates.
-- Never parse tool outputs with regex, shell commands, or throwaway scripts — every tool returns structured data that feeds the next tool directly. Mutation descriptions (A123G etc.) are parsed by molbio_mutagenesis_primers, not by you.
-- All tools are pure computations except the paper library, pubmed search, and file-backed outputs, which use the harness filesystem and web services under the usual sandbox policy. The Tm model is a SantaLucia-1998 nearest-neighbour estimate — always say it is an estimate.`;
 
 export function apply(ctx) {
   ctx.systemPrompt.section({
@@ -8866,7 +8944,7 @@ export function apply(ctx) {
     multiplexTool,
     methylationTool,
     doubleDigestTool,
-    parseGenbankTool,
+    parseGenbankTool(ctx),
     plasmidMapTool(ctx),
     parseSnapgeneTool(ctx),
     plasmidMapFileTool(ctx),
@@ -8886,7 +8964,7 @@ export function apply(ctx) {
     qpcrEfficiencyTool(ctx),
     plotTool(ctx),
     virtualGelTool(ctx),
-    alignTool,
+    alignTool(ctx),
     msaAlignTool(ctx),
     conservationTool(ctx),
     alignmentPostprocessTool(ctx),

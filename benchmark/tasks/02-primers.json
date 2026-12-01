@@ -66,11 +66,7 @@
           "pattern": "[0-9]+ TaqMan assay candidate\\(s\\), best first",
           "note": "the tool returned assay candidates. The count is NOT pinned: it depends on the Tm-margin and amplicon windows the model chooses, and every one of those choices is a legitimate reading of the request."
         },
-        {
-          "where": "tool",
-          "pattern": "AGTTGAATGGGTAAGCCGGCA",
-          "note": "the probe the tool places in the top-ranked amplicon. The amplicon is not pinned either: a model that reads 'a few degrees above the primers' as a hard filter will reject #1 (its probe is BELOW the primers) and choose a later, genuinely qualifying assay — which is a better answer than the one this task first encoded."
-        },
+
         {
           "where": "tool",
           "pattern": "vs the hotter primer",

@@ -166,7 +166,7 @@ function molbioRow(rows) {
  * @returns {Promise<string>} the YAML text.
  */
 export async function renderProfilePatch(options) {
-  const { parse } = await loaderYaml(options.harnessRoot);
+  const { parse, dump } = await loaderYaml(options.harnessRoot);
   const document = await parse(await readFile(options.presetPath, 'utf8'));
   const rows = presetPlugins(document);
   if (rows.length === 0) {
@@ -189,7 +189,7 @@ export async function renderProfilePatch(options) {
     '# tool execution and file mutation every task here requires.',
     '',
   ].join('\n');
-  return `${header}${yaml.dump(profilePatch(kept), { schema, noRefs: true, lineWidth: -1 })}`;
+  return `${header}${dump(profilePatch(kept))}`;
 }
 
 /** The profile directory for a harness home. */

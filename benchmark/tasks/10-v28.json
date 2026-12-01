@@ -258,7 +258,7 @@
       "covers": [
         "molbio_editing_outcome"
       ],
-      "instruction": "These four Sanger reads come from editing a 96 bp reference (ATG + 30×GCT + TAA). Cluster them into alleles, and give each frequency and protein effect inside the CDS 1-96. Treat the reference as linear.\n\nwt1 and wt2: ATGGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTTAA\ndel: ATGGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTTAA\nsub: ATGACTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTGCTTAA",
+      "instruction": "These four Sanger reads come from editing a 96 bp reference (ATG + 30×GCT + TAA). They are in the file `reads.fa` (FASTA) in your working directory — pass that file to the tool instead of retyping the sequences. Cluster them into alleles, and give each frequency and protein effect inside the CDS 1-96. Treat the reference as linear.\\n\\n\\n\\nThe reference is ATG + 30×GCT + TAA (96 bp).",
       "timeout_ms": 300000,
       "expect_tools": [
         "molbio_editing_outcome"

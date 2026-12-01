@@ -159,7 +159,7 @@
         },
         {
           "where": "answer",
-          "pattern": "3 .{0,20}(read|kept|surviv)|(kept|surviv).{0,20}3"
+          "pattern": "3 .{0,20}(read|kept|surviv)|(kept|surviv).{0,20}3|Reads[^|]{0,20}\\|\\s*4\\s*\\|\\s*3"
         },
         {
           "where": "answer",

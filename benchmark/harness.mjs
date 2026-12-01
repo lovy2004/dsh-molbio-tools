@@ -124,13 +124,21 @@ export async function importPackage(name, harnessRoot) {
  */
 export async function loaderYaml(harnessRoot) {
   const include = await importPackage('@deepseek-ai/cordis-plugin-include', harnessRoot);
-  if (typeof include.parseEntryYaml === 'function') {
-    return { parse: include.parseEntryYaml, describe: 'yaml@2 (Include.parseEntryYaml)' };
-  }
   const { entryListSchema } = include;
   const yaml = (await importPackage('js-yaml', harnessRoot)).default;
+  // The dialect is js-yaml's JSON schema plus one tag: `!!js <expr>`, which
+  // round-trips as `{ __jsExpr }`. Reading without the tag turns an expression
+  // into a plain string; writing without it cannot put the tag back — and the
+  // profile patch carries `disabled: !!js ...` rows, so BOTH halves are needed.
+  const dump = entryListSchema === undefined
+    ? () => { throw new Error('benchmark: this harness exposes no entryListSchema to serialize a profile patch with'); }
+    : (document) => yaml.dump(document, { schema: entryListSchema, noRefs: true, lineWidth: -1 });
+  if (typeof include.parseEntryYaml === 'function') {
+    return { parse: include.parseEntryYaml, dump, describe: 'yaml@2 (Include.parseEntryYaml)' };
+  }
   return {
     parse: (text) => yaml.load(text, { schema: entryListSchema }),
+    dump,
     describe: 'js-yaml (Include.entryListSchema)',
   };
 }
