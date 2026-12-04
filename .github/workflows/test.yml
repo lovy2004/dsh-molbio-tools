@@ -87,6 +87,15 @@ jobs:
       - name: Report the harness the guards resolved
         run: node --input-type=module -e "import { findHarnessRoot } from './benchmark/harness.mjs'; console.log('platform:', process.platform, 'node:', process.version); console.log('DSH_HARNESS_ROOT:', process.env.DSH_HARNESS_ROOT); const root = findHarnessRoot(); if (root === undefined) { console.error('no harness resolved'); process.exit(1); } console.log('harness:', root);"
 
+      # The cheap half of the gate, run first so a red build says WHICH kind of
+      # drift it is before the suites produce their output: doc/tool counts,
+      # benchmark task names, artifact freshness, version/CHANGELOG, and edits
+      # git's stat cache cannot see. `--strict` turns a harness/baseline mismatch
+      # into a failure here (CI pins the baseline), where on a developer machine
+      # it stays a warning.
+      - name: Preflight (counts, artifacts, version, baseline)
+        run: node build/check.mjs --strict
+
       - name: Run the suite
         run: npm test
         env:

@@ -1,10 +1,31 @@
+# ── dependencies and packaging ────────────────────────────────────────────────
 node_modules/
 *.tgz
-test/*.svg
-.DS_Store
 
-# Editor/agent scratch directories seen in this checkout.
+# ── secrets and local tool configuration ─────────────────────────────────────
+# Never commit a credential. The PubMed key is read from the harness credential
+# store or the environment (docs/rules.md §7), never from a file in this repo.
+.env
+.env.*
+.npmrc
+.npmrc.*
+
+# ── OS, editor and agent scratch ──────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*~
 .codex-tmp/
+.dsh-ops/
+*.log
+npm-debug.log*
+*.tmp
+*.bak
+*.orig
+*.rej
 
 # ── benchmark scratch and measurements ────────────────────────────────────────
 # A report measures one model on one day; it is not a source artifact. The
@@ -14,15 +35,18 @@ benchmark/reports/
 benchmark/.offline-workspace/
 benchmark/_probe-workspace/
 
-# Each benchmark task now runs in its OWN scratch workspace under the system temp
+# ── generated output at the repository root ───────────────────────────────────
+# Each benchmark task runs in its OWN scratch workspace under the system temp
 # directory, so run artifacts should no longer land here. These patterns stay as
 # a backstop for a task run by hand (`node benchmark/run.mjs --model --task <id>`
 # with a custom cwd) and for anything the tools write during development: the
-# list is the full set of extensions the toolset can emit.
+# list is the full set of extensions the toolset can emit (plus the structure
+# formats it can read, which users drop in the workspace root).
 /*.svg
 # The package's own plugin icon is the one root SVG that is a source artifact,
 # not a generated plot: package.json exports it as "./icon" for the plugin manager.
 !/icon.svg
+/*.png
 /*.fasta
 /*.fa
 /*.fq
@@ -33,4 +57,13 @@ benchmark/_probe-workspace/
 /*.nwk
 /*.bib
 /*.csv
+/*.tsv
 /*.json
+# package.json is source, not generated output: the one root JSON that ships.
+!/package.json
+/*.pdb
+/*.cif
+/*.sdf
+
+# ── generated output under test/ ──────────────────────────────────────────────
+test/*.svg

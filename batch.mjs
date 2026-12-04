@@ -23,7 +23,6 @@ export const BATCH_LIMITS = {
   maxFiles: 500,
   maxFileBytes: 50 * 1024 * 1024,
   maxTotalBytes: 500 * 1024 * 1024,
-  maxOrfBases: 2_000_000,
   maxEnzymes: 20,
 };
 
@@ -43,17 +42,46 @@ export function detectBatchFormat(path, text) {
   return 'text';
 }
 
-/** Convert a simple basename glob (*, ?) to a RegExp. */
-export function globToRegExp(pattern) {
-  const source = String(pattern)
-    // A literal backslash must be escaped before anything else; otherwise the
-    // following replaceAll calls turn it into a regex escape instead of a
-    // filename character.
-    .replaceAll('\\', '\\\\')
-    .replace(/[.+^$()|[\]{}]/g, '\\$&')
-    .replaceAll('*', '.*')
-    .replaceAll('?', '.');
-  return new RegExp('^' + source + '$', 'i');
+/**
+ * Match one basename against a simple glob (`*` = any run, `?` = one character,
+ * ASCII case-insensitive).
+ *
+ * Deliberately NOT a RegExp. Translating `*` to `.*` makes a caller-supplied
+ * pattern such as `*a*a*a*a*a*a*a*b` backtrack exponentially (measured: ~1.4 s
+ * on a 28-character name, and every extra `*` multiplies it), so a pattern the
+ * model can mistype could stall the tool. This matcher is a two-pointer scan
+ * with ONE backtrack point: O(pattern × name), never exponential.
+ */
+export function globMatches(pattern, name) {
+  const glob = String(pattern);
+  const text = String(name);
+  let globIndex = 0;
+  let textIndex = 0;
+  let star = -1;
+  let resume = 0;
+  while (textIndex < text.length) {
+    const globChar = glob[globIndex];
+    if (globIndex < glob.length && (globChar === '?' || globChar.toLowerCase() === text[textIndex].toLowerCase())) {
+      globIndex += 1;
+      textIndex += 1;
+      continue;
+    }
+    if (globIndex < glob.length && globChar === '*') {
+      star = globIndex;
+      resume = textIndex;
+      globIndex += 1;
+      continue;
+    }
+    if (star !== -1) {
+      resume += 1;
+      textIndex = resume;
+      globIndex = star + 1;
+      continue;
+    }
+    return false;
+  }
+  while (globIndex < glob.length && glob[globIndex] === '*') globIndex += 1;
+  return globIndex === glob.length;
 }
 
 /** Parse one sequence file into its name/topology/sequence/features. */
@@ -142,16 +170,20 @@ export function analyzeSequenceFile(input) {
   }
   const orfMinAa = input.orfMinAa ?? 0;
   if (orfMinAa > 0) {
-    if (totalBases > BATCH_LIMITS.maxOrfBases) {
-      row.orf_count = 0;
-      row.longest_orf_aa = 0;
-      row.orf_skipped = true;
-    } else {
-      const { orfs } = translateFrames(sequence, 'all', input.codonTable ?? 'standard', orfMinAa);
-      row.orf_count = orfs.length;
-      row.longest_orf_aa = orfs.length === 0 ? 0 : Math.max(...orfs.map((orf) => orf.length_aa));
-      row.orf_skipped = false;
+    // No size guard here: `normalizeSequence` already rejects anything above
+    // 1 Mb, so the previous 2 Mb threshold could never fire — a dead limit that
+    // read like protection. The reduction is a loop, not `Math.max(...orfs)`:
+    // a 1 Mb genome with min length 1 aa yields ~166k ORFs, and spreading that
+    // into an argument list throws RangeError, which the tool turned into an
+    // "error" row for a perfectly valid file.
+    const { orfs } = translateFrames(sequence, 'all', input.codonTable ?? 'standard', orfMinAa);
+    row.orf_count = orfs.length;
+    let longestOrfAa = 0;
+    for (const orf of orfs) {
+      if (orf.length_aa > longestOrfAa) longestOrfAa = orf.length_aa;
     }
+    row.longest_orf_aa = longestOrfAa;
+    row.orf_skipped = false;
   }
   if (format === 'fasta' || format === 'fastq') {
     const stats = entryStats(parsed.fastaEntries ?? parsed.fastqEntries ?? [], format === 'fastq');

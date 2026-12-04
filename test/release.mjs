@@ -45,7 +45,7 @@ import {
   versionShapeProblem,
   workspacePublishProblem,
 } from '../build/release-preflight.mjs';
-import { releaseNotes } from '../build/release-notes.mjs';
+import { extractReleaseBullets, releaseNotes, renderNotes } from '../build/release-notes.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const manifestOf = (directory) => JSON.parse(readFileSync(join(ROOT, directory, 'package.json'), 'utf8'));
@@ -174,19 +174,26 @@ const notes = [];
   notes.push(`CHANGELOG has a ${real.body.length}-character section for ${version}`);
 }
 
-// ── (5) the notes are the CHANGELOG's text, plus readable facts ─────────────
+// ── (5) a Release carries new tools and fixes, and nothing else ─────────────
 
 {
+  const section = changelogSection(readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8'), version);
+  const bullets = extractReleaseBullets(section.body);
+  assert.ok(bullets.new.length + bullets.fix.length > 0, `the CHANGELOG entry for ${version} must carry "### 新增工具" or "### 修复" bullets`);
   const body = releaseNotes(`v${version}`, { root: ROOT });
-  assert.ok(body.includes(changelogSection(readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8'), version).body.slice(0, 60)), 'the notes carry the CHANGELOG body');
-  assert.ok(body.includes(`\`dsh-molbio-tools@${version}\``), 'the notes name the root version');
-  assert.ok(body.includes('dsh-molbio-panel@'), 'the notes name the panel entry as well');
-  assert.ok(body.includes('npm install -g dsh-molbio-tools'), 'and say how to install');
-  assert.ok(body.includes(`blob/v${version}/CHANGELOG.md`), 'and link the full entry at the released tag');
+  for (const line of body.split('\n')) {
+    if (line === '' || line === '## 新增工具' || line === '## 修复') continue;
+    assert.match(line, /^- /, `release notes may carry only tool/fix bullets, got: ${line}`);
+  }
+  assert.ok(!/npm install|npm entries|CHANGELOG|blob\/v/.test(body), 'no install block, no admin text, no full-entry link');
+  // The parser ignores everything outside the two headings, and refuses an empty result.
+  assert.deepEqual(extractReleaseBullets('intro\n\n### 细节\n\n- internal only\n'), { new: [], fix: [] });
+  assert.deepEqual(extractReleaseBullets('### 新增工具\n\n- tool a\n\n### 修复\n\n- fixed b\n  - detail stays in the CHANGELOG\n'), { new: ['tool a'], fix: ['fixed b'] });
+  assert.throws(() => renderNotes({ new: [], fix: [] }), /no release-note bullets/);
   // A tag with no section must refuse rather than publish empty notes.
   assert.throws(() => releaseNotes('v9.9.9', { root: ROOT }), /no "## 9\.9\.9" section/);
   assert.throws(() => releaseNotes('0.19.0', { root: ROOT }), /not the release form/);
-  notes.push('release notes are derived from the CHANGELOG, and refuse an absent section');
+  notes.push('release notes carry only new tools and fixes, and refuse an empty section');
 }
 
 // ── (6) the manifest fields a profile needs ─────────────────────────────────

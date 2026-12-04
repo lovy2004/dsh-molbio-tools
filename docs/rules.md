@@ -91,9 +91,11 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 ## 4. 产物纪律（三条 + 一条发现规则）
 
 1. **产物必须与源一起提交**——`dsh plugin add` 装的是产物，用户机器上没有构建步骤。
-2. **发布白名单必须覆盖产物所在目录**（`lib/`、`packages/`）——`npm publish` 只带
-   `files` 列出的东西，漏了就会出现"装完却没有面板"的静默失败，
-   `test/contract.mjs` 的打包检查专门盯着这一条。
+2. **根包白名单必须覆盖根包自己的产物目录**（`lib/`、`build/`、`preset/`、`cordis.patch.yml`）——
+   `npm publish` 只带 `files` 列出的东西，漏了就会出现"装完却没有面板"的静默失败。
+   **根包必须排除 `packages/`**：面板是独立的 npm 条目，根 tarball 里出现第二个 `dsh` 清单
+   会让插件管理器在一个包里看到两个插件。面板包自己的 `files` 负责 `packages/molbio-panel/lib/`。
+   `test/contract.mjs` 的打包检查同时盯着这两半（必须有 `lib/client.js`、不得有 `packages`）。
 3. **产物不得进 preset 目录**——客户端模块靠 `rev` 哈希失效；0.13.0 起 preset 目录里
    本来也不再放任何东西了。
 4. **每个 `dsh.client` 包必须有一个宿主平面的行能解析到它。** DSH 的客户端模块扫描只走
@@ -144,13 +146,17 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 
 ## 6. 功能变了就必须动 benchmark（没变就不必跑）
 
-**新增或改动任何工具行为 → 必须新增/更新对应的 benchmark 任务并重跑；没有改动 → 不必重跑。**
+**新增或改动任何工具行为 → 必须新增/更新对应的 benchmark 任务，并按需跑一次真实模型评测；没有改动 → 任务不动、模型不跑。**
 判据是**任务观察到的输出会不会变**，完整的对照表与分档命令见
 [workflow.md](workflow.md) 第 2 节。
 
+**真实模型评测不是常规门禁。** 它花 tokens，只在新工具或优化/改动已有工具时跑；
+`npm test` 与 CI 里只有零成本的 `bench --offline` 与冻结响应回放（`test/benchmark-score.mjs`），
+它们校验的是**期望值**，不是模型行为。
+
 这条规则有两道**机器守卫**，它们让"忘了"变成"红"：
 
-- `test/benchmark-coverage.mjs` 断言 **64/64 个已注册工具都被至少一个任务覆盖**。
+- `test/benchmark-coverage.mjs` 断言 **72/72 个已注册工具都被至少一个任务覆盖**。
   新增工具而没加任务 = **直接 FAIL**。它同时守住 fixture 的前提（Golden Gate 的载体必须
   无 BsaI 位点、诱变模板必须仍能设计出引物）与 tier/占位符的健全性。
 - `test/benchmark-score.mjs` 用**真实模型响应的冻结副本**（`test/fixtures/benchmark-traces.json`）
@@ -159,7 +165,7 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
   `G^AATTC`、要求"2 bands"而模型正确地分开了理论片段数与可见条带数、要求字面 `?` 而
   headless 组合没有问答器……）。
 
-配套的**零成本**门（在 `npm test` 里，任何改动都会跑）：`bench --offline` 把每条
+配套的**零成本**门（在 `npm test` 里，任何改动都会跑；这也是常规门禁里唯一的 benchmark 步骤）：`bench --offline` 把每条
 `where: "tool"` 断言拿去和**工具真实渲染出来的文本**比对。**离线绿是离线跑模型的前提**——
 期望值本身错了的话，跑出来的分数是在给 benchmark 自己打分。
 
@@ -225,7 +231,7 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 模型决定“调哪个工具”时读到的就是它们。它们和产物一样有预算、也会腐坏，所以由
 `test/prompt.mjs` 看守五条不变量：
 
-1. **预算**：段落 ≤ 6000 字符（0.28.0 实测 11,185，重排后 5,708）；
+1. **预算**：段落 ≤ 6000 字符（0.28.0 实测 11,185，0.28.1 重排后 5,813）；
 2. **行宽**：单行 ≤ 400 字符（旧段落最长 1,408，禁令埋在千字符单行里没人读得到）；
 3. **无版本标记**：模型可见文本不写 `(v19)` / `(v0.28)`——版本史属于 CHANGELOG；
 4. **覆盖**：每个已注册工具都必须在这段里被点名，反向也查：不许点名不存在的工具；

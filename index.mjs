@@ -155,7 +155,7 @@ import {
   batchColumns,
   batchTable,
   detectBatchFormat,
-  globToRegExp,
+  globMatches,
 } from './batch.mjs';
 import { designSilentSite } from './silent-site.mjs';
 import { relative, sep } from 'node:path';
@@ -170,7 +170,7 @@ export const inject = ['tools', 'systemPrompt'];
  * validation itself: required presence, per-property types, enums, and nested
  * object/array shapes.
  */
-function validateArgsAgainstSchema(schema, args, label = '') {
+function validateArgsAgainstSchema(schema, args) {
   if (typeof args !== 'object' || args === null || Array.isArray(args)) {
     throw new MolbioInputError('tool arguments must be an object');
   }
@@ -183,7 +183,12 @@ function validateArgsAgainstSchema(schema, args, label = '') {
   }
   if (schema.additionalProperties === false) {
     for (const key of Object.keys(args)) {
-      if (!Object.hasOwn(properties, key)) violations.push(`unknown argument "${key}"`);
+      if (!Object.hasOwn(properties, key)) {
+        // Name the valid keys: a model that guesses `vector` for `sequence` should
+        // get the answer in the error, not a bare rejection (this is the exact
+        // confusion the region-extract benchmark recorded).
+        violations.push(`unknown argument "${key}" (valid: ${Object.keys(properties).join(', ')})`);
+      }
     }
   }
   if (violations.length > 0) throw new MolbioInputError(`invalid arguments: ${violations.join('; ')}`);
@@ -196,13 +201,21 @@ function validateArgsAgainstSchema(schema, args, label = '') {
     if (type === 'boolean' && typeof value !== 'boolean') throw new MolbioInputError(`invalid argument "${key}": expected a boolean`);
     if (type === 'array' && !Array.isArray(value)) throw new MolbioInputError(`invalid argument "${key}": expected an array`);
     if (type === 'object' && (typeof value !== 'object' || value === null || Array.isArray(value))) throw new MolbioInputError(`invalid argument "${key}": expected an object`);
-    if (type === 'string' && node.enum !== undefined && !node.enum.includes(value)) throw new MolbioInputError(`invalid argument "${key}": must be one of ${node.enum.join(', ')}`);
+    // Enums apply to EVERY type, not just strings: `strand: {type:'integer',
+    // enum:[1,-1]}` used to accept 7 and -3, which the consumers then read as
+    // "forward" and "reverse" respectively.
+    if (node.enum !== undefined && !node.enum.includes(value)) throw new MolbioInputError(`invalid argument "${key}": must be one of ${node.enum.join(', ')}`);
     if (type === 'object' && node.properties !== undefined) {
       for (const childKey of node.required ?? []) {
         if (value[childKey] === undefined || value[childKey] === null) throw new MolbioInputError(`invalid argument "${key}.${childKey}": missing`);
       }
       for (const [childKey, child] of Object.entries(node.properties)) {
         if (value[childKey] !== undefined) check(child, value[childKey], `${key}.${childKey}`);
+      }
+      if (node.additionalProperties === false) {
+        for (const childKey of Object.keys(value)) {
+          if (!Object.hasOwn(node.properties, childKey)) throw new MolbioInputError(`invalid argument "${key}.${childKey}": unknown`);
+        }
       }
     }
     if (type === 'array' && node.items !== undefined) {
@@ -231,10 +244,17 @@ function validateArgsAgainstSchema(schema, args, label = '') {
  * the model — the same mechanism the harness's own `read_image` tool uses.
  */
 function define({ name: toolName, description, parameters, outputSchema, render, presentationMeta, execute, safe = true }) {
+  // Every tool rejects arguments it never declared. Leaving `additionalProperties`
+  // out made the validator's unknown-argument branch unreachable, so a misspelled
+  // call (`attach_imag`, `auto_vew`) ran with the default and still SUCCEEDED —
+  // the one failure mode that looks like a correct answer.
+  const declaredParameters = parameters.additionalProperties === undefined
+    ? { ...parameters, additionalProperties: false }
+    : parameters;
   return {
     name: toolName,
     description,
-    parameters,
+    parameters: declaredParameters,
     output: {
       schema: outputSchema,
       render(_args, value) {
@@ -246,7 +266,7 @@ function define({ name: toolName, description, parameters, outputSchema, render,
       ...presentationMeta === undefined ? {} : { presentationMeta },
     },
     async execute(args, exec) {
-      validateArgsAgainstSchema(parameters, args);
+      validateArgsAgainstSchema(declaredParameters, args);
       return execute(args, exec);
     },
     isConcurrencySafe: typeof safe === 'function' ? safe : () => safe,
@@ -276,6 +296,11 @@ function imageBlockFor(value) {
       ...typeof name === 'string' && name !== '' ? { name } : {},
     },
   };
+}
+
+/** Note for a call that asked for a picture but passed no path to draw one. */
+function attachImageWithoutPicture(args, hint) {
+  return args.attach_image === true ? { image_note: hint } : {};
 }
 
 /** Human/model-facing note for a picture attached to (or missing from) a result. */
@@ -1201,14 +1226,14 @@ const PRIMER_SCHEMA = {
     length: { type: 'integer' },
     tm: { type: 'number' },
     gc_percent: { type: 'number' },
-    self_any: { type: 'number', description: 'Primer3-style self-complementarity alignment score (v12).' },
-    self_end: { type: 'number', description: 'Primer3-style 3\'-anchored self-complementarity score (v12).' },
-    hairpin_tm: { type: 'number', description: 'Melting temperature of the most stable hairpin (°C, 0 = none; v12).' },
-    end_stability_kcal: { type: 'number', description: 'ΔG(37 °C) of the last five 3\' bases in kcal/mol (v12).' },
-    end_gc_count: { type: 'integer', description: 'G/C bases among the last five 3\' bases (v12).' },
-    mismatch_count: { type: 'integer', description: 'Number of primer-template mismatches this primer carries (0 = exact match; v12).' },
+    self_any: { type: 'number', description: 'Primer3-style self-complementarity alignment score.' },
+    self_end: { type: 'number', description: 'Primer3-style 3\'-anchored self-complementarity score.' },
+    hairpin_tm: { type: 'number', description: 'Melting temperature of the most stable hairpin (°C, 0 = none).' },
+    end_stability_kcal: { type: 'number', description: 'ΔG(37 °C) of the last five 3\' bases in kcal/mol.' },
+    end_gc_count: { type: 'integer', description: 'G/C bases among the last five 3\' bases.' },
+    mismatch_count: { type: 'integer', description: 'Number of primer-template mismatches this primer carries (0 = exact match).' },
     mismatches: { type: 'array', items: MISMATCH_SCHEMA },
-    mispriming_count: { type: 'integer', description: 'Extra template sites where the 3\' tail can anneal (v12 mispriming check).' },
+    mispriming_count: { type: 'integer', description: 'Extra template sites where the 3\' tail can anneal (mispriming check).' },
     mispriming_sites: { type: 'array', items: MISPRIMING_SITE_SCHEMA },
     target_distance: { type: 'integer', description: 'v13: bp between the primer 3\' end and target_position (present only when target_position is given).' },
   },
@@ -1620,8 +1645,7 @@ const taqmanTool = (ctx) => define({
     let savedTo = '';
     if (args.save_path !== undefined && args.save_path !== '') {
       const fs = fsService(ctx);
-      const sandboxPolicyService = ctx.get('sandboxPolicy');
-      const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+      const policy = resolveSandboxPolicy(ctx, exec);
       const file = workspaceFilePath(args.save_path, exec, policy?.workspaceRoot);
       await writeWorkspaceFile(fs, file, taqmanOrderCsv(order), policy);
       savedTo = file;
@@ -2205,8 +2229,7 @@ function svgFileName(name) {
  */
 async function writeSvgFile(ctx, exec, args, svg, defaultName) {
   const fs = fsService(ctx);
-  const sandboxPolicyService = ctx.get('sandboxPolicy');
-  const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+  const policy = resolveSandboxPolicy(ctx, exec);
   const file = workspaceFilePath(args.output_path ?? svgFileName(defaultName), exec, policy?.workspaceRoot);
   await writeWorkspaceFile(fs, file, svg, policy);
   let viewed = false;
@@ -2234,7 +2257,7 @@ async function autoViewWritten(args, file) {
 const plasmidMapTool = (ctx) => define({
   safe: false,
   name: 'molbio_plasmid_map',
-  description: 'Render a plasmid map (circular by default, or linear) from a sequence plus features (from molbio_parse_genbank / molbio_parse_snapgene or hand-written) and WRITE it as a standalone SVG file in the session workspace. The tool writes the file itself and returns its path.  When the user asks about the plasmid itself, relay the topology, feature count and cut-mark count the result states.',
+  description: 'Render a plasmid map (circular by default, or linear) from a sequence plus features (from molbio_parse_genbank / molbio_parse_snapgene or hand-written) and WRITE it as a standalone SVG file in the session workspace. The tool writes the file itself and returns its path. When the user asks about the plasmid itself, relay the topology, feature count and cut-mark count the result states.',
   parameters: {
     type: 'object',
     required: ['sequence'],
@@ -2335,6 +2358,18 @@ const plasmidMapTool = (ctx) => define({
 
 const MAX_DNA_BYTES = 50 * 1024 * 1024;
 
+/**
+ * Resolve the session's sandbox policy for one tool call.
+ *
+ * Every write path needs this exact expression. It used to be copy-pasted at 17
+ * call sites, which is 17 places to forget when `resolve()` gains an argument —
+ * and a write with no policy is a write outside the session sandbox.
+ */
+function resolveSandboxPolicy(ctx, exec) {
+  const service = ctx.get('sandboxPolicy');
+  return service?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+}
+
 function fsService(ctx) {
   const fs = ctx.get('fs');
   if (fs === undefined) throw new MolbioInputError('the filesystem service is not available in this composition; reading .dna/.gb files needs ctx.fs');
@@ -2348,8 +2383,7 @@ async function readFileBytes(ctx, exec, path) {
   // default (process.cwd()), which is why tool-fs asks `workingDirectory` for
   // the agent's cwd; the sandbox policy carries the same root here. Absolute
   // paths are still accepted unchanged (workspaceFilePath leaves them alone).
-  const sandboxPolicyService = ctx.get('sandboxPolicy');
-  const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+  const policy = resolveSandboxPolicy(ctx, exec);
   const target = await fs.resolve(workspaceFilePath(path, exec, policy?.workspaceRoot), { signal: exec?.signal });
   return await fs.readBytes(target, exec?.signal, MAX_DNA_BYTES);
 }
@@ -2439,7 +2473,7 @@ const parseSnapgeneTool = (ctx) => define({
 const plasmidMapFileTool = (ctx) => define({
   safe: false,
   name: 'molbio_plasmid_map_file',
-  description: 'Read a plasmid file (.dna SnapGene, or .gb/.gbk GenBank) from disk and render its map, WRITING it as a standalone SVG file in the session workspace in one call. Features come from the file\'s annotations; optionally mark restriction enzyme cut sites. The tool writes the file itself and returns its path.  When the user asks about the plasmid itself, relay the topology, feature count and cut-mark count the result states.',
+  description: 'Read a plasmid file (.dna SnapGene, or .gb/.gbk GenBank) from disk and render its map, WRITING it as a standalone SVG file in the session workspace in one call. Features come from the file\'s annotations; optionally mark restriction enzyme cut sites. The tool writes the file itself and returns its path. When the user asks about the plasmid itself, relay the topology, feature count and cut-mark count the result states.',
   parameters: {
     type: 'object',
     required: ['path'],
@@ -2639,11 +2673,11 @@ const INTRON_PRIMER_SCHEMA = {
     length: { type: 'integer' },
     tm: { type: 'number' },
     gc_percent: { type: 'number' },
-    self_any: { type: 'number', description: 'Primer3-style self-complementarity alignment score (v12).' },
-    self_end: { type: 'number', description: 'Primer3-style 3\'-anchored self-complementarity score (v12).' },
-    hairpin_tm: { type: 'number', description: 'Melting temperature of the most stable hairpin (°C, 0 = none; v12).' },
-    end_stability_kcal: { type: 'number', description: 'ΔG(37 °C) of the last five 3\' bases in kcal/mol (v12).' },
-    end_gc_count: { type: 'integer', description: 'G/C bases among the last five 3\' bases (v12).' },
+    self_any: { type: 'number', description: 'Primer3-style self-complementarity alignment score.' },
+    self_end: { type: 'number', description: 'Primer3-style 3\'-anchored self-complementarity score.' },
+    hairpin_tm: { type: 'number', description: 'Melting temperature of the most stable hairpin (°C, 0 = none).' },
+    end_stability_kcal: { type: 'number', description: 'ΔG(37 °C) of the last five 3\' bases in kcal/mol.' },
+    end_gc_count: { type: 'integer', description: 'G/C bases among the last five 3\' bases.' },
     spliced_start: { type: 'integer' },
     spliced_end: { type: 'integer' },
     genomic_start: { type: 'integer' },
@@ -2652,9 +2686,9 @@ const INTRON_PRIMER_SCHEMA = {
     exon: { type: 'integer' },
     junction_left: { type: 'integer' },
     junction_right: { type: 'integer' },
-    mismatch_count: { type: 'integer', description: 'Number of primer-template mismatches this primer carries (0 = exact match; v12).' },
+    mismatch_count: { type: 'integer', description: 'Number of primer-template mismatches this primer carries (0 = exact match).' },
     mismatches: { type: 'array', items: INTRON_MISMATCH_SCHEMA },
-    mispriming_count: { type: 'integer', description: 'Extra transcript sites where the 3\' tail can anneal (v12 mispriming check).' },
+    mispriming_count: { type: 'integer', description: 'Extra transcript sites where the 3\' tail can anneal (mispriming check).' },
     mispriming_sites: { type: 'array', items: INTRON_MISPRIMING_SITE_SCHEMA },
     target_distance: { type: 'integer', description: 'v13: spliced bp between the primer 3\' end and target_position (present only when target_position is given).' },
   },
@@ -3151,8 +3185,7 @@ const cloneSimulateTool = (ctx) => define({
       ...result.insert_reverse_complemented !== undefined ? { insert_reverse_complemented: result.insert_reverse_complemented } : {},
     };
     const fs = fsService(ctx);
-    const sandboxPolicyService = ctx.get('sandboxPolicy');
-    const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+    const policy = resolveSandboxPolicy(ctx, exec);
     if (args.save_path !== undefined && args.save_path !== '') {
       const file = workspaceFilePath(args.save_path, exec, policy?.workspaceRoot);
       await writeWorkspaceFile(fs, file, `>${vector.name}_clone ${method}\n${result.final_sequence}\n`, policy);
@@ -3175,7 +3208,7 @@ const cloneSimulateTool = (ctx) => define({
       out.map_path = file;
       out.auto_viewed = await autoViewWritten(args, file);
       Object.assign(out, await withAttachedImage(ctx, exec, args, svg, `${vector.name}_clone`) ?? {});
-    }
+    } else Object.assign(out, attachImageWithoutPicture(args, 'this tool only draws when map_path names the file to write'));
     return out;
   },
 });
@@ -3326,8 +3359,7 @@ const goldenGateTool = (ctx) => define({
       notes: result.notes,
     };
     const fs = fsService(ctx);
-    const sandboxPolicyService = ctx.get('sandboxPolicy');
-    const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+    const policy = resolveSandboxPolicy(ctx, exec);
     if (args.save_path !== undefined && args.save_path !== '') {
       const file = workspaceFilePath(args.save_path, exec, policy?.workspaceRoot);
       await writeWorkspaceFile(fs, file, `>${vector.name}_golden_gate ${result.enzyme}\n${result.final_sequence}\n`, policy);
@@ -3350,7 +3382,7 @@ const goldenGateTool = (ctx) => define({
       out.map_path = file;
       out.auto_viewed = await autoViewWritten(args, file);
       Object.assign(out, await withAttachedImage(ctx, exec, args, svg, `${vector.name}_golden_gate`) ?? {});
-    }
+    } else Object.assign(out, attachImageWithoutPicture(args, 'this tool only draws when map_path names the file to write'));
     return out;
   },
 });
@@ -4216,8 +4248,7 @@ const qpcrEfficiencyTool = (ctx) => define({
     };
     if (args.plot_path !== undefined && args.plot_path !== '') {
       const fs = fsService(ctx);
-      const sandboxPolicyService = ctx.get('sandboxPolicy');
-      const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+      const policy = resolveSandboxPolicy(ctx, exec);
       const file = workspaceFilePath(args.plot_path, exec, policy?.workspaceRoot);
       const svg = renderScatterChart({
         title: 'qPCR standard curve',
@@ -4231,7 +4262,7 @@ const qpcrEfficiencyTool = (ctx) => define({
       out.plot_path = file;
       out.auto_viewed = await autoViewWritten(args, file);
       Object.assign(out, await withAttachedImage(ctx, exec, args, svg, 'qpcr-standard-curve') ?? {});
-    }
+    } else Object.assign(out, attachImageWithoutPicture(args, 'this tool only draws when plot_path names the file to write'));
     return out;
   },
 });
@@ -4250,8 +4281,7 @@ const qpcrEfficiencyTool = (ctx) => define({
  */
 async function resolveChartTable(ctx, exec, args) {
   const fs = fsService(ctx);
-  const sandboxPolicyService = ctx.get('sandboxPolicy');
-  const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+  const policy = resolveSandboxPolicy(ctx, exec);
   const table = await resolveTable(args, async (path) => {
     const target = workspaceFilePath(path, exec, policy?.workspaceRoot);
     // Check existence first: a missing file otherwise reaches the parser as an
@@ -4909,8 +4939,7 @@ const msaAlignTool = (ctx) => define({
     let savedTo = '';
     if (args.save_path !== undefined && args.save_path !== '') {
       const fs = fsService(ctx);
-      const sandboxPolicyService = ctx.get('sandboxPolicy');
-      const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+      const policy = resolveSandboxPolicy(ctx, exec);
       const file = workspaceFilePath(args.save_path, exec, policy?.workspaceRoot);
       await writeWorkspaceFile(fs, file, toFasta(result.alignment.map((row) => ({ id: row.id, description: '', sequence: row.sequence }))), policy);
       savedTo = file;
@@ -5515,8 +5544,7 @@ const grnaDesignTool = (ctx) => define({
     let savedTo = '';
     if (args.save_path !== undefined && args.save_path !== '') {
       const fs = fsService(ctx);
-      const sandboxPolicyService = ctx.get('sandboxPolicy');
-      const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+      const policy = resolveSandboxPolicy(ctx, exec);
       const file = workspaceFilePath(args.save_path, exec, policy?.workspaceRoot);
       await writeWorkspaceFile(fs, file, guideCsv(guides, result.cas_family), policy);
       savedTo = file;
@@ -5742,8 +5770,7 @@ const fastaFastqTool = (ctx) => define({
     if (action === 'qc' && format !== 'fastq') throw new MolbioInputError('action=qc needs a FASTQ file');
     let savedTo = '';
     const fs = fsService(ctx);
-    const sandboxPolicyService = ctx.get('sandboxPolicy');
-    const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+    const policy = resolveSandboxPolicy(ctx, exec);
     if (action === 'extract') {
       if (args.id === undefined || args.id === '') throw new MolbioInputError('action=extract needs an id');
       const exact = parsed.filter((entry) => entry.id === args.id);
@@ -5856,7 +5883,7 @@ async function batchFileList(ctx, exec, args, policy, root) {
   if (info === undefined || info.type !== 'directory') {
     throw new MolbioInputError('batch directory ' + JSON.stringify(args.directory ?? '.') + ' is not a directory');
   }
-  const pattern = globToRegExp(args.pattern ?? '*');
+  const pattern = args.pattern ?? '*';
   const recursive = args.recursive === true;
   const maxFiles = Math.min(args.max_files ?? 50, BATCH_LIMITS.maxFiles);
   let totalBytes = 0;
@@ -5879,7 +5906,7 @@ async function batchFileList(ctx, exec, args, policy, root) {
       }
       if (entry.type !== 'file') continue;
       const haystack = String(args.pattern ?? '').includes('/') ? label : entry.name;
-      if (!pattern.test(haystack)) continue;
+      if (!globMatches(pattern, haystack)) continue;
       files.push({ target: entry.target, label, size: entry.size });
       totalBytes += entry.size ?? 0;
       if (totalBytes > BATCH_LIMITS.maxTotalBytes) {
@@ -5982,7 +6009,7 @@ const batchAnalyzeTool = (ctx) => define({
     return lines.join('\n');
   },
   async execute(args, exec) {
-    const policy = ctx.get('sandboxPolicy')?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+    const policy = resolveSandboxPolicy(ctx, exec);
     const root = policy?.workspaceRoot ?? exec?.agent?.session?.header?.cwd ?? process.cwd();
     const analysis = args.analysis ?? 'summary';
     const wantsOrf = analysis === 'orf' || analysis === 'all';
@@ -6221,8 +6248,7 @@ const extractRegionTool = (ctx) => define({
     let savedTo = '';
     if (args.output_path !== undefined && args.output_path !== '') {
       const fs = fsService(ctx);
-      const sandboxPolicyService = ctx.get('sandboxPolicy');
-      const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+      const policy = resolveSandboxPolicy(ctx, exec);
       const file = workspaceFilePath(args.output_path, exec, policy?.workspaceRoot);
       await writeWorkspaceFile(fs, file, `>${vector.name}_${start}-${end}\n${fragment}\n`, policy);
       savedTo = file;
@@ -7109,8 +7135,7 @@ const fastqTrimTool = (ctx) => define({
     });
     const outputFormat = args.output_format ?? 'fastq';
     const fs = fsService(ctx);
-    const sandboxPolicyService = ctx.get('sandboxPolicy');
-    const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+    const policy = resolveSandboxPolicy(ctx, exec);
     const file = workspaceFilePath(args.output_path, exec, policy?.workspaceRoot);
     await writeWorkspaceFile(fs, file, outputFormat === 'fasta' ? toFasta(trimmed.entries) : toFastq(trimmed.entries), policy);
     return { ...trimmed.stats, saved_to: file, output_format: outputFormat };
@@ -7397,8 +7422,7 @@ const phylogeneticTreeTool = (ctx) => define({
   },
   async execute(args, exec) {
     const fs = fsService(ctx);
-    const sandboxPolicyService = ctx.get('sandboxPolicy');
-    const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+    const policy = resolveSandboxPolicy(ctx, exec);
     // 1. Collect the input rows.
     let entries;
     if (args.sequences !== undefined && args.sequences.length > 0) {
@@ -7537,7 +7561,7 @@ async function eutilsRequest(web, url, signal, label) {
   try {
     result = await web.fetch({ url }, signal);
   } catch (error) {
-    throw new MolbioInputError(`${label} could not be reached: ${error instanceof Error ? error.message : String(error)}`);
+    throw new MolbioInputError(`${label} could not be reached (a network/service failure, not an argument problem): ${error instanceof Error ? error.message : String(error)}`);
   }
   const body = result?.body?.content;
   if (typeof body !== 'string' || body === '') {
@@ -7631,7 +7655,7 @@ const pubmedAbstractTool = (ctx) => define({
     if (pmids.length === 0) throw new MolbioInputError('pmids must contain numeric PubMed IDs');
     const web = ctx.get('web');
     if (web === undefined || typeof web.fetch !== 'function') {
-      throw new MolbioInputError('this deployment provides no web fetch capability, so PubMed abstracts cannot be retrieved; molbio_pubmed_search still works for titles and snippets');
+      throw new MolbioInputError('this deployment provides no web fetch capability (a composition limit, not an argument problem), so PubMed abstracts cannot be retrieved; molbio_pubmed_search still works for titles and snippets');
     }
     const apiKey = await pubmedKey(args, ctx);
     const url = pubmedFetchUrl(pmids, apiKey);
@@ -7641,7 +7665,7 @@ const pubmedAbstractTool = (ctx) => define({
     } catch (error) {
       // Same contract as eutilsRequest: a transport failure is a tool-input
       // error the caller can report, not a raw exception escaping the tool.
-      throw new MolbioInputError(`PubMed efetch could not be reached: ${error instanceof Error ? error.message : String(error)}`);
+      throw new MolbioInputError(`PubMed efetch could not be reached (a network failure, not an argument problem): ${error instanceof Error ? error.message : String(error)}`);
     }
     const body = result?.body?.content;
     if (typeof body !== 'string' || body === '') {
@@ -7943,8 +7967,7 @@ const experimentListTool = (ctx) => define({
 
 function recordDeps(ctx, exec, args, defaultFile) {
   const fs = fsService(ctx);
-  const sandboxPolicyService = ctx.get('sandboxPolicy');
-  const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+  const policy = resolveSandboxPolicy(ctx, exec);
   const path = recordPath(args, exec, policy?.workspaceRoot, defaultFile);
   return { fs, path, policy };
 }
@@ -7988,8 +8011,7 @@ const PAPER_IN_SCHEMA = {
 function paperServiceDeps(ctx, exec, args) {
   const fs = ctx.get('fs');
   if (fs === undefined) throw new MolbioInputError('the filesystem service is not available in this composition; the paper library needs ctx.fs');
-  const sandboxPolicyService = ctx.get('sandboxPolicy');
-  const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+  const policy = resolveSandboxPolicy(ctx, exec);
   const path = libraryPath(args, exec, policy?.workspaceRoot);
   return { fs, path, policy };
 }
@@ -8065,7 +8087,7 @@ const pubmedSearchTool = (ctx) => define({
     const apiKey = await pubmedKey(args, ctx);
     if (apiKey !== undefined) {
       if (web === undefined || typeof web.fetch !== 'function') {
-        throw new MolbioInputError('an NCBI API key was provided, but this deployment provides no web fetch capability; the official PubMed API needs ctx.web.fetch');
+        throw new MolbioInputError('an NCBI API key was provided, but this deployment provides no web fetch capability (a composition limit, not an argument problem); the official PubMed API needs ctx.web.fetch');
       }
       const search = await eutilsRequest(web, pubmedSearchUrl(args.query, maxResults, apiKey), exec?.signal, 'PubMed esearch');
       const { ids, count } = parseEsearch(search);
@@ -8417,7 +8439,7 @@ const signalPeptideTool = (ctx) => define({
     else lines.push(`candidate transmembrane segments: ${value.transmembrane_segments.map((s) => `${s.start}-${s.end} (${s.length} aa)`).join(', ')}`);
     lines.push('Heuristics: von Heijne 1986 weights and Kyte-Doolittle runs — candidates, not SignalP/TMHMM predictions; topology is not predicted.');
     lines.push(`score profile: ${value.svg_path}${value.auto_viewed ? ' (opened in the default viewer)' : ''}`);
-    return lines.join('\n');
+    return lines.join('\n') + imageNote(value);
   },
   async execute(args, exec) {
     const analysis = signalPeptideAnalysis(args.sequence, {
@@ -8517,8 +8539,7 @@ const EXPORT_FEATURE_IN_SCHEMA = {
 
 async function writeTextOutput(ctx, exec, path, content) {
   const fs = fsService(ctx);
-  const sandboxPolicyService = ctx.get('sandboxPolicy');
-  const policy = sandboxPolicyService?.resolve({ ...exec?.agent !== undefined ? { session: exec.agent.session } : {} });
+  const policy = resolveSandboxPolicy(ctx, exec);
   const file = workspaceFilePath(path, exec, policy?.workspaceRoot);
   await writeWorkspaceFile(fs, file, content, policy);
   return file;
@@ -8910,7 +8931,7 @@ const PROMPT_SECTION = [
   '4. Image tools open the SVG themselves (auto_view defaults to true; auto_viewed reports whether it worked). Tell the user it opened, and do not claim to have looked at the picture unless attach_image delivered it to you.',
   '5. Estimates stay labelled as estimates: Tm (SantaLucia-1998 nearest-neighbour), pI, A280, GRAVY, and every heuristic ranking (guide score, antigenicity, signal peptide, hydropathy peaks). Never present them as SignalP/TMHMM/BepiPred/BLAST/TIDE output.',
   '6. Positions are 1-based inclusive unless the tool or format says otherwise: GFF3 is 1-based inclusive, BED is 0-based half-open, and molbio_feature_export reports which one it wrote.',
-  '7. On a MolbioInputError, fix the arguments and retry. Do not fall back to computing the biology by hand.',
+  '7. A MolbioInputError that names an argument: fix that argument and retry. One that says a service or network failed is not an argument problem — retry the same call later, never recompute the biology by hand.',
   '8. Skip a tool call for a conceptual or literature-only question: these tools compute on real input, they are not needed to explain a method.',
   '',
   '## Conventions',

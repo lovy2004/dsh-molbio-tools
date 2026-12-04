@@ -21,6 +21,11 @@ export function parseFasta(text) {
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (line === '') continue;
+    // FASTA's comment convention: a line starting with ';' is a comment, not
+    // sequence. It used to be appended verbatim (cleanSequence keeps letters),
+    // so a commented file reported a longer sequence and a wrong GC% with no
+    // warning — the most expensive kind of wrong answer.
+    if (line.startsWith(';')) continue;
     if (line.startsWith('>')) {
       if (current !== undefined && current.sequence !== '') entries.push(current);
       const header = line.slice(1).trim();

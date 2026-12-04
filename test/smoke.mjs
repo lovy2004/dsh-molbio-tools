@@ -36,7 +36,8 @@ const lib = await import('../lib.mjs');
 const view = await import('../view.mjs');
 const snapgene = await import('../snapgene.mjs');
 const { fastqQcReport } = await import('../fastq-qc.mjs');
-const { entryStats } = await import('../seqio.mjs');
+const { entryStats, parseFasta } = await import('../seqio.mjs');
+const { analyzeSequenceFile, globMatches } = await import('../batch.mjs');
 const { reverseComplement: reverseComplementOf } = lib;
 
 // The auto-view opener would spawn real viewer processes on the machine
@@ -228,6 +229,35 @@ async function run(toolName, args) {
   return value;
 }
 
+// ── FASTA comment lines ──────────────────────────────────────────────────────
+{
+  // FASTA's "a line starting with ; is a comment" convention. Such a line used to
+  // be appended to the sequence (letters survive cleanSequence), so a commented
+  // file reported a longer sequence and a wrong GC% with no warning.
+  const parsed = parseFasta('>a first\nACGT\n; a comment line\n; another\nTTTT\n');
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].sequence, 'ACGTTTTT', 'a ";" line is a comment, not sequence');
+  assert.equal(parsed[0].id, 'a');
+  assert.equal(parsed[0].description, 'first');
+}
+
+// ── argument validation: an undeclared key is an ERROR, never a silent default ─
+{
+  const gc = registered.find((tool) => tool.name === 'molbio_gc_content');
+  await assert.rejects(
+    () => gc.execute({ sequence: 'ACGT', window_size: 10 }, fakeExec),
+    /unknown argument "window_size"/,
+    'a misspelled argument must fail loudly instead of running with the default',
+  );
+  await assert.rejects(() => gc.execute({ sequence: 'ACGT', window: 1.5 }, fakeExec), /expected an integer/);
+  const map = registered.find((tool) => tool.name === 'molbio_plasmid_map');
+  await assert.rejects(
+    () => map.execute({ sequence: 'ACGT', features: [{ label: 'x', start: 1, end: 2, strand: 7 }] }, fakeExec),
+    /must be one of 1, -1/,
+    'a numeric enum is enforced like a string one',
+  );
+}
+
 /** Deterministic pseudo-random DNA for fixtures. */
 function makeTemplate(n, seed = 42) {
   let s = seed;
@@ -266,6 +296,12 @@ function makeTemplate(n, seed = 42) {
   calls.length = 0;
   assert.equal(await view.openDefaultViewer('/tmp/map.svg', { platform: 'linux', env: {}, run: fakeRun }), false, 'headless Linux never spawns a viewer');
   assert.equal(calls.length, 0);
+  // Only a rendered document may reach the OS opener. `output_path: "x.cmd"` used
+  // to write SVG text into a .cmd and then Invoke-Item EXECUTED it — the one way
+  // out of the tool sandbox.
+  assert.equal(await view.openDefaultViewer(at('evil.cmd'), { platform: 'win32', env: {}, run: fakeRun }), false, 'a script extension is never handed to the OS');
+  assert.equal(await view.openDefaultViewer(at('evil.ps1'), { platform: 'win32', env: {}, run: fakeRun }), false);
+  assert.equal(calls.length, 0, 'and no opener process starts');
 }
 
 {
@@ -572,6 +608,29 @@ function makeTemplate(n, seed = 42) {
   assert.deepEqual([junction.features[0].start, junction.features[0].end], [123, 124], 'a ^ junction reads as 123..124');
   assert.equal(junction.features[0].location, '123^124', 'and its original spelling is kept');
   assert.equal(junction.features[0].multi_part, false, 'a junction is one point, not several parts');
+
+  // A join() wider than the column wraps onto 21-space continuation lines. Those
+  // are LOCATION continuations: reading them as qualifier continuations silently
+  // dropped every part after the first line (1..100 came out as 1..60).
+  const folded = [
+    'LOCUS       TESTREC               200 bp    DNA     circular SYN 01-JAN-2020',
+    'FEATURES             Location/Qualifiers',
+    '     misc_feature    join(1..10,50..60,',
+    '                     70..80,90..100)',
+    '                     /label="folded"',
+    'ORIGIN',
+    '        1 acgtacgtac gtacgtacgt acgtacgtac gtgtacgtac gtacgtacgt acgtacgtac',
+    '//',
+  ].join('\n');
+  const foldedOut = await run('molbio_parse_genbank', { genbank: folded });
+  assert.deepEqual([foldedOut.features[0].start, foldedOut.features[0].end], [1, 100], 'a wrapped join() keeps every part');
+  assert.equal(foldedOut.features[0].label, 'folded', 'and its qualifier still attaches to the feature');
+
+  // The span is reduced with a loop, never Math.max(...numbers): a 130k-part
+  // join() threw RangeError instead of returning a coordinate.
+  const manyParts = Array.from({ length: 130000 }, (_, index) => `${index + 1}..${index + 2}`).join(',');
+  const bigJoin = await run('molbio_parse_genbank', { genbank: record(`join(${manyParts})`, 'big') });
+  assert.deepEqual([bigJoin.features[0].start, bigJoin.features[0].end], [1, 130001], 'a very large join() is still a span');
 }
 
 // ── plasmid map ─────────────────────────────────────────────────────────────
@@ -2836,6 +2895,23 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   const nested = await run('molbio_batch_analyze', { directory: 'batch', pattern: '*.fa', recursive: true, output_path: at('nested.csv') });
   assert.ok(nested.files.some((row) => row.path === 'batch/sub/nested.fa'));
 
+  // Glob matching is linear. Translating `*` to `.*` backtracked exponentially
+  // (measured ~1.4 s for this pattern on a 28-character name); the two-pointer
+  // matcher answers immediately and keeps the same `*`/`?` semantics.
+  const globStarted = Date.now();
+  assert.equal(globMatches('*a*a*a*a*a*a*a*a*a*a*b', 'a'.repeat(28) + 'c'), false);
+  assert.ok(Date.now() - globStarted < 100, 'a pathological glob pattern stays linear');
+  assert.equal(globMatches('*.fa', 'x.fa'), true);
+  assert.equal(globMatches('?', 'ab'), false);
+
+  // A 1 Mb genome at a 1 aa minimum yields ~166k ORFs. Reducing their lengths
+  // must be a loop: Math.max(...lengths) threw RangeError and turned the row into
+  // an "error" for a perfectly valid file.
+  const genome = 'ATGTAA'.repeat(166666);
+  const bigOrf = analyzeSequenceFile({ path: 'genome.fa', text: `>genome\n${genome}`, orfMinAa: 1 });
+  assert.ok(bigOrf.orf_count > 0, 'ORF scanning still runs on a 1 Mb sequence');
+  assert.equal(bigOrf.error, '');
+
   // A limit is reported, not silently applied.
   const limited = await run('molbio_batch_analyze', { directory: 'batch', pattern: '*.fa', max_files: 1, output_path: at('limited.csv') });
   assert.equal(limited.file_count, 1);
@@ -3583,7 +3659,10 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
     '@rna_r', 'ACGT' + reverseComplementOf(smallRna) + 'ACGT', '+', 'I'.repeat(8 + smallRna.length),
     '',
   ].join('\n');
-  const qcRna = await run('molbio_fastq_qc', { fastq: smallRnaFastq, adapter_scan_reads: 10, max_plot_bases: 100 });
+  // No `adapter_scan_reads` here: that is an internal FASTQ_QC_DEFAULTS knob, not a
+  // tool parameter. It used to be accepted-and-ignored; the argument validator now
+  // rejects an undeclared key, which is how this test found the lie.
+  const qcRna = await run('molbio_fastq_qc', { fastq: smallRnaFastq, max_plot_bases: 100 });
   assert.deepEqual(
     qcRna.adapter.hits.map((hit) => [hit.name, hit.reads, hit.percent]),
     [["Illumina Small RNA 5'", 2, 100]],
@@ -4180,6 +4259,45 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   assert.equal(circular.pairs[0].amplicons[0].size, 80);
   assert.equal(circular.pairs[0].amplicons[0].wraps_origin, true);
   assert.equal(circular.pairs[0].amplicons[0].sequence, TEMPLATE.slice(150) + TEMPLATE.slice(0, 30), 'the slice wraps as template[151..200] + template[1..30]');
+
+  // 6b. A circular template has exactly `length` start positions. Scanning the
+  //     extra one reported position 0 a second time (start=61 on a 60 bp
+  //     template) and drew the same amplicon twice.
+  const dupe = await run('molbio_pcr_simulate', {
+    template: 'ACGTACGT' + 'T'.repeat(52),
+    primer_pairs: [{ name: 'dupe', forward: 'ACGTACGT', reverse: rc('ACGTACGT') }],
+    circular: true,
+    min_size: 8,
+    max_size: 100,
+    gel_path: at('pcr-dupe.svg'),
+  });
+  assert.equal(dupe.pairs[0].forward_sites.length, 1, 'no duplicate site at the wrap');
+  assert.deepEqual(dupe.pairs[0].forward_sites.map((site) => site.start), [1]);
+
+  // 6c. A product as long as the template must come back whole: tiling to
+  //     `length` instead of `start + length` truncated a full-turn product.
+  const fullTurn = 'ACGTTGCAAGTCCTAGGATCCGATATCGGCTAACGTTAACCGG';
+  const fullTurnOut = await run('molbio_pcr_simulate', {
+    template: fullTurn,
+    primer_pairs: [{ name: 'turn', forward: fullTurn.slice(10, 18), reverse: rc(fullTurn.slice(2, 10)) }],
+    circular: true,
+    min_size: 8,
+    max_size: 100,
+    gel_path: at('pcr-turn.svg'),
+  });
+  assert.equal(fullTurnOut.pairs[0].amplicons[0].size, 43);
+  assert.equal(fullTurnOut.pairs[0].amplicons[0].sequence, fullTurn.slice(10) + fullTurn.slice(0, 10), 'a full-turn product is not truncated');
+
+  // 6d. A poly-A template yields ~n²/2 candidate pairs. The evaluation budget
+  //     must stop that before it allocates millions of amplicons, and SAY so.
+  const poly = await run('molbio_pcr_simulate', {
+    template: 'A'.repeat(1200),
+    primer_pairs: [{ name: 'poly', forward: 'AAAAAAAA', reverse: 'TTTTTTTT' }],
+    max_size: 100000,
+    gel_path: at('pcr-poly.svg'),
+  });
+  assert.equal(poly.pairs[0].truncated, true, 'the pair budget reports a partial answer');
+  assert.ok(poly.pairs[0].amplicon_count <= 200);
 
   // 7. Screening a different template (a vector) answers "does this pair also
   //    amplify the backbone".

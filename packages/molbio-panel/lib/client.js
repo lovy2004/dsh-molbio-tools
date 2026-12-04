@@ -1668,13 +1668,33 @@ window.__ModuleLoader__.load({
 			  const parts = [...cleaned.matchAll(/\d+(?:\.\.\d+)?/g)];
 			  const numbers = [...cleaned.matchAll(/\d+/g)].map((match) => Number(match[0]));
 			  if (numbers.length === 0) return undefined;
+			  // Reduce with a loop, never `Math.min(...numbers)`: a 20 Mb join() with a few
+			  // hundred thousand parts is a real NCBI record shape, and spreading it into
+			  // the argument list throws `RangeError: Maximum call stack size exceeded`
+			  // instead of returning a span.
+			  let start = numbers[0];
+			  let end = numbers[0];
+			  for (const number of numbers) {
+			    if (number < start) start = number;
+			    if (number > end) end = number;
+			  }
 			  return {
-			    start: Math.min(...numbers),
-			    end: Math.max(...numbers),
+			    start,
+			    end,
 			    strand: /complement/i.test(raw) ? -1 : 1,
 			    raw: raw.trim(),
 			    multiPart: parts.length > 1,
 			  };
+			}
+
+			/** Does this location still have an unclosed `(` (i.e. it wraps onto the next line)? */
+			function isLocationOpen(text) {
+			  let depth = 0;
+			  for (const character of text) {
+			    if (character === '(') depth += 1;
+			    else if (character === ')') depth = Math.max(0, depth - 1);
+			  }
+			  return depth > 0;
 			}
 
 			/** Parse one qualifier line:  /key="value"  (or unquoted value). */
@@ -1709,6 +1729,31 @@ window.__ModuleLoader__.load({
 			  let inOrigin = false;
 			  let currentFeature = undefined;
 			  let currentQualifier = undefined;
+			  let currentLocation = '';
+			  let locationOpen = false;
+			  let placed = false;
+
+			  /** Publish the current feature once its location can be placed. */
+			  const placeCurrentFeature = () => {
+			    if (currentFeature === undefined) return;
+			    const parsedLocation = parseLocation(currentLocation);
+			    if (parsedLocation === undefined) return;
+			    currentFeature.location = parsedLocation;
+			    if (!placed) {
+			      features.push(currentFeature);
+			      placed = true;
+			    }
+			  };
+
+			  /** Count a feature that never got a placeable location, then reset per-feature state. */
+			  const finishFeature = () => {
+			    if (currentFeature !== undefined && !placed) skippedFeatures += 1;
+			    currentFeature = undefined;
+			    currentQualifier = undefined;
+			    currentLocation = '';
+			    locationOpen = false;
+			    placed = false;
+			  };
 
 			  for (let i = locusIndex; i < lines.length; i++) {
 			    const line = lines[i];
@@ -1719,29 +1764,35 @@ window.__ModuleLoader__.load({
 			    }
 			    if (inFeatures) {
 			      if (/^ORIGIN/.test(line)) {
+			        finishFeature();
 			        inFeatures = false;
 			        inOrigin = true;
 			        continue;
 			      }
 			      if (/^\s{5}\S/.test(line)) {
 			        // New feature: 5 spaces, then type and location.
+			        finishFeature();
 			        const match = /^\s{5}(\S+)\s*(.*)$/.exec(line);
 			        if (match === null) {
 			          skippedFeatures += 1;
 			          continue;
 			        }
-			        currentFeature = {
-			          type: match[1],
-			          location: parseLocation(match[2] ?? ''),
-			          qualifiers: {},
-			        };
-			        if (currentFeature.location === undefined) {
-			          // No digits in the location: the feature cannot be placed. It is
-			          // dropped, and the caller reports the count.
-			          skippedFeatures += 1;
-			          continue;
-			        }
-			        features.push(currentFeature);
+			        currentFeature = { type: match[1], location: undefined, qualifiers: {} };
+			        currentLocation = match[2] ?? '';
+			        locationOpen = isLocationOpen(currentLocation);
+			        placeCurrentFeature();
+			        continue;
+			      }
+			      // A location wider than the column wraps onto 21-space continuation lines
+			      // (`join(1..10,30..40,` + `50..60,70..80)`), which is how NCBI writes any
+			      // long join(). Such a line belongs to the LOCATION. It used to be read as
+			      // a qualifier continuation only, so the span silently stopped at the first
+			      // line and every downstream coordinate (map, batch table, feature counts)
+			      // sat on the wrong bases.
+			      if (locationOpen && /^\s{21}[0-9()][0-9,().^<>?\s]*$/.test(line)) {
+			        currentLocation += line.trim();
+			        locationOpen = isLocationOpen(currentLocation);
+			        placeCurrentFeature();
 			        continue;
 			      }
 			      if (/^\s{21}\//.test(line) && currentFeature !== undefined) {
@@ -4938,6 +4989,11 @@ window.__ModuleLoader__.load({
 			  for (const rawLine of text.split(/\r?\n/)) {
 			    const line = rawLine.trim();
 			    if (line === '') continue;
+			    // FASTA's comment convention: a line starting with ';' is a comment, not
+			    // sequence. It used to be appended verbatim (cleanSequence keeps letters),
+			    // so a commented file reported a longer sequence and a wrong GC% with no
+			    // warning — the most expensive kind of wrong answer.
+			    if (line.startsWith(';')) continue;
 			    if (line.startsWith('>')) {
 			      if (current !== undefined && current.sequence !== '') entries.push(current);
 			      const header = line.slice(1).trim();
@@ -6320,6 +6376,10 @@ window.__ModuleLoader__.load({
 			  for (let length = opts.probeLenMin; length <= opts.probeLenMax; length++) {
 			    for (let start = windowStart; start + length - 1 <= windowEnd; start++) {
 			      const sequence = work.slice(start, start + length);
+			      // An ambiguous base has no nearest-neighbour parameters, so `primerTm`
+			      // silently treats that step as 0 and the candidate gets a plausible-looking
+			      // Tm. A probe with an N cannot be ordered, so it must not be proposed.
+			      if (!/^[ACGT]+$/.test(sequence)) continue;
 			      const evaluated = evaluateProbe(sequence, {
 			        tmOpts: opts.tmOpts,
 			        ctMolar: opts.ctMolar,
@@ -9726,10 +9786,22 @@ window.__ModuleLoader__.load({
 			  return parts.join(' · ');
 			}
 
-			/** The URL a paper's title links to, when it has one. */
+			/**
+			 * The URL a paper's title links to, when it has one.
+			 *
+			 * Only http(s) survives: the value reaches an `<a href>` in the panel, and
+			 * `paper.url` comes from tool arguments and from web results — neither is a
+			 * trusted scheme (a `javascript:` URL would run on click). The PMID branch is
+			 * digits-only for the same reason.
+			 */
 			function paperLink(paper) {
-			  if (typeof paper.url === 'string' && paper.url !== '') return paper.url;
-			  if (typeof paper.pmid === 'string' && paper.pmid !== '') return `https://pubmed.ncbi.nlm.nih.gov/${paper.pmid}/`;
+			  if (typeof paper.url === 'string') {
+			    const url = paper.url.trim();
+			    if (/^https?:\/\//i.test(url)) return url;
+			  }
+			  if (typeof paper.pmid === 'string' && /^\d+$/.test(paper.pmid.trim())) {
+			    return `https://pubmed.ncbi.nlm.nih.gov/${paper.pmid.trim()}/`;
+			  }
 			  return undefined;
 			}
 

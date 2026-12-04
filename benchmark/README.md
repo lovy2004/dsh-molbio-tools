@@ -48,6 +48,12 @@ It needs no model, takes a few hundred milliseconds, and is part of `npm test`.
 `--model` spawns `dsh --profile molbio-bench` once per task and grades the event
 stream. It costs tokens, so it is opt-in.
 
+**When it runs:** only when a tool is added, or an existing tool is optimised or
+changed in a way that can alter what a task observes. It never runs in `npm test`
+and never in CI — those keep `--offline` and the frozen-response replay. `--changed`
+(or `--list --changed` first, which is free) is how you scope it to the tools a
+diff actually touches.
+
 **`--model` refuses to run while `--offline` fails.** A stale expected value
 would otherwise be reported as a model failure — the most misleading outcome a
 benchmark can produce.

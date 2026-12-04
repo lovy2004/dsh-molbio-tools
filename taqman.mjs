@@ -251,6 +251,10 @@ export function probeCandidates(template, forwardInterval, reverseInterval, opts
   for (let length = opts.probeLenMin; length <= opts.probeLenMax; length++) {
     for (let start = windowStart; start + length - 1 <= windowEnd; start++) {
       const sequence = work.slice(start, start + length);
+      // An ambiguous base has no nearest-neighbour parameters, so `primerTm`
+      // silently treats that step as 0 and the candidate gets a plausible-looking
+      // Tm. A probe with an N cannot be ordered, so it must not be proposed.
+      if (!/^[ACGT]+$/.test(sequence)) continue;
       const evaluated = evaluateProbe(sequence, {
         tmOpts: opts.tmOpts,
         ctMolar: opts.ctMolar,

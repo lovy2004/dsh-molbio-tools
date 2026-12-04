@@ -1019,12 +1019,6 @@ export function renderTreeSvg(tree, {
         };
       });
       blocks = new Map(fitted.map((entry) => [entry.leafNode, entry.block]));
-      if (process.env.MOLBIO_PROBE_RADIAL === '1' && !fitted.every((entry) => entry.fits)) {
-        for (const entry of fitted.filter((e) => !e.fits)) {
-          const slot = (2 * Math.PI * (entry.reach + LABEL_GAP + entry.block.depth / 2)) / leaves.length;
-          console.log(`  FAIL size=${size} ${entry.leafNode.name.slice(0, 14)} angle=${(entry.angle * 180 / Math.PI).toFixed(0)} anchor=${entry.anchor} reach=${entry.reach.toFixed(1)} w=${entry.block.width.toFixed(1)} h=${entry.block.height.toFixed(1)} depth=${entry.block.depth.toFixed(1)} lines=${entry.block.lines.length} slot=${slot.toFixed(1)} plot=${fitsInPlot(entry.angle, entry.anchor, entry.reach, entry.block, size)} slotOk=${fitsAngularSlot(entry.reach, entry.block, leaves.length)}`);
-        }
-      }
       if (fitted.every((entry) => entry.fits) || size <= minimumLeafFont) break;
       size = Math.max(minimumLeafFont, size - 0.5);
     }

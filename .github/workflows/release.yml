@@ -67,7 +67,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           # The declared `engines.node` floor and the Node that DSH
-          # 0.2.2-rc.5 embeds; the publish job runs on the runtime users get.
+          # 0.2.3-alpha.2 embeds; the publish job runs on the runtime users get.
           node-version: '24'
           # NO `registry-url`, deliberately. It makes setup-node write an
           # `.npmrc` with a `//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}`

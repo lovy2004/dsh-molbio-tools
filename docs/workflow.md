@@ -4,6 +4,9 @@
 发布前跑什么、npm 怎么发。**不能违反的硬规则**见 [rules.md](rules.md)，
 版本历史见 [history.md](history.md)，未来方向见 [roadmap.md](roadmap.md)。
 
+一次变更从发现到提交的**顺序、分类与提交规范**见
+[change-process.md](change-process.md)；本文是各环节的机制细节。
+
 终端用户请看 [README](../README.md)。
 
 ---
@@ -20,6 +23,7 @@
 | 使用 | 模型找得到、用得对吗？ | `benchmark/`（见 [benchmark/README.md](../benchmark/README.md)） |
 
 ```bash
+node build/check.mjs        # 提交前快检：文档计数/任务名/产物/版本/DSH 基线/隐形改动（秒级，不需要 harness）
 node test/smoke.mjs         # 插件：mock 注册表跑全部 72 个工具 + 输出 schema 校验
 node test/svgpng.mjs        # 光栅化器：PNG 结构 + inflate 回像素断言 + 真实渲染器子集检查
 node test/svgio.mjs         # 共享绘图助手：几何手算值 + 每种助手拼一张文档后光栅化必须干净
@@ -245,16 +249,20 @@ node test/benchmark-score.mjs       # 判分器对冻结的真实响应仍判对
 `--model` 是**贵的**，所以它按需跑。**两者的分工是刻意的**：
 offline 证明"期望值仍然为真"，model 测量"模型是否仍然会用"。前者证明后者有意义。
 
+**常规门禁（`npm test`、CI）永不调用模型**：里面只有 `--offline` 与冻结响应回放。
+真实模型评测是发布前的验收，按下面的分档**按需**跑。
+
 ### 跑哪一档
 
 | 场景 | 命令 | 代价 |
 | --- | --- | --- |
-| **日常：改完就直接测** | `node benchmark/run.mjs --model --changed` | **只跑受影响的那几题**，或明确告诉你"无事可跑" |
+| **加了工具 / 优化了已有工具**（只有这时才跑模型） | `node benchmark/run.mjs --model --changed` | **只跑受影响的那几题**，或明确告诉你"无事可跑" |
 | 改了**一个**工具 | `node benchmark/run.mjs --model --tools <工具名>` | 该工具涉及的题 |
 | 改了**几个**工具 | `--tools a,b,c`（也接受 `molbio_` 前缀与 `primer_*` 通配） | 并集 |
 | 改了**一个**已知任务 | `--task <id>` | 一题 |
 | 改了**共享模块**，想知道影响面 | `--list --changed`（不花钱） | 0 |
-| 发版前 | `node --run bench:full` | 65 题 |
+| 发版前，**本版改过工具行为** | `node --run bench:changed`（需要全量覆盖时 `bench:full`） | 相关题 / 73 题 |
+| 发版前，**本版没改工具行为** | **不跑模型**，只 `node --run bench:offline` | 0 |
 | 只是提交文档 | `--changed` 会回答"无事可跑" | 0 |
 
 ```bash
@@ -322,7 +330,7 @@ $ touch lib.mjs && node benchmark/run.mjs --list --changed
 
 ```bash
 node benchmark/run.mjs --model --changed
-# 内部先执行完整 scoreSuiteOffline()：49 条 where:"tool" 断言全部重算
+# 内部先执行完整 scoreSuiteOffline()：全部 where:"tool" 断言（当前 210 条）重算
 ```
 
 这是"只跑一部分"能成立的**前提**——它把"跳过是因为没改"从记忆变成受检的断言。
@@ -527,7 +535,10 @@ git push origin main && git push origin v0.19.0  # 推 tag = 触发发布
 4. 跑 `build/release-preflight.mjs`（见下）；
 5. **分两步**发布：根包 → `cd packages/molbio-panel` 再发面板包。两个是**独立的 npm 条目**，
    在仓库根跑两次 `npm publish` 会把根包发两遍；
-6. 用 `build/release-notes.mjs` 把 CHANGELOG 里**该版本那一段**抽出来建成 GitHub Release。
+6. 用 `build/release-notes.mjs` 生成 GitHub Release 正文：**只取**该版本段落里
+   `### 新增工具` 与 `### 修复` 两个标题下的顶层项目符号，其余内容（内部改进、benchmark、文档）
+   只留在 CHANGELOG。两节都没有时脚本会**拒绝**而不是发空说明。格式见
+   [change-process.md](change-process.md) §5。
 
 #### 凭据：没有 NPM_TOKEN，用的是可信发布
 
@@ -604,7 +615,8 @@ git push origin refs/tags/v0.19.0 --force   # 把 tag 移到修好的提交，�
 | tag 形状与 `v` 前缀 | workflow 按 `v*` 触发；没有 `v` 的 tag 永远发不出去，放行等于给一个发不出的 tag 开绿灯 |
 | **tag 与根包版本互校** | 发出去的版本号来自 `package.json` 而不是 tag；两者不一致会用一个"自称是别的版本"的名字发布 |
 | 每个包声明的版本形状 | 面板版本是独立输入，`0.1` 这类不是可比较的发布版本 |
-| **CHANGELOG 有该版本条目且足够长** | GitHub Release 的正文就是这一段；没有它就没有发布说明 |
+| **CHANGELOG 有该版本条目且足够长** | GitHub Release 的正文从这里抽；没有条目就没有发布说明 |
+| **该条目里有 `### 新增工具` / `### 修复` 的 bullet** | Release 只发布这两类内容；两节都没有时 `release-notes.mjs` 拒绝生成（空 Release 无法与误发区分） |
 | 清单里客户端半的字段（`dsh.client.platform` / `exports["./client"]` / `dsh.bundle.patch`） | 缺了会**装得上但没有面板**——0.15.2 已经踩过一次 |
 | 注册表状态（首发 / 已存在同版本 / npm 更新） | 首发要人手动；同版本要区分"没 bump"与"没改"；npm 更新则说明在发一个更旧的版本 |
 | **发布决定（`publishPlan`）** | 上面每条状态**都要落到一个动作**上：`publish` / `skip` / `refuse`。首发与"npm 已有更新版本"是 `refuse`——**碰注册表之前就停**。这正是 ENEEDAUTH 那次失败暴露的缺口：检测到了却没有据此行动 |

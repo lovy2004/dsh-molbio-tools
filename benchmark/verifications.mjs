@@ -232,7 +232,7 @@ export function invocationsFor(task) {
 
     // cloning
     'region-extract': () => [
-      { tool: 'molbio_extract_region', args: { vector: FIXTURES.CONSTRUCT, start: 101, end: 200 } },
+      { tool: 'molbio_extract_region', args: { sequence: FIXTURES.CONSTRUCT, start: 101, end: 200 } },
     ],
     mutagenesis: () => [
       { tool: 'molbio_mutagenesis_primers', args: { template: FIXTURES.MUTAGENESIS_TEMPLATE, mutations: [FIXTURES.MUTAGENESIS_MUTATION], tm_min: 60, tm_max: 90, max_results: 1 } },

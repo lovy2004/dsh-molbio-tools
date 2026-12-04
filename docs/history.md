@@ -16,6 +16,8 @@
 
 | 包版本 | preset 版本 | 内容 | 工具数 |
 | --- | --- | --- | --- |
+| 0.28.2 | — | **审计修复 + 参数校验收紧 + 发布流程门禁**：GenBank 折行 location、PCR 环状/全长产物、FASTA 注释行、TaqMan 含 `N` 探针等 10 类修复；未声明参数改为报错；auto-view 与论文链接安全收紧；新增 `build/check.mjs` 预检与变更 SOP；面板包 0.1.18 | 72 |
+| 0.28.1 | — | **提示面受测化 + 文件输入收敛 + 判分口径修正**：新增 `test/prompt.mjs`（预算/行宽/无版本标记/覆盖/去重五项不变量 + 五个突变实验）；四个工具补齐文件输入输出边界；三处 benchmark 判分改为按内容而非措辞；工具数与 preset 零变化 | 72 |
 | 0.28.0 | — | **蛋白注释 + 格式互操作 + 测序判读**：新增 `molbio_protein_features` / `molbio_signal_peptide` / `molbio_antigenicity`（#13/#21/#14）、`molbio_feature_export` / `molbio_sequence_edit`（#10）、`molbio_sanger_assemble` / `molbio_editing_outcome`（#27/#31）；GFF3 与 BED 两套坐标各自显式转换，编辑结果频率明确不是 TIDE | 65 → 72 |
 | 0.27.1 | — | **DSH 0.2.3-alpha.2 适配**：上游 `standard` 两处变更（新增 `tool-cordis`、`tool-plugin-manager` 改条件禁用）；面板改读 `workingDirectory` projection（`selectSessionDirectory`，旧版回退 `cwd`）；守卫改用 Include 的 `parseEntryYaml`；工具数不变 | 65 |
 | 0.27.0 | — | **双链热力学（survey #9）**：新增 `molbio_duplex_thermo`（ΔH/ΔS/ΔG°37/Tm + 3' 端稳定性、发夹、二聚体；错配双链拒绝估算）；NN 计算提成可复用函数；工具 64 → 65，benchmark 66 题（65/65 覆盖） | 65 |

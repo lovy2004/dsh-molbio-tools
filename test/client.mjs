@@ -558,6 +558,12 @@ assert.equal(panelCore.paperSummary(parsedLibrary.papers[2]), '');
 assert.equal(panelCore.paperLink(parsedLibrary.papers[0]), 'https://pubmed.ncbi.nlm.nih.gov/12345/');
 assert.equal(panelCore.paperLink(parsedLibrary.papers[1]), 'https://example.org/review');
 assert.equal(panelCore.paperLink(parsedLibrary.papers[2]), undefined);
+// The link reaches an <a href>, and paper.url comes from tool arguments and web
+// results — neither is a trusted scheme, so only http(s) may survive.
+assert.equal(panelCore.paperLink({ url: 'javascript:alert(1)' }), undefined, 'a javascript: URL never becomes a link');
+assert.equal(panelCore.paperLink({ url: 'file:///etc/passwd' }), undefined);
+assert.equal(panelCore.paperLink({ url: 'https://example.org/x', pmid: '12ab' }), 'https://example.org/x');
+assert.equal(panelCore.paperLink({ pmid: '12ab' }), undefined, 'a non-numeric PMID derives no link');
 assert.equal(panelCore.LIBRARY_FILE, 'papers.json');
 // The panel's file path matches the tool's default (papers.mjs DEFAULT_LIBRARY_FILE).
 const { DEFAULT_LIBRARY_FILE } = await import('../papers.mjs');

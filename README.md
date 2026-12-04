@@ -751,20 +751,22 @@ agent 的 shell 子进程继承**，内联参数会出现在对话记录与工�
 **发布（CD）**：CI 是 `.github/workflows/test.yml`（push / PR 跑全套，双平台），CD 是
 `.github/workflows/release.yml`——**推一个 `v*` tag 就会**在被打 tag 的提交上重跑全套、过
 `build/release-preflight.mjs` 的发布前置检查，然后用 npm 的 **Trusted Publishing（OIDC）**
-把两个 npm 条目分开发布（仓库里没有任何长期 token），最后用 CHANGELOG 该版本段落建 GitHub Release。
+把两个 npm 条目分开发布（仓库里没有任何长期 token），最后用该版本段落里的
+`### 新增工具` / `### 修复` 生成 GitHub Release 正文（只含新增工具与修复，不含内部改动）。
 两个包的**首次发布必须由人手动做一次**（可信发布要求包已存在于 npm），步骤见
 [docs/workflow.md](docs/workflow.md) 第 4 节。
 
 想评估"模型到底会不会用这些工具"，看 **[benchmark/README.md](benchmark/README.md)**：
 `npm run bench:offline` 零成本校验期望值（在 `npm test` 里），`npm run bench` 用真实模型
 跑 **core 档 14 题**，`npm run bench:full` 跑**全部 73 题（覆盖 72/72 个工具）**。
+真实模型评测**按需**：只在新工具或优化/改动已有工具时跑，平时与 CI 都不跑。
 
 > **改动与 benchmark 的关系（硬规则）**：新增或改动任何工具行为，**必须**新增/更新对应的
-> benchmark 任务并重跑；没有改动就不必重跑。日常只需要一条命令——
-> `node benchmark/run.mjs --model --changed`——它会从你的改动反推出该跑哪几题
-> （`lib.mjs` 这类共享库会自动放大到全量），改动只在文档/测试时则直接回答"无事可跑"。
-> `test/benchmark-coverage.mjs` 会拦住"新工具没有任务"（断言 72/72 覆盖），
-> `bench --offline` 会拦住"期望值过期"。完整对照表见
+> benchmark 任务并按需跑一次真实模型评测；没有改动就不必动。需要跑时用
+> `node benchmark/run.mjs --model --changed`——它从你的改动反推出该跑哪几题
+> （先加 `--list` 可零成本看判断结果；`lib.mjs` 这类共享库会自动放大到全量）。
+> 常规门禁只跑两道零成本检查：`test/benchmark-coverage.mjs` 拦住"新工具没有任务"
+> （断言 72/72 覆盖），`bench --offline` 拦住"期望值过期"。完整对照表见
 > [docs/workflow.md](docs/workflow.md) 第 2 节。
 
 > **benchmark 已经查出的一个真实缺陷**：`molbio_design_primers` 返回的引物对把

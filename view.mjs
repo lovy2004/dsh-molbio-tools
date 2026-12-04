@@ -15,8 +15,19 @@ import { spawn } from 'node:child_process';
 import { release as osRelease } from 'node:os';
 import { extname } from 'node:path';
 
+/**
+ * The ONLY extensions this opener will hand to the operating system.
+ *
+ * Auto-view writes a caller-named file and then asks the desktop to OPEN it, so
+ * the extension decides what the OS runs. Without this whitelist, a call with
+ * `output_path: "x.cmd"` wrote SVG text into a .cmd and `Invoke-Item` executed
+ * it — the one path out of the tool sandbox. Everything this package generates
+ * is SVG (the document set below), so a narrower whitelist costs nothing.
+ */
+const VIEWABLE_EXTENSIONS = new Set(['.html', '.htm', '.xhtml', '.svg']);
+
 /** Documents a browser renders, opened with the default browser when one can be named. */
-const BROWSER_DOCUMENTS = new Set(['.html', '.htm', '.xhtml', '.svg']);
+const BROWSER_DOCUMENTS = VIEWABLE_EXTENSIONS;
 
 function present(value) {
   return value !== undefined && value !== '';
@@ -128,6 +139,7 @@ export async function openDefaultViewer(path, internals = {}) {
     const env = internals.env ?? process.env;
     const wsl = platform === 'linux' && isWsl(internals);
     const ext = extname(path).toLowerCase();
+    if (!VIEWABLE_EXTENSIONS.has(ext)) return false;
     if (!wsl && BROWSER_DOCUMENTS.has(ext) && await openInBrowser(path, internals)) return true;
     if (platform === 'darwin') {
       await runCommand('open', [path], internals);

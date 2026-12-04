@@ -19,6 +19,8 @@
 | 文档 | 内容 |
 | --- | --- |
 | [benchmark/README.md](../benchmark/README.md) | 性能/可用性评估：模型能不能找到并用对工具 |
+| [change-process.md](change-process.md) | 一次变更的分类、五步流程、提交/版本规范、已知坑 | **每次动手前**；不确定"该跑什么"时 |
+| [audit-2026-12.md](audit-2026-12.md) | 2026-12 全面审计：修了什么、哪三项失败属于本机环境、哪些有意不修 | 接手维护 / 排查"为什么测试是红的"时 |
 | [client-panel.md](client-panel.md) | 浏览器内面板：产物格式、服务契约、上限、验证方式、已知限制 |
 | [capability-gap-survey.md](capability-gap-survey.md) | 能力缺口调查：40 条排序候选、必做 top-5、以及"想做但不可行"的确切阻断原因 |
 | [v28-plan.md](v28-plan.md) / [v24-plan.md](v24-plan.md) / [v20-plan.md](v20-plan.md) / [v19-plan.md](v19-plan.md) | 当时的施工设计文档，保留原样以便对照"计划 vs 落地"（v28 在第 9 节记录偏差） |
@@ -32,7 +34,7 @@
 
 - **包**：`dsh-molbio-tools`，零依赖 DSH 插件包，**72 个 `molbio_*` 工具**（其中
   `molbio_plot` 一个工具承载 8 种图表）。
-- **基线**：DSH **0.2.3-alpha.2**；`package.json` 版本 0.28.0（DSH 桌面版内嵌 Node 24.22.3 / Electron 44.11.5）。
+- **基线**：DSH **0.2.3-alpha.2**；`package.json` 版本 0.28.2（DSH 桌面版内嵌 Node 24.22.3 / Electron 44.11.5）。
 - **两条分发渠道**：根包（工具 + 面板）与 `packages/molbio-panel`（只面板），
   **两个独立的 npm 条目、两条独立的版本线**，必须分别发布。
 - **工具只在专属模式里出现**（设计如此）：bundle 的 `cordis.patch.yml` 只插一行**惰性宿主锚点**
@@ -43,10 +45,13 @@
   发布守卫（`release`）+ benchmark 的 profile 守卫与**离线期望值校验**。
 - **CD**：`.github/workflows/release.yml`——推 `v*` tag 即在被打 tag 的提交上重跑全套、再过
   `build/release-preflight.mjs`，然后用 **OIDC 可信发布**（仓库里没有任何长期 token）分两步发
-  两个 npm 条目，最后用 CHANGELOG 该版本段落建 GitHub Release。**首次发布必须手动做一次**
+  两个 npm 条目，最后用该段落的 `### 新增工具` / `### 修复` 生成 GitHub Release 正文
+  （只含新增工具与修复，不含内部改动）。**首次发布必须手动做一次**
   （可信发布要求包已存在），完整步骤见 [workflow.md](workflow.md) 第 4 节的 CD 段。
 - **benchmark**：`npm run bench` 用真实模型跑 core 档 14 题（`bench:full` 全部 73 题），分
   `tools_ok` / `args_ok` / `answer_ok` 三项判分；`npm run bench:offline` 零成本校验期望值。
+  真实模型评测**按需**：只在新工具或优化/改动工具行为时跑（`bench:changed` / `--tools`），
+  常规门禁与 CI 只跑零成本的 `bench:offline`。
 
 包内目录结构：
 

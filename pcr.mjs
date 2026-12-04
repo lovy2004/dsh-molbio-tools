@@ -39,6 +39,14 @@ export const PCR_DEFAULTS = {
   min_size: 0,
   max_size: 100000,
   max_products: 200,
+  /**
+   * Hard ceiling on (forward site × reverse site) evaluations. A poly-A template
+   * with an 8-mer primer on each side yields ~n²/2 pairs: without a ceiling a
+   * 5 kb template allocates 12 million amplicon objects and a 1 Mb one exhausts
+   * memory. Reaching it sets `truncated`, so the caller is told the answer is
+   * partial instead of receiving a silent sample.
+   */
+  max_pair_evaluations: 200_000,
   /** Product sequences longer than this are not returned inline (size is). */
   max_returned_sequence: 5000,
 };
@@ -53,10 +61,13 @@ function baseMatches(primerBase, templateBase) {
 /** The product sequence of a template, taking the top strand with a modular slice. */
 function sliceSequence(sequence, start, length) {
   if (length >= sequence.length) {
-    // More than one full turn of a circular template: tile it.
+    // More than one full turn of a circular template: tile it. Tiling to
+    // `length` was not enough — the slice starts at `start`, so the buffer needs
+    // `start + length` bases or a full-length product came back short (a 43 bp
+    // product starting at offset 10 returned 33 bases).
     let out = '';
-    while (out.length < length) out += sequence;
-    return out.slice(start, start + length) || out;
+    while (out.length < start + length) out += sequence;
+    return out.slice(start, start + length);
   }
   if (start + length <= sequence.length) return sequence.slice(start, start + length);
   return sequence.slice(start) + sequence.slice(0, start + length - sequence.length);
@@ -83,9 +94,13 @@ export function findBindingSites(template, primer, strand, options = {}) {
   const probe = strand === 'reverse' ? reverseComplement(primer) : primer;
   const length = template.length;
   if (!circular && length < probe.length) return [];
-  const limit = circular ? length : length - probe.length;
+  // A circular template has exactly `length` start positions. Scanning
+  // `start <= length` examined position `length`, which is position 0 again, so
+  // one real site was reported twice (as start=61 on a 60 bp template) and the
+  // duplicated site produced a duplicate amplicon.
+  const windows = circular ? length : length - probe.length + 1;
   const sites = [];
-  for (let start = 0; start <= limit; start++) {
+  for (let start = 0; start < windows; start++) {
     let mismatches = 0;
     let mismatchPositions = [];
     let matched = true;
@@ -154,8 +169,15 @@ export function simulatePair(template, pair, options = {}) {
   const reverseSites = findBindingSites(template, reverse, 'reverse', { ...settings, circular });
   const amplicons = [];
   let outOfRange = 0;
-  for (const forwardSite of forwardSites) {
+  let pairsCapped = false;
+  let evaluated = 0;
+  outer: for (const forwardSite of forwardSites) {
     for (const reverseSite of reverseSites) {
+      if (evaluated >= settings.max_pair_evaluations) {
+        pairsCapped = true;
+        break outer;
+      }
+      evaluated += 1;
       // A product must run from the forward site's 3' end to the reverse
       // site's 5' end, i.e. the reverse site has to lie "after" it.
       const productStartIndex = forwardSite.start_index;
@@ -206,7 +228,7 @@ export function simulatePair(template, pair, options = {}) {
     reverse_sites: reverseSites,
     amplicons: capped,
     amplicon_count: capped.length,
-    truncated: amplicons.length > capped.length,
+    truncated: pairsCapped || amplicons.length > capped.length,
     out_of_range: outOfRange,
     on_target_count: onTarget.length,
     off_target_count: capped.length - onTarget.length,

@@ -24,8 +24,8 @@
       "assertions": [
         {
           "where": "tool",
-          "pattern": "extracted (vector|sequence) 101-200 \\(100 bp\\)",
-          "note": "the tool ran with the sequence it was given. Measured behaviour worth knowing: in the full-tier run the model called `molbio_extract_region` THREE times and every call came back `Error: provide either `vector` (a sequence) or `vector_path`` — it never found the parameter, then reconstructed the region by hand and verified it with `molbio_align` (which it did correctly). This assertion is therefore a genuine TOOL-SELECTION/argument finding: the parameter is named `vector`, the description says 'a sequence', and the model reached for something else. Recorded in benchmark/README.md."
+          "pattern": "extracted sequence 101-200 \\(100 bp\\)",
+          "note": "the tool ran with the sequence it was given. Measured behaviour worth recording: in the original full-tier run the model called `molbio_extract_region` THREE times, every call failed on the argument name, and it rebuilt the region by hand (correctly). Root cause was upstream of the model: `resolveVector` read only `args.vector` while the schema advertises `sequence`/`source_path`. Undeclared keys are now REJECTED with the valid names in the message, and this verification calls the declared `sequence`, so the invocation measures the tool rather than a silent no-op."
         },
         {
           "where": "tool",

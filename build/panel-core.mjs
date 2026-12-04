@@ -638,10 +638,22 @@ export function paperSummary(paper) {
   return parts.join(' · ');
 }
 
-/** The URL a paper's title links to, when it has one. */
+/**
+ * The URL a paper's title links to, when it has one.
+ *
+ * Only http(s) survives: the value reaches an `<a href>` in the panel, and
+ * `paper.url` comes from tool arguments and from web results — neither is a
+ * trusted scheme (a `javascript:` URL would run on click). The PMID branch is
+ * digits-only for the same reason.
+ */
 export function paperLink(paper) {
-  if (typeof paper.url === 'string' && paper.url !== '') return paper.url;
-  if (typeof paper.pmid === 'string' && paper.pmid !== '') return `https://pubmed.ncbi.nlm.nih.gov/${paper.pmid}/`;
+  if (typeof paper.url === 'string') {
+    const url = paper.url.trim();
+    if (/^https?:\/\//i.test(url)) return url;
+  }
+  if (typeof paper.pmid === 'string' && /^\d+$/.test(paper.pmid.trim())) {
+    return `https://pubmed.ncbi.nlm.nih.gov/${paper.pmid.trim()}/`;
+  }
   return undefined;
 }
 

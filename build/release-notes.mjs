@@ -1,80 +1,110 @@
 /**
  * dsh-molbio-tools/build/release-notes.mjs
  *
- * Turn the CHANGELOG section for a version into the body of a GitHub Release.
+ * Turn one CHANGELOG section into the body of a GitHub Release.
  *
- * WHY THIS IS DERIVED AND NOT WRITTEN BY HAND
- * ------------------------------------------
- * A GitHub Release whose notes were typed separately from the CHANGELOG is a
- * second description of the same change, and the two drift — this repository has
- * spent several releases cleaning up exactly that class of defect (the v19 tool
- * count, the "wording rule" that only the README still described). The notes are
- * therefore the CHANGELOG's own text, and the only things added are the facts
- * this script can read from the manifests: which versions went to npm.
+ * WHAT A RELEASE SAYS, AND WHAT IT DOES NOT
+ * -----------------------------------------
+ * A release page answers one question for a user: "what do I get if I upgrade?"
+ * That is **new tools** and **fixed behaviour**, nothing else. The CHANGELOG is
+ * the opposite kind of document — it records the whole change, including internal
+ * work (benchmarks, CI, docs, measurements) that a user does not act on.
  *
- * The section must exist. `build/release-preflight.mjs` already refuses to
- * release without it, so this script treats a missing section as an error rather
- * than quietly producing empty notes — a release published with no notes is
- * indistinguishable from one published by mistake.
+ * So the notes are a CONVENTION inside the version section, not a copy of it:
+ * `### 新增工具` and `### 修复` are the only headings this script reads, and only
+ * their top-level `- ` bullets are published. Everything else in that section
+ * stays in the CHANGELOG. No npm install block, no version table, no "full entry"
+ * link — the release page already shows the version, and install instructions
+ * belong to the README.
+ *
+ * A version with neither heading is REFUSED rather than published with empty
+ * notes: an empty Release is indistinguishable from a mistaken one. The format is
+ * enforced by `build/check.mjs` (every run) and driven with mutated sections in
+ * `test/release.mjs` (rules.md §9).
  *
  * USAGE
  * -----
- *   node build/release-notes.mjs --tag v0.19.0 --out release-notes.md
- *   node build/release-notes.mjs --tag v0.19.0        # print to stdout
+ *   node build/release-notes.mjs --tag v0.28.2 --out release-notes.md
+ *   node build/release-notes.mjs --tag v0.28.2        # print to stdout
  *
- * The section extraction itself lives in `build/release-preflight.mjs`
- * (`changelogSection`) so the gate and the notes can never disagree about which
- * text belongs to a version.
+ * Section extraction lives in `build/release-preflight.mjs` (`changelogSection`),
+ * so the gate and the notes never disagree about which text belongs to a version.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { PUBLISHED_PACKAGES, changelogSection, tagVersion } from './release-preflight.mjs';
+import { changelogSection, tagVersion } from './release-preflight.mjs';
+
+/** The only headings that reach a release, in the order they are emitted. */
+const NOTE_SECTIONS = [
+  { key: 'new', heading: '新增工具', title: '新增工具' },
+  { key: 'fix', heading: '修复', title: '修复' },
+];
 
 /**
- * The full release-notes body for one tag.
+ * The bullets that belong in a GitHub Release.
  *
- * @param {string} tag - the release tag (`v0.19.0`).
- * @param {{root?: string}} [options]
+ * Top-level `- ` lines only: a continuation line or a nested bullet is detail
+ * for the CHANGELOG, not for the release page.
+ *
+ * @param {string} body - one version's CHANGELOG body.
+ * @returns {{new: string[], fix: string[]}}
+ */
+export function extractReleaseBullets(body) {
+  const collected = { new: [], fix: [] };
+  const sectionOf = new Map(NOTE_SECTIONS.map((entry) => [entry.heading, entry.key]));
+  let current;
+  for (const line of String(body).split('\n')) {
+    const heading = /^###\s+(.+?)\s*$/.exec(line);
+    if (heading !== null) {
+      current = sectionOf.get(heading[1].trim());
+      continue;
+    }
+    if (current === undefined || !line.startsWith('- ')) continue;
+    const text = line.slice(2).trim();
+    if (text !== '') collected[current].push(text);
+  }
+  return collected;
+}
+
+/**
+ * Render the release body from bullets.
+ * @param {{new?: string[], fix?: string[]}} bullets
+ * @returns {string} markdown
+ * @throws when there is nothing to announce (a release with no notes is a bug)
+ */
+export function renderNotes(bullets) {
+  const blocks = [];
+  for (const entry of NOTE_SECTIONS) {
+    const items = bullets[entry.key] ?? [];
+    if (items.length === 0) continue;
+    blocks.push([`## ${entry.title}`, '', ...items.map((item) => `- ${item}`)].join('\n'));
+  }
+  if (blocks.length === 0) {
+    throw new Error('no release-note bullets: add a "### 新增工具" or "### 修复" heading with "- " bullets to the CHANGELOG entry (docs/change-process.md §5)');
+  }
+  return blocks.join('\n\n');
+}
+
+/**
+ * The GitHub Release body for one tag.
+ *
+ * @param {string} tag - the release tag (`v0.28.2`).
+ * @param {{root?: string, changelog?: string}} [options] `changelog` overrides the file (tests).
  * @returns {string} markdown
  */
-export function releaseNotes(tag, { root = resolve(fileURLToPath(import.meta.url), '..', '..') } = {}) {
+export function releaseNotes(tag, { root = resolve(fileURLToPath(import.meta.url), '..', '..'), changelog } = {}) {
   const parsed = tagVersion(tag);
   if (parsed.error !== undefined) throw new Error(parsed.error);
   const { version } = parsed;
-
-  const section = changelogSection(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'), version);
+  const text = changelog ?? readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+  const section = changelogSection(text, version);
   if (!section.found) {
     throw new Error(`CHANGELOG.md has no "## ${version}" section, so this release has no notes (write one before tagging)`);
   }
-  if (section.body.length < 40) {
-    throw new Error(`the CHANGELOG section for ${version} is only ${section.body.length} characters; expand it before tagging`);
-  }
-
-  const published = PUBLISHED_PACKAGES.map((entry) => {
-    const manifest = JSON.parse(readFileSync(join(root, entry.directory, 'package.json'), 'utf8'));
-    return { name: entry.name, version: manifest.version, directory: entry.directory };
-  });
-
-  const lines = [
-    section.body,
-    '',
-    '---',
-    '',
-    '**npm entries published by this release**',
-    '',
-    ...published.map(
-      (entry) =>
-        `- \`${entry.name}@${entry.version}\`${entry.directory === '.' ? '' : ' *(the panel package; its version line is independent of the root package)*'} — \`npm install -g ${entry.name}\``,
-    ),
-    '',
-    '**Install in the harness** — `dsh plugin --profile <profile> add dsh-molbio-tools`; the tools load only in the **Molecular Biology Lab** mode. See [README.md](README.md) for the panel-only package and the manual install path.',
-    '',
-    `**Full entry** — [CHANGELOG.md](https://github.com/lovy2004/dsh-molbio-tools/blob/${tag}/CHANGELOG.md).`,
-  ];
-  return lines.join('\n');
+  return renderNotes(extractReleaseBullets(section.body));
 }
 
 function main() {

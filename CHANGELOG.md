@@ -10,11 +10,52 @@
   改为按**包名**引用后模块缓存问题随之消失——没有拷贝，也就没有需要保持同步的版本目录。
   下文历史条目里出现的 `vN` 目录保持原样，作为当时的记录。
 
+## [0.28.2] — 2026-12-04（审计修复 + 参数校验收紧 + 发布流程门禁）
+
+**工具数 72 不变，benchmark 73 题不变；面板包 0.1.17 → 0.1.18**（浏览器半包含同一批修复，
+两个 npm 条目在同一个 tag 下发布）。这一版来自一次全面审计：修掉 10 类会给出错误结果或崩溃的缺陷，
+把"拼错参数照常成功"从结构上根除，并给仓库装上了提交前门禁。
+
+### 修复
+
+- `molbio_parse_genbank`：折行的 `join()` location 不再被截断，超大 `join()` 不再 `RangeError`。
+- `molbio_batch_analyze`：1 Mb 基因组的 ORF 汇总不再崩溃；glob 匹配改为线性，异常 `*` 模式不再挂起。
+- `molbio_pcr_simulate`：环状模板不再重复报同一位点/同一条带；全长产物序列不再被截断；候选过多时明确标记 `truncated`。
+- `molbio_fasta_fastq`：FASTA 中 `;` 开头的注释行不再被拼进序列，长度与 GC% 不再错。
+- `molbio_design_taqman`：不再推荐含 `N` 的探针（此类探针无法订购）。
+- 参数校验：未声明的参数直接报错并列出合法参数名；数值 enum 与嵌套对象同样校验。
+- 安全：自动打开图片只接受 `.svg`/HTML 白名单扩展名；论文链接只放行 `http(s)://`。
+- 网络与服务不可用不再报成参数错误，模型不会为此反复改参数重试。
+- `attach_image` 只给开关、没给路径时返回 `image_note`；`molbio_signal_peptide` 的失败原因出现在文本里。
+
+### 内部（不计入 GitHub Release 说明）
+
+- 新增 `docs/audit-2026-12.md`（审计记录）与 `docs/change-process.md`（变更 SOP）。
+- 新增 `build/check.mjs` 预检门禁：文档计数、benchmark 任务名、构建产物、版本/CHANGELOG、
+  Release 正文格式、git 隐形改动、DSH 基线；并入 `npm test` 与 CI。
+- 真实模型 benchmark 明确为**按需**（仅新增/优化工具时），常规门禁只跑零成本的 `bench:offline`。
+- GitHub Release 正文改为只取 `### 新增工具` / `### 修复` 的顶层条目，不再附安装说明与链接。
+- 文档计数（64→72、65→73）、版本号、兼容性声明与 `.gitignore` 全部对齐；审计基线 DSH 0.2.3-alpha.2。
+
+---
+
 ## [0.28.1] — 2026-12-01（提示面受测化 + 文件输入收敛 + 判分口径修正）
 
 **工具数 72 不变，benchmark 73 题不变。** 这一版全部是 0.28.0 之后的提示词与工具接口修复：`prompt` 面
 第一次成为受测产物，四个工具补齐了文件输入/输出边界，三处 benchmark 判分口径被修正。没有新增工具，
 `engines`、preset 行清单与面板包均未改。
+
+### 修复
+
+- `molbio_parse_genbank` 支持 `path` 文件输入，不再要求把序列重打一遍。
+- `molbio_align` 支持 `path1`/`path2`，并识别 FASTA / GenBank / SnapGene。
+- `molbio_editing_outcome` 的 `paths` 支持多记录 FASTA。
+- `molbio_pcr_simulate` 对 5' 克隆尾给出明确诊断，不再报假的 `no product`。
+- `molbio_verify_sanger` 对长 trace 与局部比对窗给出 PARTIAL 与改用建议。
+- `molbio_enzyme_lookup` 新增 `only_cutting`；`molbio_restriction_sites` 的 `common` 默认只列真正切开的酶。
+- `molbio_conservation` 的超长错误信息指向 `molbio_align`。
+- `molbio_clone_primers` 明确反向引物结合段的订购方向。
+- 提示段重写并纳入测试：预算、行宽、无版本标记、覆盖与去重五条不变量。
 
 ### 1. 提示面（prompt）受测化
 

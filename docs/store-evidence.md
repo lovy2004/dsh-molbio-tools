@@ -11,21 +11,22 @@
 ```jsonc
 "engines": {
   "node": ">=24",
-  "dsh": ">=0.2.1-rc.2 <0.3.0-0"
+  "dsh": ">=0.2.2-rc.2 <0.3.0-0"
 },
 "dsh": {
   "compatibility": {
     "dshReleases": {
       "0.2.1-rc.1": "unknown",
-      "0.2.1-rc.2": "compatible",
-      "0.2.1-rc.3": "compatible",
+      "0.2.1-rc.2": "unknown",
+      "0.2.1-rc.3": "unknown",
       "0.2.1-rc.4": "unknown",
-      "0.2.1-rc.5": "compatible",
-      "0.2.2-rc.1": "compatible",
+      "0.2.1-rc.5": "unknown",
+      "0.2.2-rc.1": "unknown",
       "0.2.2-rc.2": "compatible",
       "0.2.2-rc.3": "compatible",
       "0.2.2-rc.4": "unknown",
-      "0.2.2-rc.5": "compatible"
+      "0.2.2-rc.5": "compatible",
+      "0.2.3-alpha.2": "compatible"
     }
   }
 }
@@ -36,7 +37,15 @@
 `@deepseek-ai/dsh-app-boot` 的 `unmetRequirements`）：带 prerelease 选项时 `<0.3.0`
 会放行 `0.3.0-alpha.1`，而 `-0` 不会。
 
-### 为什么 0.2.1-rc.2 / rc.3 / rc.5 与 0.2.2-rc.1 / rc.2 / rc.3 / rc.5 是 compatible、0.2.1-rc.1 / rc.4 与 0.2.2-rc.4 是 unknown
+### 为什么 0.2.2-rc.2 / rc.3 / rc.5 与 0.2.3-alpha.2 是 compatible，其余是 unknown
+
+> **0.28.1 复核（2026-12-04）。** 这里声明的是**当前这份 preset 行清单**能不能挂载，不是"某个旧包版本曾经
+> 在某个 DSH 上跑过"。0.25.1 起 preset 带 `tool-office` 行，0.27.1 起带 `tool-cordis` 行；一个版本只在
+> **每个 `name` 都能被 Node 解析**时才算 compatible，否则 `molbio-lab` 会以 `MODULE_NOT_FOUND`
+> 挂不上。因此 0.2.1-rc.2/rc.3/rc.5 与 0.2.2-rc.1 从 compatible 下调为 unknown：它们在当时的包上确实验证过，
+> 但那份 preset 还没有 `tool-office`（0.2.2-rc.1 已实测缺该包，见下表），**当前**清单无法在这些版本上成立。
+> 0.2.2-rc.2 起两行都齐全（`dsh-tool-cordis` 在 0.2.2-rc.3 的安装里版本号就是 `0.2.2-rc.3`，
+> 只是没被上游 `standard` 引用），所以仍为 compatible。
 
 | 版本 | 记录 | 依据 |
 | --- | --- | --- |
@@ -50,6 +59,7 @@
 | 0.2.2-rc.3 | compatible | 0.25.2 的验收基线。桌面版 `app.asar`（`@deepseek-ai/dsh-desktop` / `dsh-desktop-runtime` 均为 0.2.2-rc.3，Electron 44.7.0 / Node 24.21.0）实测：上游 `standard.patch.yml` **与 rc.2 逐字节一致**（7286 B，sha256 `E40BB192…`），因此 preset 零改动；守卫直接对 `resources/app.asar` 运行（`ELECTRON_RUN_AS_NODE=1` + `--dsh app.asar/dsh`）：`contract` 17 / `preset-health` 30 行 / `drift-probe` 18 项（17 个突变）/ `client-mount` / `smoke` 64 工具 / `bench:offline` 65 题全绿。本版新增守卫：`preset-health` 要求已安装 harness 版本在两份清单里声明为 `compatible`。 |
 | 0.2.2-rc.4 | unknown | 没有在真实安装上跑过（registry 上有该版本，本机未安装）；不能因为"补丁号在 `engines.dsh` 范围内"就写成 compatible |
 | 0.2.2-rc.5 | compatible | 0.25.3 的验收基线。桌面版 `app.asar`（`@deepseek-ai/dsh-desktop-runtime` 为 0.2.2-rc.5，Electron 44.7.0 / Node 24.21.0，338 个 `@deepseek-ai/*` 包全部 rc.5）实测：上游 `standard.patch.yml` **与 rc.3 / rc.2 逐字节一致**（7286 B，sha256 `E40BB192…`），因此 preset 零改动；守卫直接对 `resources/app.asar` 运行：`contract` 17 / `preset-health` 30 行 / `drift-probe` 18 项（17 个突变）/ `client-mount` / `smoke` 64 工具 / `bench:offline` 65 题全绿。宿主的 `evaluatePluginCompatibility()` 对两份清单返回接受。**未重跑**一次性 Profile 的安装 / 启动流程，证据截止到"守卫跑在真实 rc.5 asar 上" |
+| 0.2.3-alpha.2 | compatible | 0.27.1 的验收基线，也是 preset 头部与两份清单声明的基线。上游 `standard` 相对 0.2.2-rc.5 只变两处（新增 `tool-cordis` 行、`tool-plugin-manager` 改条件禁用），preset 逐字吸收；`dsh-tool-cordis` / `dsh-tool-office` 两个包在 0.2.2-rc.3 安装上均已存在，所以行可解析。**本机复核未通过**：2026-12-04 用 npm 全局 0.2.2-rc.3 跑 `preset-health` / `contract` 会报行清单与 `selectSessionDirectory` 差异——这是基线版本不符，不是本包缺陷；用 0.2.3-alpha.2 重跑才是这条声明的完整证据 |
 
 ## 2. 环境
 

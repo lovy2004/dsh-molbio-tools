@@ -41,13 +41,33 @@ function parseLocation(raw) {
   const parts = [...cleaned.matchAll(/\d+(?:\.\.\d+)?/g)];
   const numbers = [...cleaned.matchAll(/\d+/g)].map((match) => Number(match[0]));
   if (numbers.length === 0) return undefined;
+  // Reduce with a loop, never `Math.min(...numbers)`: a 20 Mb join() with a few
+  // hundred thousand parts is a real NCBI record shape, and spreading it into
+  // the argument list throws `RangeError: Maximum call stack size exceeded`
+  // instead of returning a span.
+  let start = numbers[0];
+  let end = numbers[0];
+  for (const number of numbers) {
+    if (number < start) start = number;
+    if (number > end) end = number;
+  }
   return {
-    start: Math.min(...numbers),
-    end: Math.max(...numbers),
+    start,
+    end,
     strand: /complement/i.test(raw) ? -1 : 1,
     raw: raw.trim(),
     multiPart: parts.length > 1,
   };
+}
+
+/** Does this location still have an unclosed `(` (i.e. it wraps onto the next line)? */
+function isLocationOpen(text) {
+  let depth = 0;
+  for (const character of text) {
+    if (character === '(') depth += 1;
+    else if (character === ')') depth = Math.max(0, depth - 1);
+  }
+  return depth > 0;
 }
 
 /** Parse one qualifier line:  /key="value"  (or unquoted value). */
@@ -82,6 +102,31 @@ export function parseGenBank(text) {
   let inOrigin = false;
   let currentFeature = undefined;
   let currentQualifier = undefined;
+  let currentLocation = '';
+  let locationOpen = false;
+  let placed = false;
+
+  /** Publish the current feature once its location can be placed. */
+  const placeCurrentFeature = () => {
+    if (currentFeature === undefined) return;
+    const parsedLocation = parseLocation(currentLocation);
+    if (parsedLocation === undefined) return;
+    currentFeature.location = parsedLocation;
+    if (!placed) {
+      features.push(currentFeature);
+      placed = true;
+    }
+  };
+
+  /** Count a feature that never got a placeable location, then reset per-feature state. */
+  const finishFeature = () => {
+    if (currentFeature !== undefined && !placed) skippedFeatures += 1;
+    currentFeature = undefined;
+    currentQualifier = undefined;
+    currentLocation = '';
+    locationOpen = false;
+    placed = false;
+  };
 
   for (let i = locusIndex; i < lines.length; i++) {
     const line = lines[i];
@@ -92,29 +137,35 @@ export function parseGenBank(text) {
     }
     if (inFeatures) {
       if (/^ORIGIN/.test(line)) {
+        finishFeature();
         inFeatures = false;
         inOrigin = true;
         continue;
       }
       if (/^\s{5}\S/.test(line)) {
         // New feature: 5 spaces, then type and location.
+        finishFeature();
         const match = /^\s{5}(\S+)\s*(.*)$/.exec(line);
         if (match === null) {
           skippedFeatures += 1;
           continue;
         }
-        currentFeature = {
-          type: match[1],
-          location: parseLocation(match[2] ?? ''),
-          qualifiers: {},
-        };
-        if (currentFeature.location === undefined) {
-          // No digits in the location: the feature cannot be placed. It is
-          // dropped, and the caller reports the count.
-          skippedFeatures += 1;
-          continue;
-        }
-        features.push(currentFeature);
+        currentFeature = { type: match[1], location: undefined, qualifiers: {} };
+        currentLocation = match[2] ?? '';
+        locationOpen = isLocationOpen(currentLocation);
+        placeCurrentFeature();
+        continue;
+      }
+      // A location wider than the column wraps onto 21-space continuation lines
+      // (`join(1..10,30..40,` + `50..60,70..80)`), which is how NCBI writes any
+      // long join(). Such a line belongs to the LOCATION. It used to be read as
+      // a qualifier continuation only, so the span silently stopped at the first
+      // line and every downstream coordinate (map, batch table, feature counts)
+      // sat on the wrong bases.
+      if (locationOpen && /^\s{21}[0-9()][0-9,().^<>?\s]*$/.test(line)) {
+        currentLocation += line.trim();
+        locationOpen = isLocationOpen(currentLocation);
+        placeCurrentFeature();
         continue;
       }
       if (/^\s{21}\//.test(line) && currentFeature !== undefined) {
