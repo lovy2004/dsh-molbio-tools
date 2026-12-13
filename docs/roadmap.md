@@ -10,7 +10,7 @@ L = 需要新机制或外部资源）。
 
 ---
 
-## 1. 当前状态（功能线 0.28，最新补丁 0.28.2）
+## 1. 当前状态（功能线 0.28，最新补丁 0.28.3）
 
 - 72 个 `molbio_*` 工具，零依赖，随 preset 分发（见 [README](../README.md)）。
 - **0.28.0 交付 survey #13 / #21 / #14 / #10 / #27 / #31**：蛋白注释（PTM/低复杂度/不稳定指数、von Heijne 信号肽与跨膜段、Kolaskar-Tongaonkar 抗原性）、注释导出（GFF3/BED/CSV）与序列编辑、Sanger 读段组装与编辑结果归类。工具 65 → 72，benchmark 66 → 73；面板产物未变（三个新模块只在宿主半）。
@@ -18,7 +18,7 @@ L = 需要新机制或外部资源）。
 - PubMed API key 在 **Papers** tab 顶部有常驻状态徽标（已配置/未配置/不可读），检索结果也标注凭据通道。
 - 离线测试金字塔 + 组合漂移守卫全绿；`benchmark/` 提供**模型使用**维度的评估
   （见 [benchmark/README.md](../benchmark/README.md)）。
-- 基线：DSH **0.2.3-alpha.2**；DSH 桌面版内嵌 Node 24.22.3，`engines.node` 与 CI 矩阵都按这个下限。
+- 基线：DSH **0.3.0-rc.1**；DSH 桌面版内嵌 Node 24.22.3（Electron 44.11.5），`engines.node` 与 CI 矩阵都按这个下限。
 - **CI 已在位**（`.github/workflows/test.yml`，0.18.2 起）：push / PR / 手动都跑全套；harness 装
   **钉死版本**，并用 `npm prefix -g` 显式导出 `DSH_HARNESS_ROOT`。0.18.4 起**同时跑
   `ubuntu-latest` 与 `windows-latest`**——3.6 已修，套件不再依赖宿主分隔符。
@@ -30,6 +30,14 @@ L = 需要新机制或外部资源）。
   `molbio_alignment_postprocess`（共识/修剪/同一性矩阵/覆盖度）。
 - **2.3 / 2.5 / 2.7 / 2.8 与 survey #8 已在 0.20.0 交付**：批量分析 CSV、Cas12a/Cas13 家族几何
   （含反向链脱靶定位修复）、multiplex 退火温度/浓度建议、TaqMan MGB/订购 CSV、静默位点突变。
+- **0.28.3 是 0.3.0-rc.1 纯适配版（工具行为零变化）**：基线 0.2.3-alpha.2 → 0.3.0-rc.1。
+  0.28.2 在 rc.1 上被宿主以 `incompatible-version` 直接跳过（`engines.dsh` 的 `<0.3.0-0` 上界，
+  两份 `dshReleases` 也没有该版本）：会话里确实看不到 molbio 工具与两个右栏 tab。上游 `standard`
+  变两行（`tool-office` → `tool-document`、`tool-fs` 去掉 `applyPatch: false`，于是
+  `apply_patch` 默认出现在工具清单），内置预设新增 `chat`（order 2）使 5 与 `cordis` 撞号，
+  因此本包 preset 的 order 5 → 6；`contract` 的四处证据改读宿主搬家后的新位置（`SlotCore` /
+  `standardHookPropName` 进客户端包、工具投影进 `dsh-tools` 的共享 chunk、`dsh-fs` 新增
+  `writeBytes`）。`png_path` 因此重新可行，但那是新能力（要配 benchmark），**本版不做**。
 - **0.21.0 是纯适配版**：基线 0.2.0-rc.2 → 0.2.1-rc.2。preset 行清单按上游**逐行重抄**
   （+`time-context` / `tool-schedule` / `tool-plugin-market`；−两个可选 subagent provider 与
   `tool-ralph`；去掉 persona `suffix` 与两处 `backgroundMode`），`contract` 两条断言从上游

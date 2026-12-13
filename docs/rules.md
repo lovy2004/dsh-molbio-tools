@@ -139,8 +139,13 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 **不允许**为了绕开"二进制写不了"而直接 `node:fs` 写盘、或起子进程写盘——两者都逃出
 "所有写入经 `ctx.fs` 并携带会话 sandboxPolicy"这条纪律。v18 因此**放弃**了
 `png_path` 参数，改走附件通路（见 [history.md](history.md) 的 v18 段）。
-`test/contract.mjs` 里有一条断言专门盯着"工作区仍不能存二进制文件"这件事——
-哪天上游给 fs 缝加上二进制写入，那条断言会失败，那时才该回头补 `png_path`。
+
+> **0.3.0-rc.1：那条"工作区仍不能存二进制文件"的前提已经失效。** `dsh-fs` 的缝新增
+> `writeBytes(target, data, …)`，`dsh-fs-local` 落实现（底座 `FileSystem` 的默认实现仍然
+> 以 `FS_IO_ERROR` 拒绝，纯文本 provider 行为不变）。`test/contract.mjs` 的断言因此从
+> "二进制写必须不存在"翻转为"新增的二进制写必须仍在这条缝上、且底座默认拒绝"，并带两条
+> 突变实验。**`png_path` 现在重新可行**——但它属于新能力：要新增参数、补工具级用例、加
+> benchmark 题（规则 6），所以不在 0.28.3 这个纯适配版里做，见 [roadmap.md](roadmap.md)。
 
 ---
 

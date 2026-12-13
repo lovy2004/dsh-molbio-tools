@@ -16,7 +16,7 @@
 | 项 | 要求 | 怎么确认 |
 | --- | --- | --- |
 | Node | `engines.node` 声明 `>=24` | `node --version` |
-| DSH 基线 | 与 preset 头部 `# Baseline:` 一致（当前 0.2.3-alpha.2） | `npm run check` 的「DSH 基线」一行 |
+| DSH 基线 | 与 preset 头部 `# Baseline:` 一致（当前 0.3.0-rc.1） | `npm run check` 的「DSH 基线」一行 |
 | 自动打开图片 | 所有命令带 `MOLBIO_AUTO_VIEW=0` | 否则会真的弹窗（rules.md §8） |
 | 终端 | 用普通 shell 跑；沙箱会拒绝子进程（EPERM） | 失败信息里出现 `EPERM` 就是它 |
 

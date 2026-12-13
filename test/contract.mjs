@@ -23,9 +23,10 @@
  *   5. the image hand-off (v18): `ImageBlock`/`ImageAttachmentRef`, the store's
  *      `saveImage`, the route rule `read_image` gates on — plus the harness's own
  *      image admission decoding the PNG our rasterizer writes, and refusing a
- *      corrupt one. The companion check pins the REASON for that design: the fs
- *      seam is text-only, so a `png_path` file cannot exist. If DSH grows a
- *      binary write, that check fails on purpose.
+ *      corrupt one. The companion check pinned the REASON for that design: the
+ *      fs seam was text-only, so a `png_path` file could not exist. 0.3.0-rc.1
+ *      grew that write, so the same check now pins the new capability and the
+ *      base provider's default refusal — the design decision stays explicit.
  *
  * A failure here means "DSH moved something the panel depends on", and the fix
  * is a panel change — not a test change. Assertions therefore look for the
@@ -160,10 +161,30 @@ function assertSaveImageDeclared(indexTypes) {
   assert.ok(declared || implemented, 'the store still exposes saveImage');
 }
 
-/** The text-only filesystem seam the picture workaround rests on. */
-function assertFsSeamDeclared(fsText, fsIndexText) {
-  assert.ok(fsText.includes('FS_NOT_TEXT'), 'the filesystem seam still carries FS_NOT_TEXT');
-  assert.ok(!/\bwriteBytes\b/.test(fsIndexText), 'no binary write primitive appeared on the fs seam');
+/**
+ * The binary write 0.3.0-rc.1 added to the filesystem seam.
+ *
+ * v18 shipped every picture as an attachment because the seam could not store
+ * bytes. That reason is gone: `FileSystem.writeBytes` is declared on the seam,
+ * the base provider still refuses it by default, and `dsh-fs-local` implements
+ * it under the same lock as the text writes. The guard pins the NEW contract so
+ * the design decision (attachment hand-off as the only route) has to be
+ * revisited deliberately — see docs/rules.md §5 and the CHANGELOG note —
+ * instead of quietly staying stale.
+ */
+function assertFsBinaryWrite(fsIndexText, localIndexText) {
+  assert.match(
+    fsIndexText,
+    /writeBytes\(target, data, expected, signal, sandboxPolicy\)\s*\{/,
+    'the filesystem seam still declares writeBytes(target, data, …)',
+  );
+  assert.ok(fsIndexText.includes('cannot write bytes'), 'and the base provider still refuses bytes by default');
+  assert.match(localIndexText, /writeBytes\(/, 'the local backend implements the binary write');
+  assert.match(
+    localIndexText,
+    /this\.files\.writeBytes\(/,
+    'and routes it through the backend under its write lock',
+  );
 }
 
 /** Every file under a directory, bounded (the shell bundle ships under dist/). */
@@ -197,30 +218,76 @@ const PROVIDE_ROOT_SESSIONS = /provideRoot\(\s*\{\s*hooks\s*:\s*\{\s*sessions\s*
 
 // ── 1. the hook-prop naming rule ────────────────────────────────────────────
 
-check('the shell derives hook props as use<Capitalised(Source)>', () => {
+/**
+ * Every file that can carry the slot service's evidence, in preference order.
+ *
+ * 0.2.3-alpha.3 turned `dsh-client-ui-slots` (and `-ui-renderer`,
+ * `-ui-session`) into dynamic client packages: the SlotCore guard, the
+ * `standardHookPropName` rule, and the `inject()` wait all moved from the Web
+ * shell bundle (`dsh-web-frontend/dist`) into those packages' `lib/client.js`.
+ * The shell bundle is kept first so an OLDER installed harness still verifies,
+ * and the contract is read from whichever copy this installation ships — the
+ * same widening 0.2.2-rc.1 forced on the toolview check.
+ *
+ * @returns {{path: string, text: string}[]} candidate sources.
+ */
+function slotServiceSources() {
+  const sources = [];
   const shellDir = join(packagesDir, 'dsh-web-frontend', 'dist');
-  assert.ok(existsSync(shellDir), 'the web shell bundle is installed (the rule lives in it, not in a package)');
-  let found = false;
-  for (const path of filesUnder(shellDir)) {
-    if (!path.endsWith('.js')) continue;
-    const text = readFileSync(path, 'utf8');
-    if (!text.includes('standardHookPropName')) continue;
-    // The rule is still exported under its stable name from the slots module.
-    // 0.1.6-alpha.1 minified it into a CLASS METHOD (`$c(t){return ...}`)
-    // instead of the 0.1.5-alpha.2 `function $c(t){...}`; assert the RULE, not
-    // one minifier spelling of it, so a future bundler change reports the
-    // contract (does the shell still capitalise the hook source?) rather than
-    // its formatting.
-    assert.ok(
-      /standardHookPropName\s*:\s*[A-Za-z_$][\w$]*/.test(text),
-      `the rule is still exported under its stable name in ${path}`,
-    );
-    const rule = /[A-Za-z_$][\w$]*\((\w+)\)\s*\{\s*(?:return\s*)?`use\$\{\1\[0\]\?\.toUpperCase\(\)\?\?""\}\$\{\1(?:\.slice\(1\)|\.substring\(1\))\)?\}`\s*;?\s*\}/.exec(text);
-    assert.ok(rule !== null, `the use<Name> rule is still implemented in ${path}`);
-    found = true;
-    break;
+  if (existsSync(shellDir)) {
+    for (const path of filesUnder(shellDir)) {
+      if (path.endsWith('.js')) sources.push({ path, text: readFileSync(path, 'utf8') });
+    }
   }
-  assert.ok(found, 'standardHookPropName was found in the installed shell bundle');
+  for (const pkg of [
+    '@deepseek-ai/dsh-client-ui-slots',
+    '@deepseek-ai/dsh-client-ui-renderer',
+    '@deepseek-ai/dsh-client-ui-session',
+  ]) {
+    const bundle = clientBundle(pkg);
+    if (bundle !== undefined) sources.push({ path: bundle.path, text: bundle.text });
+  }
+  return sources;
+}
+
+/**
+ * The `use<Capitalised(Source)>` rule, over any source text that carries it.
+ *
+ * Extracted so `test/release.mjs`-style mutation experiments can drive it
+ * (rules.md rule 9): every failure mode below has a demonstration in the
+ * self-check at the end of this file.
+ *
+ * @param {string} text the bundle text that declares `standardHookPropName`.
+ * @param {string} path where it came from, for the failure messages.
+ */
+function assertHookPropRule(text, path) {
+  // The rule is still exported under its stable name from the slots module.
+  // 0.1.6-alpha.1 minified it into a CLASS METHOD (`$c(t){return ...}`)
+  // instead of the 0.1.5-alpha.2 `function $c(t){...}`, and 0.3.0-rc.1 moved
+  // it into the client packages and changed the empty-name fallback from
+  // `?? ""` to `?? `` `; assert the RULE, not one minifier spelling of it, so a
+  // future bundler change reports the contract (does the shell still capitalise
+  // the hook source?) rather than its formatting.
+  assert.ok(
+    /exports\.standardHookPropName\s*=|standardHookPropName\s*:\s*[A-Za-z_$]/.test(text),
+    `the rule is still exported under its stable name in ${path}`,
+  );
+  const at = text.indexOf('standardHookPropName');
+  assert.ok(at !== -1, `the rule's stable name is present in ${path}`);
+  // A window around the declaration, bounded so it cannot reach into another
+  // function: the rule is one short body.
+  const window = text.slice(Math.max(0, at - 120), at + 320);
+  assert.match(window, /use\$\{/, `the rule still builds the prop name from "use" plus an interpolation in ${path}`);
+  assert.match(window, /\[0\]\?\.toUpperCase\(\)/, `and capitalises the source's first character in ${path}`);
+  assert.match(window, /\.slice\(1\)|\.substring\(1\)/, `and takes the rest of the source in ${path}`);
+}
+
+check('the shell derives hook props as use<Capitalised(Source)>', () => {
+  const sources = slotServiceSources();
+  assert.ok(sources.length > 0, 'the web shell or a client package that owns the slot service is installed');
+  const source = sources.find((candidate) => candidate.text.includes('standardHookPropName'));
+  assert.ok(source !== undefined, 'the use<Name> rule is implemented where the slot service lives');
+  assertHookPropRule(source.text, source.path);
 });
 
 // ── 2. the props and services the shipped packages use for these seats ──────
@@ -510,12 +577,11 @@ check('the toolview card contract still holds (meta path + keyed seat)', () => {
   // depend on nested calls being excluded, only on the root call carrying it).
   // The projection lives in the assembly pipeline. 0.2.2-rc.1 moved that code
   // out of `lib/index.js` into `lib/pipeline.js` (same call, same snapshot, same
-  // attachment), so read whichever files the installed package ships instead of
-  // pinning the one upstream happened to use before.
-  const toolsDir = packageDir('@deepseek-ai/dsh-tools');
-  const toolsFiles = ['lib/index.js', 'lib/pipeline.js']
-    .map((rel) => join(toolsDir, rel))
-    .filter((path) => existsSync(path));
+  // attachment) and 0.3.0-rc.1 moved it again into a content-hashed shared chunk
+  // (`lib/shared-<hash>.js`), so read EVERY module the installed package ships
+  // instead of pinning the filenames upstream happened to use before.
+  const toolsDir = join(packageDir('@deepseek-ai/dsh-tools'), 'lib');
+  const toolsFiles = filesUnder(toolsDir).filter((path) => path.endsWith('.js'));
   assert.ok(toolsFiles.length > 0, 'dsh-tools is installed');
   const tools = { text: toolsFiles.map((path) => readFileSync(path, 'utf8')).join('\n') };
   assert.ok(/output\.presentationMeta\s*!==\s*void 0/.test(tools.text), 'the tool layer still consults output.presentationMeta');
@@ -576,12 +642,10 @@ check('every seat claim waits for the declaration (slots.inject, not a bare regi
   // thrown inside apply() fails the plugin's LOADER entry. v0.7.1 shipped a
   // bare register for `tool.call.toolview`, whose seat is a CHILD of ui-tool's
   // `conversation.chat.node` entry, so the Web GUI refused to boot.
-  const shellDir = join(packagesDir, 'dsh-web-frontend', 'dist');
-  let guard = false;
-  for (const path of filesUnder(shellDir)) {
-    if (!path.endsWith('.js')) continue;
-    if (readFileSync(path, 'utf8').includes("is not declared (a parent entry's children table must declare it)")) guard = true;
-  }
+  // 0.3.0-rc.1 moved SlotCore (and this refusal) out of the shell bundle into
+  // the `dsh-client-ui-slots` client package; ask every source that can own it.
+  const guard = slotServiceSources().some((source) =>
+    source.text.includes("is not declared (a parent entry's children table must declare it)"));
   assert.ok(guard, 'the shell still refuses a registration for an undeclared seat');
 
   const renderer = clientBundle('@deepseek-ai/dsh-client-ui-renderer');
@@ -772,26 +836,32 @@ check('a tool may show the model a picture the way read_image does', () => {
   assert.ok(/output\.render/.test(index) || index.includes('imageBlockFor(value)'), 'the block builder is wired into define()');
 });
 
-check('the workspace still cannot hold a binary file (the reason the picture rides an attachment)', () => {
-  // v18 ships the picture as an attachment INSTEAD of a `png_path` file because
-  // the filesystem seam is text-only. If DSH grows a binary write, this check
-  // fails on purpose: revisit the design (png_path becomes possible) rather
-  // than silently keeping the workaround.
-  // `dsh-fs`'s own base class carries no code list; the refusal code lives in
-  // the local backend (the base is consulted last, only as a presence fallback).
-  const fsTypes = declarationEvidence('@deepseek-ai/dsh-fs', ['lib/types/types.d.ts', '../dsh-fs-local/lib/index.js', 'lib/index.js']).text;
-  const fsReadme = readFileSync(join(packageDir('@deepseek-ai/dsh-fs'), 'README.md'), 'utf8');
-  // 0.2.2-rc.1 reworded this: the old "binary-safe mutations remain deferred"
-  // note became the precise rule under "Known Limitations and Deferred Work"
-  // ("Literal edits, patches, and moves require UTF-8 text"). Accept either
-  // spelling of the SAME policy — the seam assertions below are the real gate.
+check('the filesystem seam gained a binary write (so the picture no longer must ride an attachment)', () => {
+  // v18 shipped every picture as an attachment INSTEAD of a `png_path` file
+  // because the filesystem seam was text-only, and this check pinned that
+  // reason: "if DSH grows a binary write, this check fails on purpose".
+  // 0.3.0-rc.1 is that release: `FileSystem.writeBytes` is declared on the seam
+  // and `dsh-fs-local` implements it. The guard therefore pins the NEW contract
+  // (the capability exists, the base provider still refuses by default, the
+  // text-edit vocabulary is unchanged) so the design decision is revisited
+  // deliberately. This adaptation deliberately did NOT add `png_path`: that is a
+  // new capability with its own benchmark, not a migration — see
+  // docs/roadmap.md and the 0.28.3 CHANGELOG note.
+  const fsDir = packageDir('@deepseek-ai/dsh-fs');
+  const fsIndex = readFileSync(join(fsDir, 'lib', 'index.js'), 'utf8');
+  const fsReadme = readFileSync(join(fsDir, 'README.md'), 'utf8');
+  const fsLocal = readFileSync(join(packageDir('@deepseek-ai/dsh-fs-local'), 'lib', 'index.js'), 'utf8');
+  // The text-edit vocabulary is unchanged: 0.2.2-rc.1 reworded the README note
+  // ("binary-safe mutations remain deferred" became the precise "Literal edits,
+  // patches, and moves require UTF-8 text"); accept either spelling of the SAME
+  // policy — the seam assertions below are the real gate.
+  assert.match(fsIndex, /"FS_NOT_TEXT"/, 'the seam still carries the FS_NOT_TEXT refusal for text edits');
   assert.match(
     fsReadme,
     /binary-safe mutations remain deferred|Literal edits, patches, and moves require UTF-8 text/i,
-    'and still documents the text-only mutation rule the picture hand-off depends on',
+    'and still documents the text-only mutation rule edits keep',
   );
-  const fsIndex = readFileSync(join(packageDir('@deepseek-ai/dsh-fs'), 'lib', 'index.js'), 'utf8');
-  assertFsSeamDeclared(fsTypes, fsIndex);
+  assertFsBinaryWrite(fsIndex, fsLocal);
 });
 
 check('the declaration guard still fails when a declaration moves (the build fallback is not vacuous)', () => {
@@ -803,7 +873,10 @@ check('the declaration guard still fails when a declaration moves (the build fal
   const llm = declarationEvidence('@deepseek-ai/dsh-llm', ['lib/types/types.d.ts', 'lib/typert.host.js']).text;
   const attachment = declarationEvidence('@deepseek-ai/dsh-attachment', ['lib/types/types.d.ts', 'lib/types/index.d.ts', '../dsh-llm/lib/typert.host.js']).text;
   const attachmentIndex = declarationEvidence('@deepseek-ai/dsh-attachment', ['lib/types/index.d.ts', '../dsh-attachment-local/lib/index.js']).text;
-  const fsText = declarationEvidence('@deepseek-ai/dsh-fs', ['lib/types/types.d.ts', '../dsh-fs-local/lib/index.js', 'lib/index.js']).text;
+  // The binary-write contract lives in CODE (not `lib/types`, which the desktop
+  // build strips), so read the two modules both builds ship.
+  const fsIndex = readFileSync(join(packageDir('@deepseek-ai/dsh-fs'), 'lib', 'index.js'), 'utf8');
+  const fsLocal = readFileSync(join(packageDir('@deepseek-ai/dsh-fs-local'), 'lib', 'index.js'), 'utf8');
 
   const imageBlock = /interface ImageBlock \{[\s\S]*?\n\}/.exec(llm)?.[0] ?? '';
   assert.notEqual(imageBlock, '', 'the mutation experiment found a real ImageBlock declaration to mutate');
@@ -829,12 +902,27 @@ check('the declaration guard still fails when a declaration moves (the build fal
   );
 
   assert.throws(
-    () => assertFsSeamDeclared(fsText.split('FS_NOT_TEXT').join('FS_BINARY_REFUSED'), ''),
-    'a renamed FS error code is caught',
+    () => assertFsBinaryWrite(fsIndex.replace(/writeBytes\(target, data, expected, signal, sandboxPolicy\)/, 'writeText(target, data, expected, signal, sandboxPolicy)'), fsLocal),
+    'a moved writeBytes declaration is caught',
   );
   assert.throws(
-    () => assertFsSeamDeclared(fsText, 'function writeBytes() {}'),
-    'a binary write primitive is caught',
+    () => assertFsBinaryWrite(fsIndex, fsLocal.split('writeBytes(').join('storeBytes(')),
+    'a local backend that stops implementing the write is caught',
+  );
+
+  // The hook-prop rule 0.3.0-rc.1 moved into the client packages: the same
+  // predicate must accept the installation's copy and reject two mutations of
+  // it, so a rule that quietly stopped capitalising cannot pass.
+  const hookSource = slotServiceSources().find((source) => source.text.includes('standardHookPropName'));
+  assert.ok(hookSource !== undefined, 'the mutation experiment found a copy of the hook-prop rule');
+  assert.doesNotThrow(() => assertHookPropRule(hookSource.text, hookSource.path));
+  assert.throws(
+    () => assertHookPropRule(hookSource.text.replace('toUpperCase()', 'toLowerCase()'), hookSource.path),
+    'a rule that stops capitalising the source is caught',
+  );
+  assert.throws(
+    () => assertHookPropRule(hookSource.text.replace('exports.standardHookPropName', 'exports.otherPropName'), hookSource.path),
+    'a rule that loses its stable export is caught',
   );
 });
 

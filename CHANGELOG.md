@@ -10,6 +10,39 @@
   改为按**包名**引用后模块缓存问题随之消失——没有拷贝，也就没有需要保持同步的版本目录。
   下文历史条目里出现的 `vN` 目录保持原样，作为当时的记录。
 
+## [0.28.3] — 2026-12-13（DSH 0.3.0-rc.1 适配：被拒装修复、preset 跟上游两行、order 5→6、守卫跟宿主搬家）
+
+**工具数 72 不变，benchmark 73 题不变；面板包仍为 0.1.18（`lib/client.js` 字节未变，两条版本线各自独立）。**
+0.28.2 的验收基线是 **0.2.3-alpha.2**；这一版把基线推到 **0.3.0-rc.1**（当前桌面端 `resources/app.asar`
+的版本），并在**桌面版 `app.asar`** 与 npm `@deepseek-ai/dsh@0.3.0-rc.1` 两份安装上重跑了整套守卫。
+
+### 修复
+
+- 在 DSH 0.3.0-rc.1 上不再被宿主跳过：`engines.dsh` 提到 `>=0.3.0-rc.1 <0.4.0-0`，两份清单把该版本登记为 `compatible`（此前 bundle 以 `incompatible-version` 被拒，molbio 工具与两个右栏 tab 都不出现）。
+- `molbio-lab` 模式跟上上游 0.3.0-rc.1 的两行变更：`tool-office` → `tool-document`（`@deepseek-ai/dsh-tool-document`），`tool-fs` 去掉 `applyPatch: false`（未设时跟随 `edit`，模型因此重新看到 `apply_patch`）。
+- 预设 `order` 由 5 改为 6：上游新增 `chat` 预设占用 2 后，5 与内置 `cordis` 撞号，选择器顺序会退化成字母序。
+- 卡片与右侧边栏的两个座位在 0.3.0-rc.1 上仍按契约挂载：宿主把 `SlotCore` 与 `standardHookPropName` 搬进了 `dsh-client-ui-slots` 等客户端包，契约守卫改读新位置；工具投影搬进 `dsh-tools` 的共享 chunk，卡片投影断言改读全部模块。
+
+### 内部（不计入 GitHub Release 说明）
+
+- `test/contract.mjs` 四处证据位置更新：slot 服务改在「Web shell bundle + `ui-slots` / `ui-renderer` / `ui-session` 客户端包」中联合查找；`dsh-tools` 改为读 `lib/**/*.js`；fs 缝断言由「不能写二进制」翻转为「0.3.0-rc.1 新增 `writeBytes`、底座默认仍拒绝」，并补四条突变实验（fs 两条、hook 规则两条），按规则 9 证明放宽后的守卫仍会失败。
+- **`png_path` 重新可行但本版不做**：`dsh-fs` 的缝新增 `writeBytes` 且 `dsh-fs-local` 已落地，v18 选附件通路的理由消失。新增参数属于新能力（要补工具级用例与 benchmark 题），按规则 6 不在纯适配版做；已记入 [roadmap](docs/roadmap.md) 与 [rules.md](docs/rules.md) §5。
+- CI（`test.yml` / `release.yml`）的 harness pin 由 `0.2.3-alpha.2` 提到 **`0.3.0-rc.1`**；`docs/store-evidence.md` 的声明块、版本表（含 0.3.0-rc.1 一行与全部旧版本下调为 `unknown` 的理由）与环境表同步；preset 头部 `# Baseline:` 与上游 sha / 尺寸更新（7247 B，`c218f397…`）。
+
+### 验收（本机 0.3.0-rc.1：桌面版 `app.asar` + npm 安装）
+
+- 桌面版 `resources/app.asar`（`@deepseek-ai/dsh-desktop-runtime` 0.3.0-rc.1，Electron 44.11.5 / Node 24.22.3）：
+  用 `ELECTRON_RUN_AS_NODE=1` + `--dsh app.asar/dsh` 直接对 asar 跑守卫——`contract` 17/17、
+  `preset-health`（31 行展开、零漂移、order 6 无撞号、两份清单声明 compatible）、`drift-probe`
+  （17 个突变全抓到）、`client-mount`、`smoke`（72 工具）全绿。两份安装的上游 `standard.patch.yml`
+  逐字节一致（7247 B，sha256 `C218F397…`）。
+- npm 安装 `@deepseek-ai/dsh@0.3.0-rc.1` 上：`client`、`panel-render`、`map-card`、`svgpng`、`svgio`、
+  `charts`、`structure`、`prompt`（5917 字符 / 72 工具 / 5 条不变量 + 5 个突变）、`benchmark-profile`、
+  `benchmark-coverage`（72/72）、`bench:offline`（73 题）全绿；`build/check.mjs --strict` PASS。
+- `test/release.mjs` 在 DSH 沙箱内会因管道捕获子进程得到 `EPERM`（已知坑 2），与本版改动无关；
+  发布前应在普通终端跑 `npm run test:release`。
+
+---
 ## [0.28.2] — 2026-12-04（审计修复 + 参数校验收紧 + 发布流程门禁）
 
 **工具数 72 不变，benchmark 73 题不变；面板包 0.1.17 → 0.1.18**（浏览器半包含同一批修复，

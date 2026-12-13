@@ -11,7 +11,7 @@
 ```jsonc
 "engines": {
   "node": ">=24",
-  "dsh": ">=0.2.2-rc.2 <0.3.0-0"
+  "dsh": ">=0.3.0-rc.1 <0.4.0-0"
 },
 "dsh": {
   "compatibility": {
@@ -22,11 +22,12 @@
       "0.2.1-rc.4": "unknown",
       "0.2.1-rc.5": "unknown",
       "0.2.2-rc.1": "unknown",
-      "0.2.2-rc.2": "compatible",
-      "0.2.2-rc.3": "compatible",
+      "0.2.2-rc.2": "unknown",
+      "0.2.2-rc.3": "unknown",
       "0.2.2-rc.4": "unknown",
-      "0.2.2-rc.5": "compatible",
-      "0.2.3-alpha.2": "compatible"
+      "0.2.2-rc.5": "unknown",
+      "0.2.3-alpha.2": "unknown",
+      "0.3.0-rc.1": "compatible"
     }
   }
 }
@@ -37,36 +38,40 @@
 `@deepseek-ai/dsh-app-boot` 的 `unmetRequirements`）：带 prerelease 选项时 `<0.3.0`
 会放行 `0.3.0-alpha.1`，而 `-0` 不会。
 
-### 为什么 0.2.2-rc.2 / rc.3 / rc.5 与 0.2.3-alpha.2 是 compatible，其余是 unknown
+### 为什么只有 0.3.0-rc.1 是 compatible，更早的版本一律 unknown
 
-> **0.28.1 复核（2026-12-04）。** 这里声明的是**当前这份 preset 行清单**能不能挂载，不是"某个旧包版本曾经
-> 在某个 DSH 上跑过"。0.25.1 起 preset 带 `tool-office` 行，0.27.1 起带 `tool-cordis` 行；一个版本只在
-> **每个 `name` 都能被 Node 解析**时才算 compatible，否则 `molbio-lab` 会以 `MODULE_NOT_FOUND`
-> 挂不上。因此 0.2.1-rc.2/rc.3/rc.5 与 0.2.2-rc.1 从 compatible 下调为 unknown：它们在当时的包上确实验证过，
-> 但那份 preset 还没有 `tool-office`（0.2.2-rc.1 已实测缺该包，见下表），**当前**清单无法在这些版本上成立。
-> 0.2.2-rc.2 起两行都齐全（`dsh-tool-cordis` 在 0.2.2-rc.3 的安装里版本号就是 `0.2.2-rc.3`，
-> 只是没被上游 `standard` 引用），所以仍为 compatible。
+> **0.28.3 复核（2026-12-13）。** 这里声明的是**当前这份 preset 行清单**能不能挂载，不是"某个旧包版本曾经
+> 在某个 DSH 上跑过"。一个版本只在**每个 `name` 都能被 Node 解析**时才算 compatible，否则 `molbio-lab`
+> 会以 `MODULE_NOT_FOUND` 挂不上。0.28.3 起本包的 preset 带 `tool-document` 行（上游在 0.2.3-alpha.3
+> 把 `tool-office` 改名为 `tool-document`，旧包 `@deepseek-ai/dsh-tool-office` 在 0.3.0-rc.1 里已不存在），
+> 因此**当前**清单在任何 0.2.3-alpha.2 及更早的安装上都无法成立；`engines.dsh` 的下界随之抬到
+> `0.3.0-rc.1`，`dshReleases` 里所有更早的 `compatible` 一并下调为 `unknown`——与 0.28.1 那次同一条判据、
+> 同一个理由。0.2.3-alpha.3 之后的版本虽然可能解析得动这些行，但**没有实测过**，因此不写 compatible。
+
+下表的「记录」列已按 0.28.3 的判据刷新：**0.3.0-rc.1 之前的每一行都由 `compatible` 下调为 `unknown`**
+（理由同上）；「依据」列保留当时的实测记录，供查阅历史。
 
 | 版本 | 记录 | 依据 |
 | --- | --- | --- |
 | 0.2.1-rc.1 | unknown | 早于本包基线（0.20.1 钉 `0.2.0-rc.2`），未在此版本上运行过；同时也不在 `engines.dsh` 范围内 |
-| 0.2.1-rc.2 | compatible | 0.21.0 / 0.21.1 的发布基线；本文件第 3 节的一次性 Profile 流程在 rc.2 上跑过；`contract` / `preset-health` / `smoke` 均通过 |
-| 0.2.1-rc.3 | compatible | 0.22.0 的发布基线；同一套一次性 Profile 流程在 rc.3 上重跑通过（安装 → 启动 HTTP 200 → 卸载无残留）；`contract` / `preset-health` / `drift-probe` / `benchmark-profile` / `smoke` 在 rc.3 上全绿。上游 `standard` 行清单与 rc.2 **逐字节一致** |
+| 0.2.1-rc.2 | unknown | 0.21.0 / 0.21.1 的发布基线；本文件第 3 节的一次性 Profile 流程在 rc.2 上跑过；`contract` / `preset-health` / `smoke` 均通过 |
+| 0.2.1-rc.3 | unknown | 0.22.0 的发布基线；同一套一次性 Profile 流程在 rc.3 上重跑通过（安装 → 启动 HTTP 200 → 卸载无残留）；`contract` / `preset-health` / `drift-probe` / `benchmark-profile` / `smoke` 在 rc.3 上全绿。上游 `standard` 行清单与 rc.2 **逐字节一致** |
 | 0.2.1-rc.4 | unknown | 没有在真实安装上跑过；不能因为"补丁号在 `engines.dsh` 范围内"就写成 compatible |
-| 0.2.1-rc.5 | compatible | 0.22.2 的发布基线（CI 曾钉该版本）。在本机 DSH 桌面版 0.2.1-rc.5 上重跑：安装 → 启动 HTTP 200 → `agentPresets/list` 的 `broken` 为空且 molbio-lab 的 `tool-molbio` 为 `fiberPhase: "active"` → 卸载无残留；`contract` 17 / `preset-health` 30 行 / `drift-probe` 16 / `smoke` 60 工具 / `bench:offline` 61 题全绿。上游 `standard` 与 rc.3 **逐字节一致**（6799 B，同一 sha256） |
-| 0.2.2-rc.1 | compatible | 0.23.0 的发布基线（CI 钉该版本）。这一版上游删除了 `@deepseek-ai/dsh-tool-subagent-control/list-agents` 导出（`list_agents` 并入主入口），preset 因此删掉该行（30 → 29），`tool-subagent` 改用 `modelSelection`/`modelDiscovery`、`tool-fs` 补 `applyPatch: false`。在**桌面版 `app.asar` 与 npm 全局安装**两份 0.2.2-rc.1 上核对（两者 `standard.patch.yml` **逐字节一致**，6858 B，sha256 `3006CC3780CDDAA7FB0089E5854E6BBEF4409CF1D425930FD835226B95660AFD`）；一次性 tarball Profile：安装 → 启动 HTTP 200（40 311 B，boot 图含 `dsh-molbio-tools/client.js`）→ `agentPresets/list` 的 `broken` 为空、`tool-molbio` 为 `fiberPhase: "active"` → 卸载无残留；`contract` 17 / `preset-health` 29 行 / `drift-probe` 16 项（15 个突变）/ `smoke` 62 工具 / `bench:offline` 63 题全绿；定向真实模型跑分 `intron-qpcr` / `protein-charge` / `dotplot` 3 题 3/3（2026-11-05，541,946 tokens）。**0.25.1 起**：preset 采用 rc.2 新增的 `tool-office` 行，该包在 rc.1 不存在，molbio-lab 会以 `MODULE_NOT_FOUND` 无法挂载（0.25.1 的 `preset-health --dsh <rc.1>` 实测）；rc.1 上的用户应留在 0.25.0 |
-| 0.2.2-rc.2 | compatible | 0.25.1 的验收基线（CI 钉该版本）。上游 `standard` 相对 rc.1 只变 3 处：新增 `tool-office` 行、`skill-filesystem` 的 `customSkillDirs`（一个 `!!js` 路径）、`tool-subagent-control` 的 `interrupt: false`；preset 逐字吸收（29 → 30 行），`preset-health` 同时学会校验**未求值**的 `!!js` 配置。桌面版 `app.asar` 与 npm tarball 的 `standard.patch.yml` **逐字节一致**（7286 B，sha256 `E40BB192ED3B835312C2ACD2CCD64D3BC4B85F80A7BC95B132CB18FBEE190B5D`）。运行时流程在 **桌面版 0.2.2-rc.2** 上跑：临时 profile → 启动 HTTP 200（41 393 B，boot 图含 `dsh-molbio-tools/client.js`）→ `agentPresets/list` 列出 molbio-lab、无 `broken` → `pluginInventory/list` 的 `tool-molbio` 为 `fiberPhase: "active"`；`contract` 17（在桌面 rc.2 的压缩产物上通过，同一套断言在 npm rc.1 未压缩产物上同样通过）/ `preset-health` 30 行 / `drift-probe` 16 项（15 个突变）/ `smoke` 64 工具 / `bench:offline` 65 题全绿 |
-| 0.2.2-rc.3 | compatible | 0.25.2 的验收基线。桌面版 `app.asar`（`@deepseek-ai/dsh-desktop` / `dsh-desktop-runtime` 均为 0.2.2-rc.3，Electron 44.7.0 / Node 24.21.0）实测：上游 `standard.patch.yml` **与 rc.2 逐字节一致**（7286 B，sha256 `E40BB192…`），因此 preset 零改动；守卫直接对 `resources/app.asar` 运行（`ELECTRON_RUN_AS_NODE=1` + `--dsh app.asar/dsh`）：`contract` 17 / `preset-health` 30 行 / `drift-probe` 18 项（17 个突变）/ `client-mount` / `smoke` 64 工具 / `bench:offline` 65 题全绿。本版新增守卫：`preset-health` 要求已安装 harness 版本在两份清单里声明为 `compatible`。 |
+| 0.2.1-rc.5 | unknown | 0.22.2 的发布基线（CI 曾钉该版本）。在本机 DSH 桌面版 0.2.1-rc.5 上重跑：安装 → 启动 HTTP 200 → `agentPresets/list` 的 `broken` 为空且 molbio-lab 的 `tool-molbio` 为 `fiberPhase: "active"` → 卸载无残留；`contract` 17 / `preset-health` 30 行 / `drift-probe` 16 / `smoke` 60 工具 / `bench:offline` 61 题全绿。上游 `standard` 与 rc.3 **逐字节一致**（6799 B，同一 sha256） |
+| 0.2.2-rc.1 | unknown | 0.23.0 的发布基线（CI 钉该版本）。这一版上游删除了 `@deepseek-ai/dsh-tool-subagent-control/list-agents` 导出（`list_agents` 并入主入口），preset 因此删掉该行（30 → 29），`tool-subagent` 改用 `modelSelection`/`modelDiscovery`、`tool-fs` 补 `applyPatch: false`。在**桌面版 `app.asar` 与 npm 全局安装**两份 0.2.2-rc.1 上核对（两者 `standard.patch.yml` **逐字节一致**，6858 B，sha256 `3006CC3780CDDAA7FB0089E5854E6BBEF4409CF1D425930FD835226B95660AFD`）；一次性 tarball Profile：安装 → 启动 HTTP 200（40 311 B，boot 图含 `dsh-molbio-tools/client.js`）→ `agentPresets/list` 的 `broken` 为空、`tool-molbio` 为 `fiberPhase: "active"` → 卸载无残留；`contract` 17 / `preset-health` 29 行 / `drift-probe` 16 项（15 个突变）/ `smoke` 62 工具 / `bench:offline` 63 题全绿；定向真实模型跑分 `intron-qpcr` / `protein-charge` / `dotplot` 3 题 3/3（2026-11-05，541,946 tokens）。**0.25.1 起**：preset 采用 rc.2 新增的 `tool-office` 行，该包在 rc.1 不存在，molbio-lab 会以 `MODULE_NOT_FOUND` 无法挂载（0.25.1 的 `preset-health --dsh <rc.1>` 实测）；rc.1 上的用户应留在 0.25.0 |
+| 0.2.2-rc.2 | unknown | 0.25.1 的验收基线（CI 钉该版本）。上游 `standard` 相对 rc.1 只变 3 处：新增 `tool-office` 行、`skill-filesystem` 的 `customSkillDirs`（一个 `!!js` 路径）、`tool-subagent-control` 的 `interrupt: false`；preset 逐字吸收（29 → 30 行），`preset-health` 同时学会校验**未求值**的 `!!js` 配置。桌面版 `app.asar` 与 npm tarball 的 `standard.patch.yml` **逐字节一致**（7286 B，sha256 `E40BB192ED3B835312C2ACD2CCD64D3BC4B85F80A7BC95B132CB18FBEE190B5D`）。运行时流程在 **桌面版 0.2.2-rc.2** 上跑：临时 profile → 启动 HTTP 200（41 393 B，boot 图含 `dsh-molbio-tools/client.js`）→ `agentPresets/list` 列出 molbio-lab、无 `broken` → `pluginInventory/list` 的 `tool-molbio` 为 `fiberPhase: "active"`；`contract` 17（在桌面 rc.2 的压缩产物上通过，同一套断言在 npm rc.1 未压缩产物上同样通过）/ `preset-health` 30 行 / `drift-probe` 16 项（15 个突变）/ `smoke` 64 工具 / `bench:offline` 65 题全绿 |
+| 0.2.2-rc.3 | unknown | 0.25.2 的验收基线。桌面版 `app.asar`（`@deepseek-ai/dsh-desktop` / `dsh-desktop-runtime` 均为 0.2.2-rc.3，Electron 44.7.0 / Node 24.21.0）实测：上游 `standard.patch.yml` **与 rc.2 逐字节一致**（7286 B，sha256 `E40BB192…`），因此 preset 零改动；守卫直接对 `resources/app.asar` 运行（`ELECTRON_RUN_AS_NODE=1` + `--dsh app.asar/dsh`）：`contract` 17 / `preset-health` 30 行 / `drift-probe` 18 项（17 个突变）/ `client-mount` / `smoke` 64 工具 / `bench:offline` 65 题全绿。本版新增守卫：`preset-health` 要求已安装 harness 版本在两份清单里声明为 `compatible`。 |
 | 0.2.2-rc.4 | unknown | 没有在真实安装上跑过（registry 上有该版本，本机未安装）；不能因为"补丁号在 `engines.dsh` 范围内"就写成 compatible |
-| 0.2.2-rc.5 | compatible | 0.25.3 的验收基线。桌面版 `app.asar`（`@deepseek-ai/dsh-desktop-runtime` 为 0.2.2-rc.5，Electron 44.7.0 / Node 24.21.0，338 个 `@deepseek-ai/*` 包全部 rc.5）实测：上游 `standard.patch.yml` **与 rc.3 / rc.2 逐字节一致**（7286 B，sha256 `E40BB192…`），因此 preset 零改动；守卫直接对 `resources/app.asar` 运行：`contract` 17 / `preset-health` 30 行 / `drift-probe` 18 项（17 个突变）/ `client-mount` / `smoke` 64 工具 / `bench:offline` 65 题全绿。宿主的 `evaluatePluginCompatibility()` 对两份清单返回接受。**未重跑**一次性 Profile 的安装 / 启动流程，证据截止到"守卫跑在真实 rc.5 asar 上" |
-| 0.2.3-alpha.2 | compatible | 0.27.1 的验收基线，也是 preset 头部与两份清单声明的基线。上游 `standard` 相对 0.2.2-rc.5 只变两处（新增 `tool-cordis` 行、`tool-plugin-manager` 改条件禁用），preset 逐字吸收；`dsh-tool-cordis` / `dsh-tool-office` 两个包在 0.2.2-rc.3 安装上均已存在，所以行可解析。**本机复核未通过**：2026-12-04 用 npm 全局 0.2.2-rc.3 跑 `preset-health` / `contract` 会报行清单与 `selectSessionDirectory` 差异——这是基线版本不符，不是本包缺陷；用 0.2.3-alpha.2 重跑才是这条声明的完整证据 |
+| 0.2.2-rc.5 | unknown | 0.25.3 的验收基线。桌面版 `app.asar`（`@deepseek-ai/dsh-desktop-runtime` 为 0.2.2-rc.5，Electron 44.7.0 / Node 24.21.0，338 个 `@deepseek-ai/*` 包全部 rc.5）实测：上游 `standard.patch.yml` **与 rc.3 / rc.2 逐字节一致**（7286 B，sha256 `E40BB192…`），因此 preset 零改动；守卫直接对 `resources/app.asar` 运行：`contract` 17 / `preset-health` 30 行 / `drift-probe` 18 项（17 个突变）/ `client-mount` / `smoke` 64 工具 / `bench:offline` 65 题全绿。宿主的 `evaluatePluginCompatibility()` 对两份清单返回接受。**未重跑**一次性 Profile 的安装 / 启动流程，证据截止到"守卫跑在真实 rc.5 asar 上" |
+| 0.2.3-alpha.2 | unknown | 0.27.1 的验收基线，也是 preset 头部与两份清单声明的基线。上游 `standard` 相对 0.2.2-rc.5 只变两处（新增 `tool-cordis` 行、`tool-plugin-manager` 改条件禁用），preset 逐字吸收；`dsh-tool-cordis` / `dsh-tool-office` 两个包在 0.2.2-rc.3 安装上均已存在，所以行可解析。**本机复核未通过**：2026-12-04 用 npm 全局 0.2.2-rc.3 跑 `preset-health` / `contract` 会报行清单与 `selectSessionDirectory` 差异——这是基线版本不符，不是本包缺陷；用 0.2.3-alpha.2 重跑才是这条声明的完整证据。**0.28.3 起下调为 unknown**：当前清单需要 `tool-document`，本版本只有 `tool-office` |
+| 0.3.0-rc.1 | compatible | 0.28.3 的验收基线，也是 preset 头部与两份清单当前声明的基线。桌面版 `resources/app.asar`（`@deepseek-ai/dsh-desktop-runtime` 0.3.0-rc.1，Electron 44.11.5 / Node 24.22.3）与 npm `@deepseek-ai/dsh@0.3.0-rc.1` 两份安装的上游 `standard.patch.yml` **逐字节一致**（7247 B，sha256 `C218F397BD59DC25064388C06E0940D21D6BF303BB8E2575C23EDA283FBB6A2A`）。上游相对 0.2.3-alpha.2 只变两行：`tool-office` → `tool-document`、`tool-fs` 去掉 `applyPatch: false`（未设时跟随 `edit`）；preset 逐字吸收，内置预设新增 `chat` 占用 order 2 使 5 与 `cordis` 撞号，本包 order 改 6。守卫**直接对 `resources/app.asar` 运行**（`ELECTRON_RUN_AS_NODE=1` + `--dsh app.asar/dsh`）：`contract` 17、`preset-health`（31 行展开，零漂移）、`drift-probe`（17 个突变全抓到）、`client-mount`、`smoke`（72 工具）、`bench:offline` 全绿。**未重跑**一次性 Profile 的安装 / 启动流程，证据截止到「守卫跑在真实 0.3.0-rc.1 asar 上」 |
 
 ## 2. 环境
 
 | 项 | 值 |
 | --- | --- |
-| DSH | `0.2.2-rc.5`（桌面版 `app.asar`：`@deepseek-ai/dsh-desktop-runtime` 为 0.2.2-rc.5，Electron 44.7.0；上游 `standard.patch.yml` 与 rc.3 / rc.2 逐字节一致，7286 B / sha256 `e40bb192…`） |
-| Node.js | `v26.12.1`（命令行验证；桌面运行时内嵌 `24.21.0`，Electron 44.7.0） |
+| DSH | `0.3.0-rc.1`（桌面版 `app.asar`：`@deepseek-ai/dsh-desktop-runtime` 为 0.3.0-rc.1，Electron 44.11.5；上游 `standard.patch.yml` 与 npm `@deepseek-ai/dsh@0.3.0-rc.1` 安装逐字节一致，7247 B / sha256 `c218f397…`） |
+| Node.js | `v26.12.1`（命令行验证；桌面运行时内嵌 `24.22.3`，Electron 44.11.5） |
 | pnpm | `12.15.0`（`dsh plugin` 安装用） |
 | 平台 | Windows（win32 x64） |
 

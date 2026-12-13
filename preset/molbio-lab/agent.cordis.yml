@@ -48,20 +48,28 @@
 # list carries no comments of its own, so none appear below; provenance and the
 # upgrade rules live in this header.
 #
-# Baseline: the `standard` preset of dsh 0.2.3-alpha.2 (the installed desktop
+# Baseline: the `standard` preset of dsh 0.3.0-rc.1 (the installed desktop
 # runtime, `resources/app.asar` →
 # `dsh/node_modules/@deepseek-ai/dsh-web-app/presets/standard.patch.yml`,
-# 7363 B, sha256 57c14c30…; rows live under the `preset-standard` row's
-# `config.plugins:`). 0.2.3-alpha.2 differs from 0.2.2-rc.5 in exactly two
-# places, both absorbed verbatim below: a new `tool-cordis` row
-# (`@deepseek-ai/dsh-tool-cordis`, between `tool-web` and `present`) and a
-# conditional `tool-plugin-manager` disable
-# (`!!js "!ctx.get('profileContext')"`, so that row is ENABLED inside a
-# profile). Everything else matches the rc.2–rc.5 list, whose changes were: a new
-# `tool-office` row
-# (`@deepseek-ai/dsh-tool-office`), `customSkillDirs` on `skill-filesystem`
-# (the shipped `@deepseek-ai/dsh-agent-preset/skills` directory), and
-# `interrupt: false` on `tool-subagent-control`.
+# 7247 B, sha256 c218f397…; rows live under the `preset-standard` row's
+# `config.plugins:`). 0.3.0-rc.1 differs from 0.2.3-alpha.2 in exactly two
+# rows, both absorbed verbatim below: `tool-office`
+# (`@deepseek-ai/dsh-tool-office`) became `tool-document`
+# (`@deepseek-ai/dsh-tool-document`, whose tools are `document_render` /
+# `document_convert` / `document_recalculate`), and the `tool-fs` row lost
+# `applyPatch: false` because an unset `applyPatch` now takes the resolved
+# `edit` value, so `apply_patch` is offered beside `edit` by default.
+# Everything else matches the 0.2.3-alpha.2 list, whose changes from
+# 0.2.2-rc.5 were: a new `tool-cordis` row (`@deepseek-ai/dsh-tool-cordis`,
+# between `tool-web` and `present`), a new `tool-office` row,
+# `customSkillDirs` on `skill-filesystem` (the shipped
+# `@deepseek-ai/dsh-agent-preset/skills` directory), and `interrupt: false`
+# on `tool-subagent-control`.
+#
+# The preset's `order` moved 5 → 6 in the same bump: 0.3.0-rc.1 ships five
+# presets (standard=1, chat=2, ptc=3, minimal=4, cordis=5) and the registry
+# sorts by `order`, so 5 would have tied with `cordis`. `order` is hard-coded
+# in `build/preset-patch.mjs`.
 #
 # History: 0.2.2-rc.1 was the first row change since 0.2.1-rc.2 dropped the
 # optional subagent providers and `tool-ralph`. It folded `list_agents` into
@@ -112,11 +120,6 @@
   disabled: !!js process.platform !== 'win32'
 - id: tool-fs
   name: '@deepseek-ai/dsh-tool-fs'
-  config:
-    # Set false to drop the apply_patch tool beside edit. (0.2.2-rc.1 makes this
-    # explicit in the shipped standard preset; the package default is false, and
-    # the row is kept verbatim so the two stay comparable.)
-    applyPatch: false
 - id: tool-fs-search
   name: '@deepseek-ai/dsh-tool-fs-search'
   config:
@@ -217,8 +220,8 @@
   name: '@deepseek-ai/dsh-tool-cordis'
 - id: present
   name: '@deepseek-ai/dsh-tool-present'
-- id: tool-office
-  name: '@deepseek-ai/dsh-tool-office'
+- id: tool-document
+  name: '@deepseek-ai/dsh-tool-document'
 - id: tool-plugin-manager
   name: '@deepseek-ai/dsh-plugin-manager/tools'
   disabled: !!js "!ctx.get('profileContext')"
