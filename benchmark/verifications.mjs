@@ -434,6 +434,20 @@ export function invocationsFor(task) {
       },
     ],
 
+    // v0.29.0: the same picture as a file, through ctx.fs.writeBytes.
+    'png-output': () => [
+      {
+        tool: 'molbio_virtual_gel',
+        args: {
+          lanes: [{ label: '1', fragments: [3000, 1000] }, { label: '2', fragments: [1500] }],
+          ladder: '1kb',
+          output_path: at('gel.svg'),
+          png_path: at('gel.png'),
+          auto_view: false,
+        },
+      },
+    ],
+
     // network (see NETWORK_TASKS: online-only assertions, `where: "answer"`)
     'literature-search': () => [
       { tool: 'molbio_pubmed_search', args: { query: 'CRISPR base editing', max_results: 5 } },

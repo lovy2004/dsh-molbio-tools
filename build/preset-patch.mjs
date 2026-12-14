@@ -126,7 +126,7 @@ export function buildPatch({ rows, description, displayName = 'Molecular Biology
     '# `dsh plugin --profile <p> add dsh-molbio-tools` puts the mode in the picker',
     '# with no copy step and no preset-root patch — see README「安装」.',
     '#',
-    '# `order: 6` is deliberate: 0.3.0-rc.1 ships five presets that occupy 1..5',
+    '# `order: 6` is deliberate: 0.3.0-rc.2 ships five presets that occupy 1..5',
     '# (standard, chat, ptc, minimal, cordis) and the registry sorts by `order` with',
     '# an id tie-break, so a shared number would let the picker order depend on',
     '# alphabetical accident.',

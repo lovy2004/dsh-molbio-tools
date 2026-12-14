@@ -239,9 +239,10 @@ function validateArgsAgainstSchema(schema, args) {
  * is how a tool hands the Web Client structured data for a custom
  * `tool.call.toolview` card (`block.meta` in the browser).
  *
- * A value carrying an `image` attachment (see `withAttachedImage`) renders an
+ * A value carrying an `image` attachment (see `withPictureOutputs`) renders an
  * extra `image` content block beside the text, which is how the picture reaches
- * the model — the same mechanism the harness's own `read_image` tool uses.
+ * the model — the same mechanism the harness's own `read_image` tool uses. A
+ * `png_path` in the value adds its path to the text projection.
  */
 function define({ name: toolName, description, parameters, outputSchema, render, presentationMeta, execute, safe = true }) {
   // Every tool rejects arguments it never declared. Leaving `additionalProperties`
@@ -258,7 +259,7 @@ function define({ name: toolName, description, parameters, outputSchema, render,
     output: {
       schema: outputSchema,
       render(_args, value) {
-        const blocks = [{ type: 'text', text: render(value) }];
+        const blocks = [{ type: 'text', text: `${render(value)}${pngPathNote(value)}` }];
         const image = imageBlockFor(value);
         if (image !== undefined) blocks.push(image);
         return blocks;
@@ -310,23 +311,38 @@ function imageNote(value) {
   return '';
 }
 
+/** Text for a PNG file written by png_path (empty when none was requested). */
+function pngPathNote(value) {
+  return typeof value?.png_path === 'string' && value.png_path !== '' ? `\nPNG written to ${value.png_path}.` : '';
+}
+
 // ── opt-in image attachment (v18) ───────────────────────────────────────────
 
 /**
- * Shared parameter for the opt-in picture hand-off. The workspace cannot hold
- * the PNG: the harness filesystem seam is text-only by contract (`dsh-fs`
- * refuses binary with FS_NOT_TEXT, and its mutations write UTF-8 strings), so
- * the picture travels the one binary-safe path the harness does expose —
- * `ctx.attachments.saveImage()` plus an `image` content block on the result.
+ * Shared picture-output parameters.
+ *
+ * `attach_image` hands the rendered picture to the model through
+ * `ctx.attachments.saveImage()` and an `image` content block; its failure is
+ * always a text-only degradation with `image_note`.
+ *
+ * `png_path` writes the same rasterized picture into the session workspace.
+ * DSH 0.3.0-rc.1 added `ctx.fs.writeBytes`, so this goes through the same
+ * sandboxed filesystem seam (with the session's sandboxPolicy) as every other
+ * write — no direct node:fs. An explicitly requested PNG is an output, so a
+ * rasterize/write failure fails the call instead of being silently dropped.
  */
-const ATTACH_IMAGE_PARAM = {
+const PICTURE_OUTPUT_PARAMS = {
   attach_image: {
     type: 'boolean',
     description: 'Also hand the picture to yourself as an attached image so you can look at it (default false). Needs an image-capable route; otherwise the result stays text-only and says why in image_note.',
   },
+  png_path: {
+    type: 'string',
+    description: 'Optional PNG output path in the session workspace: the same picture is rasterized and written through the harness binary-write seam (DSH 0.3.0-rc.1+). Default off; a failed PNG write fails the call. On tools that normally draw only when a path is given, png_path also triggers the drawing.',
+  },
 };
 
-/** Output fragment for the attached picture (see ATTACH_IMAGE_PARAM). */
+/** Output fragment for the attached picture (see PICTURE_OUTPUT_PARAMS). */
 const ATTACHED_IMAGE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -342,67 +358,102 @@ const ATTACHED_IMAGE_SCHEMA = {
 };
 
 /**
- * Rasterize `svg` and commit it as a durable image attachment, for the tools
- * that drew a picture. Returns `{ image }` / `{ image_note }` to merge into the
- * tool result, or `undefined` when the caller did not ask for the picture.
+ * Materialize the picture outputs a call asked for: png_path (write the same
+ * raster as a PNG file through ctx.fs.writeBytes, carrying the session
+ * sandboxPolicy) and/or attach_image (commit it as an image attachment for a
+ * model whose route declares image input). Returns the fields to merge into the
+ * tool result, or undefined when neither was requested.
  *
- * Never throws and never fails a call: the SVG is already written by the time
- * this runs, so a missing attachment service, a text-only route, a rasterizer
- * that cannot render this document or a refusing store all degrade to a
- * text-only result that names the reason. This mirrors the delegation the
- * harness's own `read_image` performs (resolve the route's model, require
- * `image` in `inputModalities`) rather than inventing a parallel rule.
+ * The two paths share one rasterization when both are requested. png_path is an
+ * explicit output and fails the call (MolbioInputError) on rasterize/write
+ * failure; attach_image is an extra and degrades to text with image_note for a
+ * missing attachment service, text-only route, renderer failure or refusing
+ * store, mirroring the harness's own read_image delegation.
  */
-async function withAttachedImage(ctx, exec, args, svg, name) {
-  if (args.attach_image !== true) return undefined;
-  const attachments = ctx.get('attachments');
-  if (attachments === undefined) return { image_note: 'this composition mounts no attachment service' };
-  let provider;
-  let model;
-  try {
-    const routed = exec?.agent?.session?.requestHeader?.()?.config;
-    provider = routed?.provider ?? exec?.agent?.options?.provider;
-    model = routed?.model ?? exec?.agent?.options?.model;
-  } catch {
-    return { image_note: 'the current model route could not be resolved' };
-  }
-  const llm = ctx.get('llm');
-  if (llm === undefined || provider === undefined || model === undefined) {
-    return { image_note: 'the current model route could not be resolved' };
-  }
-  try {
-    const info = await llm.resolveModelInfo(provider, model, exec?.signal);
-    if (info?.inputModalities === undefined || !info.inputModalities.includes('image')) {
-      return { image_note: `model "${model}" does not declare image input` };
-    }
-  } catch {
-    return { image_note: `the routing model "${model}" could not be inspected` };
-  }
+async function withPictureOutputs(ctx, exec, args, svg, name) {
+  const wantsPng = typeof args.png_path === 'string' && args.png_path !== '';
+  const wantsAttach = args.attach_image === true;
+  if (!wantsPng && !wantsAttach) return undefined;
   let raster;
-  try {
-    raster = renderSvgToPng(svg);
-  } catch (error) {
-    return { image_note: `the rasterizer could not render this SVG: ${error instanceof Error ? error.message : String(error)}` };
+  let rasterError;
+  const rasterize = () => {
+    if (raster !== undefined) return raster;
+    if (rasterError !== undefined) throw rasterError;
+    try {
+      raster = renderSvgToPng(svg);
+      return raster;
+    } catch (error) {
+      rasterError = error;
+      throw error;
+    }
+  };
+  const result = {};
+  if (wantsPng) {
+    let png;
+    try {
+      png = rasterize();
+    } catch (error) {
+      throw new MolbioInputError(`could not rasterize PNG for ${args.png_path}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    result.png_path = await writeWorkspaceBytes(ctx, exec, args.png_path, png.data);
   }
-  try {
-    const ref = await attachments.saveImage({ data: raster.data, mediaType: 'image/png', name: `${name}.png` });
-    return {
-      image: {
+  if (wantsAttach) {
+    const attachments = ctx.get('attachments');
+    if (attachments === undefined) {
+      result.image_note = 'this composition mounts no attachment service';
+      return result;
+    }
+    let provider;
+    let model;
+    try {
+      const routed = exec?.agent?.session?.requestHeader?.()?.config;
+      provider = routed?.provider ?? exec?.agent?.options?.provider;
+      model = routed?.model ?? exec?.agent?.options?.model;
+    } catch {
+      result.image_note = 'the current model route could not be resolved';
+      return result;
+    }
+    const llm = ctx.get('llm');
+    if (llm === undefined || provider === undefined || model === undefined) {
+      result.image_note = 'the current model route could not be resolved';
+      return result;
+    }
+    try {
+      const info = await llm.resolveModelInfo(provider, model, exec?.signal);
+      if (info?.inputModalities === undefined || !info.inputModalities.includes('image')) {
+        result.image_note = `model "${model}" does not declare image input`;
+        return result;
+      }
+    } catch {
+      result.image_note = `the routing model "${model}" could not be inspected`;
+      return result;
+    }
+    let rasterForAttachment;
+    try {
+      rasterForAttachment = rasterize();
+    } catch (error) {
+      result.image_note = `the rasterizer could not render this SVG: ${error instanceof Error ? error.message : String(error)}`;
+      return result;
+    }
+    try {
+      const ref = await attachments.saveImage({ data: rasterForAttachment.data, mediaType: 'image/png', name: `${name}.png` });
+      result.image = {
         attachment_id: ref.attachmentId,
         media_type: ref.mediaType,
         bytes: ref.bytes,
         width: ref.width,
         height: ref.height,
         ...typeof ref.name === 'string' && ref.name !== '' ? { name: ref.name } : {},
-      },
-    };
-  } catch (error) {
-    return { image_note: `the attachment store refused the image: ${error instanceof Error ? error.message : String(error)}` };
+      };
+    } catch (error) {
+      result.image_note = `the attachment store refused the image: ${error instanceof Error ? error.message : String(error)}`;
+    }
   }
+  return result;
 }
 
 /** Spread one attachment outcome into a tool result. */
-function mergeAttachedImage(result, attached) {
+function mergePictureOutputs(result, attached) {
   return attached === undefined ? result : { ...result, ...attached };
 }
 
@@ -2241,7 +2292,31 @@ async function writeSvgFile(ctx, exec, args, svg, defaultName) {
     }
   }
   const stem = String(file).split(/[\\/]/).pop().replace(/\.[^.]*$/, '') || 'picture';
-  return { file, viewed, attached: await withAttachedImage(ctx, exec, args, svg, stem) };
+  return { file, viewed, attached: await withPictureOutputs(ctx, exec, args, svg, stem) };
+}
+
+/**
+ * Write exact bytes into the session workspace through the sandboxed fs seam.
+ *
+ * DSH 0.3.0-rc.1 added `ctx.fs.writeBytes`; passing the session's
+ * sandboxPolicy as the fifth argument keeps this write under the same fence as
+ * every other mutation. A provider that still cannot store bytes fails loudly
+ * (the png_path contract), never silently writes text nor bypasses the seam.
+ */
+async function writeWorkspaceBytes(ctx, exec, path, data) {
+  const fs = fsService(ctx);
+  const policy = resolveSandboxPolicy(ctx, exec);
+  const file = workspaceFilePath(path, exec, policy?.workspaceRoot);
+  try {
+    if (typeof fs.writeBytes !== 'function') {
+      throw new Error('the filesystem provider does not implement writeBytes (DSH 0.3.0-rc.1 or newer is required)');
+    }
+    const target = await fs.resolve(file);
+    await fs.writeBytes(target, data, undefined, undefined, policy);
+    return file;
+  } catch (error) {
+    throw new MolbioInputError(`could not write ${file}: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 /** Auto-view one image written by a direct write path (clone/Golden Gate/qPCR/plot tools). */
@@ -2271,7 +2346,7 @@ const plasmidMapTool = (ctx) => define({
       show_unique_cutters: { type: 'boolean', description: 'Mark enzymes that cut this sequence exactly once (green labels, default false).' },
       output_path: { type: 'string', description: 'Optional SVG file path; default: <name>.svg in the session workspace.' },
       auto_view: { type: 'boolean', description: 'Open the SVG automatically with the OS default application after writing (default true; set false to skip).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -2286,6 +2361,7 @@ const plasmidMapTool = (ctx) => define({
       feature_count: { type: 'integer' },
       enzyme_count: { type: 'integer' },
       auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -2342,7 +2418,7 @@ const plasmidMapTool = (ctx) => define({
     });
     const { file, viewed, attached } = await writeSvgFile(ctx, exec, args, svg, name);
     rememberCardSvg(file, svg);
-    return mergeAttachedImage({
+    return mergePictureOutputs({
       svg_path: file,
       name,
       length: sequence.length,
@@ -2486,7 +2562,7 @@ const plasmidMapFileTool = (ctx) => define({
       show_unique_cutters: { type: 'boolean', description: 'Mark enzymes that cut this plasmid exactly once (green labels, default false).' },
       output_path: { type: 'string', description: 'Optional SVG file path; default: <name>.svg in the session workspace.' },
       auto_view: { type: 'boolean', description: 'Open the SVG automatically with the OS default application after writing (default true; set false to skip).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -2501,6 +2577,7 @@ const plasmidMapFileTool = (ctx) => define({
       feature_count: { type: 'integer' },
       enzyme_count: { type: 'integer' },
       auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -2552,7 +2629,7 @@ const plasmidMapFileTool = (ctx) => define({
     });
     const { file, viewed, attached } = await writeSvgFile(ctx, exec, args, svg, name);
     rememberCardSvg(file, svg);
-    return mergeAttachedImage({
+    return mergePictureOutputs({
       svg_path: file,
       name,
       length: parsed.length,
@@ -3050,7 +3127,7 @@ const uniqueCuttersTool = (ctx) => define({
 });
 
 const cloneSimulateTool = (ctx) => define({
-  safe: (args) => args.save_path === undefined && args.map_path === undefined,
+  safe: (args) => args.save_path === undefined && args.map_path === undefined && (args.png_path === undefined || args.png_path === ''),
   name: 'molbio_clone_simulate',
   description: 'Simulate a cloning reaction in silico and return the final plasmid sequence with its remapped features. method=restriction: the tool itself checks that each enzyme cuts the vector exactly once (do not pre-verify by thinking), digests the insert with the same enzymes, ligates, remaps feature coordinates, and predicts verification digests; add_flanks: true lets the tool add the enzyme sites to a bare insert; orientation=auto (default) reverse-complements an inverted insert automatically. method=gibson: replace the vector region (region_start..region_end) with the insert and report the insert-to-order with homology arms. Save the final plasmid with save_path (FASTA) and/or draw the new plasmid map directly with map_path (SVG), .',
   parameters: {
@@ -3071,7 +3148,7 @@ const cloneSimulateTool = (ctx) => define({
       save_path: { type: 'string', description: 'Optional path to save the final plasmid as FASTA in the workspace.' },
       map_path: { type: 'string', description: 'Optional path to also draw the new plasmid map (SVG) with the remapped features and the top verification enzymes marked.' },
       auto_view: { type: 'boolean', description: 'Open the generated map SVG automatically with the OS default application (default true; set false to skip).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -3118,6 +3195,7 @@ const cloneSimulateTool = (ctx) => define({
       auto_viewed: { type: 'boolean' },
       insert_reverse_complemented: { type: 'boolean' },
       insert_with_flanks: { type: 'string' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -3191,7 +3269,9 @@ const cloneSimulateTool = (ctx) => define({
       await writeWorkspaceFile(fs, file, `>${vector.name}_clone ${method}\n${result.final_sequence}\n`, policy);
       out.save_path = file;
     }
-    if (args.map_path !== undefined && args.map_path !== '') {
+    const wantsMap = args.map_path !== undefined && args.map_path !== '';
+    const wantsPng = typeof args.png_path === 'string' && args.png_path !== '';
+    if (wantsMap || wantsPng) {
       const marks = result.verify.slice(0, 3).map((entry) => ({
         name: entry.name,
         cut_offsets: digest(result.final_sequence, [entry.name], vector.circular)[0].cut_positions,
@@ -3203,12 +3283,14 @@ const cloneSimulateTool = (ctx) => define({
         features: result.features,
         enzymes: marks,
       });
-      const file = workspaceFilePath(args.map_path, exec, policy?.workspaceRoot);
-      await writeWorkspaceFile(fs, file, svg, policy);
-      out.map_path = file;
-      out.auto_viewed = await autoViewWritten(args, file);
-      Object.assign(out, await withAttachedImage(ctx, exec, args, svg, `${vector.name}_clone`) ?? {});
-    } else Object.assign(out, attachImageWithoutPicture(args, 'this tool only draws when map_path names the file to write'));
+      if (wantsMap) {
+        const file = workspaceFilePath(args.map_path, exec, policy?.workspaceRoot);
+        await writeWorkspaceFile(fs, file, svg, policy);
+        out.map_path = file;
+        out.auto_viewed = await autoViewWritten(args, file);
+      }
+      Object.assign(out, await withPictureOutputs(ctx, exec, args, svg, `${vector.name}_clone`) ?? {});
+    } else Object.assign(out, attachImageWithoutPicture(args, 'this tool only draws when map_path or png_path names the file to write'));
     return out;
   },
 });
@@ -3264,7 +3346,7 @@ const goldenGateTool = (ctx) => define({
       save_path: { type: 'string', description: 'Optional path to save the final plasmid as FASTA in the workspace.' },
       map_path: { type: 'string', description: 'Optional path to also draw the new plasmid map (SVG) with the remapped features and the top verification enzymes marked.' },
       auto_view: { type: 'boolean', description: 'Open the generated map SVG automatically with the OS default application (default true; set false to skip).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -3300,6 +3382,7 @@ const goldenGateTool = (ctx) => define({
       save_path: { type: 'string' },
       map_path: { type: 'string' },
       auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -3365,7 +3448,9 @@ const goldenGateTool = (ctx) => define({
       await writeWorkspaceFile(fs, file, `>${vector.name}_golden_gate ${result.enzyme}\n${result.final_sequence}\n`, policy);
       out.save_path = file;
     }
-    if (args.map_path !== undefined && args.map_path !== '') {
+    const wantsMap = args.map_path !== undefined && args.map_path !== '';
+    const wantsPng = typeof args.png_path === 'string' && args.png_path !== '';
+    if (wantsMap || wantsPng) {
       const marks = result.verify.slice(0, 3).map((entry) => ({
         name: entry.name,
         cut_offsets: digest(result.final_sequence, [entry.name], vector.circular)[0].cut_positions,
@@ -3377,12 +3462,14 @@ const goldenGateTool = (ctx) => define({
         features: result.features,
         enzymes: marks,
       });
-      const file = workspaceFilePath(args.map_path, exec, policy?.workspaceRoot);
-      await writeWorkspaceFile(fs, file, svg, policy);
-      out.map_path = file;
-      out.auto_viewed = await autoViewWritten(args, file);
-      Object.assign(out, await withAttachedImage(ctx, exec, args, svg, `${vector.name}_golden_gate`) ?? {});
-    } else Object.assign(out, attachImageWithoutPicture(args, 'this tool only draws when map_path names the file to write'));
+      if (wantsMap) {
+        const file = workspaceFilePath(args.map_path, exec, policy?.workspaceRoot);
+        await writeWorkspaceFile(fs, file, svg, policy);
+        out.map_path = file;
+        out.auto_viewed = await autoViewWritten(args, file);
+      }
+      Object.assign(out, await withPictureOutputs(ctx, exec, args, svg, `${vector.name}_golden_gate`) ?? {});
+    } else Object.assign(out, attachImageWithoutPicture(args, 'this tool only draws when map_path or png_path names the file to write'));
     return out;
   },
 });
@@ -3743,7 +3830,7 @@ const proteinChargeTool = (ctx) => define({
       title: { type: 'string', description: 'Title drawn on the SVG (default "Net charge vs pH").' },
       output_path: { type: 'string', description: 'Optional SVG file path; default protein-charge.svg in the session workspace.' },
       auto_view: { type: 'boolean', description: 'Open the SVG automatically with the OS default application (default true).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -3775,6 +3862,7 @@ const proteinChargeTool = (ctx) => define({
       },
       svg_path: { type: 'string' },
       auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -3797,7 +3885,7 @@ const proteinChargeTool = (ctx) => define({
     });
     const svg = renderChargeCurve(curve, { title: args.title });
     const { file, viewed, attached } = await writeSvgFile(ctx, exec, args, svg, 'protein-charge.svg');
-    return mergeAttachedImage({ ...curve, svg_path: file, auto_viewed: viewed }, attached);
+    return mergePictureOutputs({ ...curve, svg_path: file, auto_viewed: viewed }, attached);
   },
 });
 
@@ -3816,7 +3904,7 @@ const dotplotTool = (ctx) => define({
       title: { type: 'string', description: 'Title drawn on the SVG (default "Sequence dotplot").' },
       output_path: { type: 'string', description: 'Optional SVG file path; default dotplot.svg in the session workspace.' },
       auto_view: { type: 'boolean', description: 'Open the SVG automatically with the OS default application (default true).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -3837,6 +3925,7 @@ const dotplotTool = (ctx) => define({
       grid: { type: 'integer', description: 'Grid resolution used for binning the plot (cells per axis).' },
       svg_path: { type: 'string' },
       auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -3861,7 +3950,7 @@ const dotplotTool = (ctx) => define({
     const svg = renderDotplot(data, { title: args.title });
     const { file, viewed, attached } = await writeSvgFile(ctx, exec, args, svg, 'dotplot.svg');
     const { directGrid, invertedGrid, ...stats } = data;
-    return mergeAttachedImage({ ...stats, svg_path: file, auto_viewed: viewed }, attached);
+    return mergePictureOutputs({ ...stats, svg_path: file, auto_viewed: viewed }, attached);
   },
 });
 
@@ -4004,7 +4093,7 @@ const helicalWheelTool = (ctx) => define({
       title: { type: 'string', description: 'Title drawn on the SVG (default "Helical wheel").' },
       output_path: { type: 'string', description: 'Optional SVG file path; default helical-wheel.svg in the session workspace.' },
       auto_view: { type: 'boolean', description: 'Open the SVG automatically with the OS default application (default true).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -4039,6 +4128,7 @@ const helicalWheelTool = (ctx) => define({
       notes: { type: 'array', items: { type: 'string' } },
       svg_path: { type: 'string' },
       auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -4073,7 +4163,7 @@ const helicalWheelTool = (ctx) => define({
     // `sequence` is the analysis input, not part of this tool's output schema.
     const { sequence: analyzedSequence, ...wheelFields } = wheel;
     void analyzedSequence;
-    return mergeAttachedImage({
+    return mergePictureOutputs({
       ...wheelFields,
       class_counts: classCounts,
       svg_path: file,
@@ -4122,7 +4212,7 @@ const hydropathyTool = (ctx) => define({
       title: { type: 'string', description: 'Title drawn on the SVG (default "Kyte-Doolittle hydropathy").' },
       output_path: { type: 'string', description: 'Optional SVG file path; default hydropathy.svg in the session workspace.' },
       auto_view: { type: 'boolean', description: 'Open the SVG automatically with the OS default application (default true).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -4141,6 +4231,7 @@ const hydropathyTool = (ctx) => define({
       points: { type: 'array', items: HYDROPATHY_POINT_SCHEMA },
       svg_path: { type: 'string' },
       auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -4165,12 +4256,12 @@ const hydropathyTool = (ctx) => define({
     const profile = hydropathyProfile(args.sequence, { window: args.window, threshold: args.threshold });
     const svg = renderHydropathyPlot(profile, { title: args.title ?? 'Kyte-Doolittle hydropathy' });
     const { file, viewed, attached } = await writeSvgFile(ctx, exec, args, svg, 'hydropathy.svg');
-    return mergeAttachedImage({ ...profile, svg_path: file, auto_viewed: viewed }, attached);
+    return mergePictureOutputs({ ...profile, svg_path: file, auto_viewed: viewed }, attached);
   },
 });
 
 const qpcrEfficiencyTool = (ctx) => define({
-  safe: (args) => args.plot_path === undefined || args.plot_path === '',
+  safe: (args) => (args.plot_path === undefined || args.plot_path === '') && (args.png_path === undefined || args.png_path === ''),
   name: 'molbio_qpcr_efficiency',
   description: 'Fit a qPCR standard curve from a dilution series: dilution_factors (e.g. [1, 10, 100, 1000]) with the matching ct_values. Fits Ct vs log10(relative quantity), reports slope, intercept, R², and amplification efficiency E = 10^(−1/slope) − 1. Pass plot_path to write the scatter + fit line as an SVG file in the workspace.',
   parameters: {
@@ -4181,7 +4272,7 @@ const qpcrEfficiencyTool = (ctx) => define({
       ct_values: { type: 'array', items: { type: 'number' }, description: 'Ct values matching the dilution factors.' },
       plot_path: { type: 'string', description: 'Optional path to write the standard-curve SVG plot.' },
       auto_view: { type: 'boolean', description: 'Open the plot automatically with the OS default application (default true; set false to skip).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -4209,6 +4300,7 @@ const qpcrEfficiencyTool = (ctx) => define({
       },
       plot_path: { type: 'string' },
       auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -4246,10 +4338,9 @@ const qpcrEfficiencyTool = (ctx) => define({
       efficiency_percent: Math.round(efficiency * 10000) / 100,
       points: xs.map((x, i) => ({ x: Math.round(x * 10000) / 10000, y: cts[i] })),
     };
-    if (args.plot_path !== undefined && args.plot_path !== '') {
-      const fs = fsService(ctx);
-      const policy = resolveSandboxPolicy(ctx, exec);
-      const file = workspaceFilePath(args.plot_path, exec, policy?.workspaceRoot);
+    const wantsPlot = args.plot_path !== undefined && args.plot_path !== '';
+    const wantsPng = typeof args.png_path === 'string' && args.png_path !== '';
+    if (wantsPlot || wantsPng) {
       const svg = renderScatterChart({
         title: 'qPCR standard curve',
         x_label: 'log10(relative quantity)',
@@ -4258,11 +4349,16 @@ const qpcrEfficiencyTool = (ctx) => define({
         y: cts,
         fit,
       });
-      await writeWorkspaceFile(fs, file, svg, policy);
-      out.plot_path = file;
-      out.auto_viewed = await autoViewWritten(args, file);
-      Object.assign(out, await withAttachedImage(ctx, exec, args, svg, 'qpcr-standard-curve') ?? {});
-    } else Object.assign(out, attachImageWithoutPicture(args, 'this tool only draws when plot_path names the file to write'));
+      if (wantsPlot) {
+        const fs = fsService(ctx);
+        const policy = resolveSandboxPolicy(ctx, exec);
+        const file = workspaceFilePath(args.plot_path, exec, policy?.workspaceRoot);
+        await writeWorkspaceFile(fs, file, svg, policy);
+        out.plot_path = file;
+        out.auto_viewed = await autoViewWritten(args, file);
+      }
+      Object.assign(out, await withPictureOutputs(ctx, exec, args, svg, 'qpcr-standard-curve') ?? {});
+    } else Object.assign(out, attachImageWithoutPicture(args, 'this tool only draws when plot_path or png_path names the file to write'));
     return out;
   },
 });
@@ -4376,7 +4472,7 @@ const plotTool = (ctx) => define({
       y: { type: 'array', items: { type: 'number' }, description: 'scatter: y values.' },
       fit: { type: 'boolean', description: 'scatter: draw the least-squares line (default false).' },
       auto_view: { type: 'boolean', description: 'Open the chart automatically with the OS default application (default true; set false to skip).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -4391,6 +4487,7 @@ const plotTool = (ctx) => define({
       // kind-specific, and every value in it is lossless JSON.
       stats: { type: 'object', additionalProperties: true },
       auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -4654,7 +4751,7 @@ const plotTool = (ctx) => define({
       throw new MolbioInputError(`kind must be one of ${['bar', 'scatter', 'line', 'histogram', 'box', 'violin', 'volcano', 'heatmap'].map((value) => JSON.stringify(value)).join(', ')}`);
     }
     const { file, viewed, attached } = await writeSvgFile(ctx, exec, args, svg, defaultName);
-    return mergeAttachedImage({ plot_path: file, kind, stats, auto_viewed: viewed }, attached);
+    return mergePictureOutputs({ plot_path: file, kind, stats, auto_viewed: viewed }, attached);
   },
 });
 
@@ -4687,7 +4784,7 @@ const virtualGelTool = (ctx) => define({
       title: { type: 'string', description: 'Gel title (default "Agarose gel").' },
       output_path: { type: 'string', description: 'Optional SVG file path; default: <title>.svg in the session workspace.' },
       auto_view: { type: 'boolean', description: 'Open the gel automatically with the OS default application (default true; set false to skip).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -4700,6 +4797,7 @@ const virtualGelTool = (ctx) => define({
       band_count: { type: 'integer' },
       ladder: { type: 'string', enum: ['1kb', '100bp'] },
       auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -4724,8 +4822,8 @@ const virtualGelTool = (ctx) => define({
     const ladder = args.ladder ?? '1kb';
     const title = args.title ?? 'Agarose gel';
     const svg = renderGel({ title, lanes, ladder, showLadder: true });
-    const { file, viewed, attached } = await writeSvgFile(ctx, exec, { output_path: args.output_path, auto_view: args.auto_view, attach_image: args.attach_image }, svg, title);
-    return mergeAttachedImage({
+    const { file, viewed, attached } = await writeSvgFile(ctx, exec, { output_path: args.output_path, auto_view: args.auto_view, attach_image: args.attach_image, png_path: args.png_path }, svg, title);
+    return mergePictureOutputs({
       svg_path: file,
       lane_count: lanes.length,
       band_count: lanes.reduce((sum, lane) => sum + lane.fragments.length, 0),
@@ -5230,7 +5328,7 @@ const sequenceLogoTool = (ctx) => define({
       score_type: { type: 'string', enum: ['bits', 'frequency'], description: 'Letter-height scale: information content in bits (default) or plain frequencies.' },
       output_path: { type: 'string', description: 'Optional SVG file path; default logo.svg in the session workspace.' },
       auto_view: { type: 'boolean', description: 'Open the SVG automatically with the OS default application after writing (default true).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -5249,6 +5347,7 @@ const sequenceLogoTool = (ctx) => define({
       most_conserved: { type: 'integer' },
       gap_columns: { type: 'integer' },
       auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -5272,7 +5371,7 @@ const sequenceLogoTool = (ctx) => define({
     const total = compositions.reduce((sum, column) => sum + column.bits, 0);
     const best = compositions.reduce((top, column) => (column.bits > top.bits ? column : top), compositions[0]);
     const round2 = (x) => Math.round(x * 100) / 100;
-    return mergeAttachedImage({
+    return mergePictureOutputs({
       svg_path: file,
       source,
       sequence_count: rows.length,
@@ -5398,7 +5497,7 @@ const GRNA_SCHEMA = {
 };
 
 const grnaDesignTool = (ctx) => define({
-  safe: (args) => (args.save_path === undefined || args.save_path === '') && (args.map_path === undefined || args.map_path === ''),
+  safe: (args) => (args.save_path === undefined || args.save_path === '') && (args.map_path === undefined || args.map_path === '') && (args.png_path === undefined || args.png_path === ''),
   name: 'molbio_grna_design',
   description: 'Design CRISPR guide RNAs and rank them. cas_family selects the geometry and the biology: spcas9 (3\' NGG PAM, 20 nt, 3\'-proximal seed), sacas9 (3\' NNGRRT, 21 nt), cas12a (5\' TTTV PAM, 23 nt crRNA, PAM-proximal 5\' seed), cas13a/cas13b/cas13d (RNA targets; Cas13a 3\' H PFS / 28 nt, Cas13b 5\' D + 3\' NAN PFS / 30 nt, Cas13d no PFS / 22 nt). It reports per guide: 1-based top-strand coordinates, strand, GC%, NN Tm (DNA families only; null for Cas13 because the guide is RNA), self-complementarity, family-specific seed self-complementarity, hairpin Tm, longest poly-T run, the observed PFS for Cas13, and a documented heuristic score. Hard filters (rejected guides are counted, not returned): GC bounds, poly-T, 3\' self-complementarity, G/C runs — tune with gc_min/gc_max/max_t_run/max_self_end. WITH check_off_target: true (default) it indexes the supplied sequence, searches each candidate within max_mismatches substitutions, checks the family PAM on the correct side (or no PAM for Cas13), and folds the hit count into the score. A Cas13 PFS is a preference, not a PAM: guides without it are penalised and flagged, and only filtered when require_pfs=true. Substitution off-targets only — no bulges/indels, and a whole-genome search means passing the genome as the target. Output is a ranked list, optionally a CSV (save_path) and a plasmid map (map_path). Every score is a heuristic ranking aid, not a validated efficiency or specificity prediction.',
   parameters: {
@@ -5429,7 +5528,7 @@ const grnaDesignTool = (ctx) => define({
       map_title: { type: 'string', description: 'Map title; defaults to "<target name> gRNAs".' },
       circular: { type: 'boolean', description: 'Draw the map as circular (default true; pass false for a linear construct).' },
       auto_view: { type: 'boolean', description: 'Open the map automatically after writing (default true).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -5458,6 +5557,7 @@ const grnaDesignTool = (ctx) => define({
       saved_to: { type: 'string' },
       map_path: { type: 'string' },
       auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -5552,7 +5652,9 @@ const grnaDesignTool = (ctx) => define({
     let mapPath = '';
     let viewed = false;
     let attached;
-    if (args.map_path !== undefined && args.map_path !== '') {
+    const wantsMap = args.map_path !== undefined && args.map_path !== '';
+    const wantsPng = typeof args.png_path === 'string' && args.png_path !== '';
+    if (wantsMap || wantsPng) {
       const features = guides.map((guide) => ({
         label: `gRNA ${guide.rank} (${guide.strand === 'forward' ? '+' : '-'})`,
         start: guide.start,
@@ -5567,13 +5669,17 @@ const grnaDesignTool = (ctx) => define({
         features,
         enzymes: [],
       });
-      const written = await writeSvgFile(ctx, exec, { output_path: args.map_path, auto_view: args.auto_view, attach_image: args.attach_image }, svg, 'grna-map.svg');
-      mapPath = written.file;
-      viewed = written.viewed;
-      attached = written.attached;
-      rememberCardSvg(written.file, svg);
+      if (wantsMap) {
+        const written = await writeSvgFile(ctx, exec, { ...args, output_path: args.map_path }, svg, 'grna-map.svg');
+        mapPath = written.file;
+        viewed = written.viewed;
+        attached = written.attached;
+        rememberCardSvg(written.file, svg);
+      } else {
+        attached = await withPictureOutputs(ctx, exec, args, svg, 'grna-map');
+      }
     }
-    return mergeAttachedImage({
+    return mergePictureOutputs({
       target_name: name,
       target_length: sequence.length,
       cas_family: result.cas_family,
@@ -6414,7 +6520,7 @@ const pcrSimulateTool = (ctx) => define({
       },
       gel_path: { type: 'string', description: 'SVG gel path; default pcr-gel.svg in the workspace.' },
       auto_view: { type: 'boolean', description: 'Open the gel automatically with the OS default application (default true).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -6423,6 +6529,7 @@ const pcrSimulateTool = (ctx) => define({
     required: [...PCR_TOOL_SCHEMA.required],
     properties: {
       ...PCR_TOOL_SCHEMA.properties,
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -6473,7 +6580,7 @@ const pcrSimulateTool = (ctx) => define({
     });
     const gel = pcrGel(outcome.pairs, { title: `In-silico PCR (${outcome.template_length} bp${outcome.circular ? ', circular' : ''})` });
     const { file, viewed, attached } = await writeSvgFile(ctx, exec, { ...args, output_path: args.gel_path ?? 'pcr-gel.svg' }, gel, 'pcr-gel');
-    return mergeAttachedImage({
+    return mergePictureOutputs({
       ...outcome,
       verdicts: outcome.pairs.map((pair) => pair.verdict),
       gel_path: file,
@@ -6583,7 +6690,7 @@ const gcCompositionTool = (ctx) => define({
       top_words: { type: 'integer', description: 'How many of the most frequent words to report (default 20).' },
       svg_path: { type: 'string', description: 'SVG output path; default gc-composition.svg in the workspace.' },
       auto_view: { type: 'boolean', description: 'Open the SVG automatically with the OS default application (default true).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -6592,6 +6699,7 @@ const gcCompositionTool = (ctx) => define({
     required: [...COMPOSITION_TOOL_SCHEMA.required],
     properties: {
       ...COMPOSITION_TOOL_SCHEMA.properties,
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -6634,7 +6742,7 @@ const gcCompositionTool = (ctx) => define({
     });
     const svg = renderCompositionSvg(report, { title: 'GC composition' });
     const { file, viewed, attached } = await writeSvgFile(ctx, exec, { ...args, output_path: args.svg_path ?? 'gc-composition.svg' }, svg, 'gc-composition');
-    return mergeAttachedImage({ ...report, svg_path: file, auto_viewed: viewed }, attached);
+    return mergePictureOutputs({ ...report, svg_path: file, auto_viewed: viewed }, attached);
   },
 });
 
@@ -6836,7 +6944,7 @@ const fastqQcTool = (ctx) => define({
       overrepresented_reads: { type: 'integer', description: 'Reads sampled for the over-represented-sequence scan (default 50000). Its minimum count is max(20, 0.1% of the sample), so a small sample legitimately reports nothing.' },
       output_path: { type: 'string', description: 'SVG report path; default <input>.qc.svg in the workspace.' },
       auto_view: { type: 'boolean', description: 'Open the report automatically with the OS default application (default true).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -6845,6 +6953,7 @@ const fastqQcTool = (ctx) => define({
     required: [...FASTQ_QC_TOOL_SCHEMA.required],
     properties: {
       ...FASTQ_QC_TOOL_SCHEMA.properties,
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -6897,7 +7006,7 @@ const fastqQcTool = (ctx) => define({
     const defaultName = `${stem === '' ? 'reads' : stem}.qc`;
     const svg = renderFastqQcReport(report);
     const { file, viewed, attached } = await writeSvgFile(ctx, exec, args, svg, defaultName);
-    return mergeAttachedImage({ ...report, report_path: file, auto_viewed: viewed }, attached);
+    return mergePictureOutputs({ ...report, report_path: file, auto_viewed: viewed }, attached);
   },
 });
 
@@ -7384,7 +7493,7 @@ const phylogeneticTreeTool = (ctx) => define({
       nwk_path: { type: 'string', description: 'Path for the Newick file; default tree.nwk in the workspace.' },
       svg_path: { type: 'string', description: 'Path for the SVG tree; default tree.svg in the workspace.' },
       auto_view: { type: 'boolean', description: 'Open the SVG automatically with the OS default application (default true).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -7393,6 +7502,7 @@ const phylogeneticTreeTool = (ctx) => define({
     required: [...PHYLO_TOOL_SCHEMA.required],
     properties: {
       ...PHYLO_TOOL_SCHEMA.properties,
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
     },
@@ -7531,7 +7641,7 @@ const phylogeneticTreeTool = (ctx) => define({
       supportThreshold: args.support_threshold ?? 50,
     });
     const { file: svgPath, viewed, attached } = await writeSvgFile(ctx, exec, { ...args, output_path: args.svg_path ?? `${baseName}-tree.svg` }, svg, `${baseName}-tree`);
-    return mergeAttachedImage({
+    return mergePictureOutputs({
       method,
       distance_model: model,
       taxa: names.length,
@@ -8397,7 +8507,7 @@ const signalPeptideTool = (ctx) => define({
       title: { type: 'string', description: 'Title drawn on the SVG (default "Signal-peptide score profile").' },
       output_path: { type: 'string', description: 'Optional SVG file path; default signal-peptide.svg in the session workspace.' },
       auto_view: { type: 'boolean', description: 'Open the SVG automatically with the OS default application (default true).' },
-      ...ATTACH_IMAGE_PARAM,
+      ...PICTURE_OUTPUT_PARAMS,
     },
   },
   outputSchema: {
@@ -8422,6 +8532,7 @@ const signalPeptideTool = (ctx) => define({
       tm_threshold: { type: 'number' },
       svg_path: { type: 'string' },
       auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
       notes: { type: 'array', items: { type: 'string' } },
@@ -8452,7 +8563,7 @@ const signalPeptideTool = (ctx) => define({
     const { profile, ...value } = analysis;
     const svg = renderSignalPeptideProfile(analysis, { title: args.title });
     const { file, viewed, attached } = await writeSvgFile(ctx, exec, args, svg, 'signal-peptide');
-    return mergeAttachedImage({ ...value, svg_path: file, auto_viewed: viewed }, attached);
+    return mergePictureOutputs({ ...value, svg_path: file, auto_viewed: viewed }, attached);
   },
 });
 
@@ -8927,8 +9038,8 @@ const PROMPT_SECTION = [
   '## Hard rules',
   '1. Coordinates, feature positions and insert orientation come from tool output. Never re-derive them by reasoning, and never rebuild a feature list by hand.',
   '2. Call a tool once with all the input it takes — every read, every allele, every row. Do not re-call it per record, and do not recompute what it already returned with another tool, a script or a shell command.',
-  '3. Files a tool writes (SVG, CSV, FASTA, GenBank) are reported by path — but a path is not the answer: state the numbers the tool computed (sizes, counts, quality, verdict) in the reply too. Do not reproduce file content; when one run writes several, pass auto_view: false and list the paths.',
-  '4. Image tools open the SVG themselves (auto_view defaults to true; auto_viewed reports whether it worked). Tell the user it opened, and do not claim to have looked at the picture unless attach_image delivered it to you.',
+  '3. Files a tool writes (SVG, PNG, CSV, FASTA, GenBank) are reported by path — but a path is not the answer: state the numbers the tool computed (sizes, counts, quality, verdict) in the reply too. Do not reproduce file content; when one run writes several, pass auto_view: false and list the paths.',
+  '4. Image tools auto-open their SVG (auto_viewed reports it); tell the user it opened. png_path writes a PNG for read_image; attach_image shows it to you. Never claim to have seen a picture unless one of those delivered it.',
   '5. Estimates stay labelled as estimates: Tm (SantaLucia-1998 nearest-neighbour), pI, A280, GRAVY, and every heuristic ranking (guide score, antigenicity, signal peptide, hydropathy peaks). Never present them as SignalP/TMHMM/BepiPred/BLAST/TIDE output.',
   '6. Positions are 1-based inclusive unless the tool or format says otherwise: GFF3 is 1-based inclusive, BED is 0-based half-open, and molbio_feature_export reports which one it wrote.',
   '7. A MolbioInputError that names an argument: fix that argument and retry. One that says a service or network failed is not an argument problem — retry the same call later, never recompute the biology by hand.',

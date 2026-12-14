@@ -8,8 +8,57 @@
   `./plugins/dsh-molbio-tools-vN/index.mjs`，因此每次插件代码变更**必须新建目录**。
   0.1.7-alpha.1 上那条相对路径**不再被 import**（preset 能挂载，却一个工具都加载不了）；
   改为按**包名**引用后模块缓存问题随之消失——没有拷贝，也就没有需要保持同步的版本目录。
-  下文历史条目里出现的 `vN` 目录保持原样，作为当时的记录。
+   下文历史条目里出现的 `vN` 目录保持原样，作为当时的记录。
 
+## [0.29.0] — 2026-12-14（png_path：18 个画图工具经 ctx.fs.writeBytes 写出工作区 PNG）
+
+**工具数 72 不变，benchmark 73 → 74 题；面板包仍为 0.1.18（`lib/client.js` 字节未变，两条版本线各自独立）。**
+路线图 3.1 的触发条件（DSH 0.3.0-rc.1 的 `dsh-fs` 新增 `writeBytes`）已经满足；这一版把 v18 时期因
+fs 只能写文本而搁置的 `png_path` 补回来。默认行为不变：不传 `png_path` 时不会调用二进制写。
+
+### 修复
+
+- 画图工具现在可以把同一张图通过可选 `png_path` 写成工作区 PNG 文件：18 个画图工具统一接入，经 `ctx.fs.writeBytes` 并携带会话 `sandboxPolicy`，与 `attach_image` 共用一次光栅化；显式写失败报错，`attach_image` 仍按原语义降级。
+
+### 内部（不计入 GitHub Release 说明）
+
+- 新增共享参数 `PICTURE_OUTPUT_PARAMS`（`attach_image` + `png_path`）与 `withPictureOutputs`：`png_path` 经 `writeWorkspaceBytes` 调用 `ctx.fs.writeBytes`，光栅化/写失败抛 `MolbioInputError`；`attach_image` 继续用 `image_note` 降级。18 个画图工具的输出 schema 增加 `png_path`，文本投影统一追加路径行；`clone_simulate` / `golden_gate` / `qpcr_efficiency` / `grna_design` 在只传 `png_path` 时也触发绘图，并更新对应的并发安全谓词。
+- 测试：`test/smoke.mjs` 给 mock fs 增加 `writeBytes`，覆盖 18 个工具的 schema/参数、PNG 签名与 IHDR、`png_path` 与 `attach_image` 字节一致、纯文本路由仍写文件、条件绘图工具只给 `png_path`、写失败报错；`benchmark/tools.mjs` 同步增加 `writeBytes`，新增 `benchmark/tasks/11-png.json` 的 `png-output` 题与 `verifications.mjs` / `_probe-all.mjs` 入口。文档数字同步（73 → 74 题）。
+- 版本：根包 0.28.4 → 0.29.0；面板包保持 0.1.18（客户端产物未变，遵循独立版本线规则）。`README.md` 更新为 18 个画图工具，并记录 `attach_image` 与 `png_path` 的分工、历史与失败语义。`docs/rules.md`、`docs/roadmap.md`（3.1 标为已做）、`docs/history.md`、`docs/maintainer.md`、`docs/change-process.md`、`docs/workflow.md` 与 `benchmark/README.md` 同步。
+- 文档整理：删除过时的施工计划、探索稿、废弃渠道说明、审计原文与重复的商店 issue；重写 `roadmap.md` / `history.md`，`maintainer.md` 改为当前文档地图；修复 README、面板 README 与本文件中的失效引用。
+
+### 验收（本机 0.3.0-rc.2：桌面版 `app.asar`）
+
+- DSH 依赖套件通过 `ELECTRON_RUN_AS_NODE=1` 的桌面运行时执行：`build/check.mjs --strict` PASS；`test/smoke.mjs`（72 工具，新增 `png_path` 断言）通过；`test/contract.mjs` 17/17；`test/preset-health.mjs`（31 行、零漂移、order 6 无撞号）；`test/drift-probe.mjs`（17 个突变全部抓到）；`test/client-mount.mjs --profile desktop` 通过；`test/benchmark-profile.mjs`（14 行、72 工具）通过；`test/prompt.mjs`（5924 字符 / 72 工具 / 5 条不变量 + 5 个突变）通过。
+- 其余套件（`svgpng` 23、`svgio` 16、`charts` 26/26、`structure`、`client`、`panel-render`、`map-card`、`benchmark-score` 49 条记录、`benchmark-coverage` 72/72 工具 / 74 题、`benchmark-changed`、`npm run test:release` 13 项）全绿；`benchmark/run.mjs --offline` 74 题通过。
+- 未运行真实模型评测（`node benchmark/run.mjs --model --changed`）：这是可选的付费验收，需要在普通终端配置模型与 API 预算；`index.mjs` 的参数/提示改动会被 `--changed` 识别为影响全量任务。`lib/client.js` 与面板产物未变，根包 0.28.4 → 0.29.0，面板包保持 0.1.18。
+- 受限沙箱下 `check` 的「工作树隐形改动」项因 git 子进程 `EPERM` 跳过；`git diff --check` 已单独通过。
+
+---
+## [0.28.4] — 2026-12-14（DSH 0.3.0-rc.2 适配：兼容声明、基线、CI pin 与 store 证据同步）
+
+**工具数 72 不变，benchmark 73 题不变；面板包仍为 0.1.18（`lib/client.js` 字节未变，两条版本线各自独立）。**
+0.28.3 的验收基线是 **0.3.0-rc.1**；这一版把基线与验收证据推进到 **0.3.0-rc.2**（当前桌面端 `resources/app.asar`
+的版本）。上游 `standard.patch.yml` 与 rc.1 逐字节一致，因此 preset 行与工具行为零变化；本版只同步兼容声明、CI pin 与文档/证据。
+
+### 修复
+
+- DSH 0.3.0-rc.2 适配：根包与面板清单的 `dsh.compatibility.dshReleases` 增加 `0.3.0-rc.2: compatible`，并在当前桌面端版本上通过引擎判定与全部守卫；`engines.dsh` 不变（`>=0.3.0-rc.1 <0.4.0-0`，同时覆盖 rc.1/rc.2）。
+
+### 内部（不计入 GitHub Release 说明）
+
+- 预设头部 `# Baseline:` 改为 0.3.0-rc.2；上游 `standard` 未变，行清单零改动，生成器只更新 `order: 6` 的基线注释并重生成 `cordis.patch.yml`。
+- CI（`test.yml` / `release.yml`）harness pin 从 `0.3.0-rc.1` 提到 `0.3.0-rc.2`；`docs/store-evidence.md` 的声明块、版本表与环境表补 rc.2，`docs/roadmap.md`、`docs/history.md`、`docs/maintainer.md`、`docs/change-process.md` 与 `docs/workflow.md` 的基线/版本说明同步。
+- 面板包不做版本 bump（`lib/client.js` 未变，遵循独立版本线规则）；如果要在 npm 上面板包自身的清单也带上 rc.2 声明，需要另行提高面板包版本。本次不发布。
+
+### 验收（本机 0.3.0-rc.2：桌面版 `app.asar`）
+
+- 桌面版 `resources/app.asar`（`@deepseek-ai/dsh-desktop-runtime` 0.3.0-rc.2，Electron 44.11.5 / Node 24.22.3）：
+  `build/check.mjs --strict` PASS；`test/contract.mjs` 17/17；`test/preset-health.mjs`（31 行展开、零漂移、order 6 无撞号、两份清单声明 compatible）通过；`test/drift-probe.mjs`（17 个突变全部抓到）通过；`test/client-mount.mjs --profile desktop` 通过；`test/smoke.mjs`（72 工具）、`test/prompt.mjs`、`test/benchmark-profile.mjs` 与 `benchmark/run.mjs --offline`（73 题）通过。
+- `npm test` 的其余套件（`client`、`panel-render`、`map-card`、`svgpng`、`svgio`、`charts`、`structure`、`benchmark-score` / `coverage` / `changed`）与 `npm run test:release`（13 项）全绿。DSH 依赖套件通过 `ELECTRON_RUN_AS_NODE=1` 的桌面运行时执行；`test/release.mjs` 经 `npm run test:release` 运行以保留 npm 版本探测所需的派生环境。
+- 未重跑一次性 Profile 的 npm 安装 / 启动 / 卸载流程，也未做真实 UI 点击验收；本次没有工具行为变化，不需要新增 benchmark 题或真实模型评测。
+
+---
 ## [0.28.3] — 2026-12-13（DSH 0.3.0-rc.1 适配：被拒装修复、preset 跟上游两行、order 5→6、守卫跟宿主搬家）
 
 **工具数 72 不变，benchmark 73 题不变；面板包仍为 0.1.18（`lib/client.js` 字节未变，两条版本线各自独立）。**
@@ -63,7 +112,7 @@
 
 ### 内部（不计入 GitHub Release 说明）
 
-- 新增 `docs/audit-2026-12.md`（审计记录）与 `docs/change-process.md`（变更 SOP）。
+- 新增 `docs/change-process.md`（变更 SOP）；审计记录当时保存在 `docs/audit-2026-12.md`（后续整理已并入 roadmap/history）。
 - 新增 `build/check.mjs` 预检门禁：文档计数、benchmark 任务名、构建产物、版本/CHANGELOG、
   Release 正文格式、git 隐形改动、DSH 基线；并入 `npm test` 与 CI。
 - 真实模型 benchmark 明确为**按需**（仅新增/优化工具时），常规门禁只跑零成本的 `bench:offline`。
@@ -1060,8 +1109,8 @@ ordered list of files），官方 `@deepseek-ai/dsh-web-app` 自己就列了 5 �
 `files` 白名单去掉 `packages`。此前根 tarball 里同时躺着 `package.json` 与
 `packages/molbio-panel/package.json` 两个 DSH 插件清单，还重复携带 427 KB 相同的 `lib/client.js`；
 商城把"一个包里出现第二个插件清单"视为提交歧义是对的。现在根 tarball **只有一个插件清单**：
-**118 → 115 个文件、约 1.1 MB → 约 999 kB**（多出的 1 个文件是本次提交的
-`docs/store-preset-exemption-issue.md`）。面板没有因此消失——根包的 `lib/client.js` 本来就带着它
+**118 → 115 个文件、约 1.1 MB → 约 999 kB**（多出的 1 个文件是当时的商店豁免短版材料，
+后已并入 `docs/store-preset-exemption.md`）。面板没有因此消失——根包的 `lib/client.js` 本来就带着它
 （第 4 节的启动回读可以作证）；面板包继续按自己的地址单独发布。
 
 `test/contract.mjs` 的打包断言随之改向：不再要求 `files` 必须包含 `packages/`，而是断言
@@ -1083,8 +1132,7 @@ ordered list of files），官方 `@deepseek-ai/dsh-web-app` 自己就列了 5 �
   一次性 profile，再把它改成 `compatible`。
 - **预检的另外两条（保护命名空间、身份一致）不是改包能解决的**：本包已自行消掉
   `SUBMISSION_BUNDLE_PATCH_INVALID`；剩下两条的证据、代码位置与三个可执行请求写在
-  [docs/store-preset-exemption.md](docs/store-preset-exemption.md)，可直接贴到 issue 的短版在
-  [docs/store-preset-exemption-issue.md](docs/store-preset-exemption-issue.md)。
+  [docs/store-preset-exemption.md](docs/store-preset-exemption.md)（可直接贴到 issue 的短版已并入该文件）。
 - **工具行为与 benchmark 一律不动**：60 个工具的输出与 0.21.0 相同，按规则 6 的"没变就不必跑
   模型"；`bench --offline` 仍在 `npm test` 里，期望值照样逐条校验。
 
@@ -1439,7 +1487,7 @@ token——见「守卫必须被证明会失败」）。
   **必须**在模块图里，而它自己的头注释就写着"This module IS part of the client bundle"。
   已改正 `docs/rules.md` 第 5 节（并写明照错的声明去"修好"它就会删掉一个面板必需的模块）、
   `docs/maintainer.md` 与 `README.md` 的目录树。历史文档（`CHANGELOG`、`v19-plan`、
-  `v20-plan`）保持原样。
+  `v20-plan`）当时保持原样；其中施工计划在 2026-12-14 文档整理时删除。
 - `docs/maintainer.md` 的包版本 `0.18.3` → `0.19.0`。
 - **CI 的 node 矩阵、`engines.node` 与该处注释三处一致**，都是 26（本机开发版本），
   不再是"矩阵测下限、注释说下限、engines 写下限"的三方各说各话。
@@ -1460,7 +1508,8 @@ token——见「守卫必须被证明会失败」）。
 - 任务数 `52 条` → `55`（roadmap 3.2）；`52 个工具` → `57`（client-panel 两处、`client-bundle.mjs`
   的注释）；maintainer 的"rules.md 第 6 节" → 第 7 节（v0.14.0 拆文档时的错位）。
 - `docs/workflow.md` 的测试清单补上 `test/charts.mjs`（它从 0.17.0 起就在 `npm test` 里）。
-- 历史文档（CHANGELOG、v20-plan、route-b）**保持原样**：它们记录的是当时的事实，改掉就是伪造记录。
+- 历史文档（CHANGELOG、v20-plan、route-b）当时**保持原样**：它们记录的是当时的事实，改掉就是伪造记录。
+  （`v20-plan` / `route-b` 在 2026-12-14 文档整理时删除，有效结论并入 roadmap/history。）
 
 ### benchmark / 测试层的死角
 
@@ -2616,7 +2665,7 @@ v19 把工具从 52 加到 57，README、组合注释、工具表都改了，**�
 用户最先问的五件事没有工具回答：**数据质量好不好**、**这个基因能不能表达**、**这对引物还会在
 哪儿扩增**、**这段是不是启动子/起点**、**这些样品谁跟谁近**。方向出自
 [docs/capability-gap-survey.md](docs/capability-gap-survey.md) 的"必做 top-5"，实现计划与逐项口径见
-[docs/v19-plan.md](docs/v19-plan.md)。
+[history.md](docs/history.md) 与本文件（当时的 v19 施工计划已删除）。
 
 ### 新增（5 个工具 + 6 个模块）
 
@@ -3027,8 +3076,8 @@ SeqKit、标准序列统计、微生物组、群体遗传、蛋白预测、比�
   是 `path.resolve` 解析的，**相对路径随进程 CWD 漂移**，必须写绝对路径。
 - **工具数量不变（46 个）；preset 版本目录不变**——本次只新增包内 `preset/install.mjs` 与文档，
   未改任何随 preset 分发的 `.mjs`，按版本目录规则无需新建 `v17`。
-- 新增 [docs/route-b.md](docs/route-b.md)：用法、机制、升级 Runbook（含"别提前删旧 `vN` 目录"
-  等三条纪律）、与复制渠道的取舍表、实测方法与已知限制。
+- 新增 route-B 安装文档：用法、机制、升级 Runbook（含"别提前删旧 `vN` 目录"等三条纪律）、
+  与复制渠道的取舍表、实测方法与已知限制（该渠道自 0.1.7-alpha.1 废弃，文档后已删除）。
 
 ## [0.7.2] — 2026-09-11（修复：座位未声明就注册 → DSH 拒绝启动）
 

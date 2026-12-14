@@ -48,12 +48,13 @@
 # list carries no comments of its own, so none appear below; provenance and the
 # upgrade rules live in this header.
 #
-# Baseline: the `standard` preset of dsh 0.3.0-rc.1 (the installed desktop
+# Baseline: the `standard` preset of dsh 0.3.0-rc.2 (the installed desktop
 # runtime, `resources/app.asar` →
 # `dsh/node_modules/@deepseek-ai/dsh-web-app/presets/standard.patch.yml`,
 # 7247 B, sha256 c218f397…; rows live under the `preset-standard` row's
-# `config.plugins:`). 0.3.0-rc.1 differs from 0.2.3-alpha.2 in exactly two
-# rows, both absorbed verbatim below: `tool-office`
+# `config.plugins:`). 0.3.0-rc.2 keeps the rc.1 preset rows and file bytes
+# unchanged, so no row was touched for this baseline. 0.3.0-rc.1 differs from
+# 0.2.3-alpha.2 in exactly two rows, both absorbed verbatim below: `tool-office`
 # (`@deepseek-ai/dsh-tool-office`) became `tool-document`
 # (`@deepseek-ai/dsh-tool-document`, whose tools are `document_render` /
 # `document_convert` / `document_recalculate`), and the `tool-fs` row lost
@@ -66,9 +67,10 @@
 # `@deepseek-ai/dsh-agent-preset/skills` directory), and `interrupt: false`
 # on `tool-subagent-control`.
 #
-# The preset's `order` moved 5 → 6 in the same bump: 0.3.0-rc.1 ships five
-# presets (standard=1, chat=2, ptc=3, minimal=4, cordis=5) and the registry
-# sorts by `order`, so 5 would have tied with `cordis`. `order` is hard-coded
+# The preset's `order` moved 5 → 6 in the 0.3.0-rc.1 bump: that release ships
+# five presets (standard=1, chat=2, ptc=3, minimal=4, cordis=5) and the registry
+# sorts by `order`, so 5 would have tied with `cordis`. 0.3.0-rc.2 ships the
+# same five, so 6 remains collision-free. `order` is hard-coded
 # in `build/preset-patch.mjs`.
 #
 # History: 0.2.2-rc.1 was the first row change since 0.2.1-rc.2 dropped the

@@ -1,32 +1,24 @@
 # 维护者文档（Maintainer Notes）
 
-面向插件维护者与贡献者的入口。终端用户请看 [README](../README.md)。
+面向插件维护者与贡献者的入口；终端用户请看 [README](../README.md)。
+规则、流程、路线与历史各由一份主文档负责，交叉链接而不是互相复制。
 
-> **本文在 v0.14.0 被拆开。** 原来这一份 626 行的文档把"不能违反的规则""怎么操作"
-> "未来方向""历史教训"混在一起，于是发布纪律在**同一份文件里出现了两遍**（一次在
-> 「发布与更新流程」，一次在末尾的「发版时唯一容易漏的一步」），两处内容已经**不一致**。
-> 现在按**读者要回答的问题**分成四份，每份一个职责，交叉引用而不是复制：
+## 文档地图
 
 | 文档 | 回答的问题 | 什么时候读 |
 | --- | --- | --- |
-| **[rules.md](rules.md)** | 什么**不能**违反？ | 写代码、改 preset、发版本之前 |
-| **[workflow.md](workflow.md)** | **怎么做**？跑什么、按什么顺序？ | 开发、测试、发布、DSH 升级之后 |
-| **[roadmap.md](roadmap.md)** | 接下来**往哪走**？ | 选题、评估候选、判断"要不要做" |
-| **[history.md](history.md)** | **已经发生了什么**？教训是什么？ | 想改一条规则之前（先看它是怎么换来的） |
+| [rules.md](rules.md) | 什么**不能**违反？ | 写代码、改 preset、发版本之前 |
+| [workflow.md](workflow.md) | 测试、客户端、发布、DSH 升级的机制细节 | 开发、测试、发布时 |
+| [change-process.md](change-process.md) | 一次变更该按什么顺序做？ | 每次动手前；不确定该跑什么时 |
+| [roadmap.md](roadmap.md) | 接下来往哪走、明确不做什么？ | 选题、评估候选时 |
+| [history.md](history.md) | 已经发生过什么、教训是什么？ | 想改规则或重新引入旧思路之前 |
+| [capability-gap-survey.md](capability-gap-survey.md) | 40 条候选能力的调研与评分 | 评估新功能、查外部来源与不可行原因时 |
+| [client-panel.md](client-panel.md) | 浏览器面板的产物格式、服务契约、上限与验证 | 改客户端半或排查面板时 |
+| [store-evidence.md](store-evidence.md) | DSH Store 提交的兼容性证据与当前基线 | 上架、更新兼容声明时 |
+| [store-preset-exemption.md](store-preset-exemption.md) | 向 DSH Store 说明 preset 容器行与宿主锚点的固定提交材料 | 复核商店预检的两个例外时 |
 
-其余文档：
-
-| 文档 | 内容 |
-| --- | --- |
-| [benchmark/README.md](../benchmark/README.md) | 性能/可用性评估：模型能不能找到并用对工具 |
-| [change-process.md](change-process.md) | 一次变更的分类、五步流程、提交/版本规范、已知坑 | **每次动手前**；不确定"该跑什么"时 |
-| [audit-2026-12.md](audit-2026-12.md) | 2026-12 全面审计：修了什么、哪三项失败属于本机环境、哪些有意不修 | 接手维护 / 排查"为什么测试是红的"时 |
-| [client-panel.md](client-panel.md) | 浏览器内面板：产物格式、服务契约、上限、验证方式、已知限制 |
-| [capability-gap-survey.md](capability-gap-survey.md) | 能力缺口调查：40 条排序候选、必做 top-5、以及"想做但不可行"的确切阻断原因 |
-| [v28-plan.md](v28-plan.md) / [v24-plan.md](v24-plan.md) / [v20-plan.md](v20-plan.md) / [v19-plan.md](v19-plan.md) | 当时的施工设计文档，保留原样以便对照"计划 vs 落地"（v28 在第 9 节记录偏差） |
-| [route-b.md](route-b.md) | 安装渠道 B 的历史记录（0.1.7-alpha.1 起该渠道已废弃） |
-| [client-pipeline-exploration.md](client-pipeline-exploration.md) | 浏览器内面板的可行性与实现路径调研 |
-| [CHANGELOG.md](../CHANGELOG.md) | 变更日志（包版本 ↔ 历史 preset 版本目录对照） |
+相关入口：[benchmark/README.md](../benchmark/README.md)（可用性评测）、
+[CHANGELOG.md](../CHANGELOG.md)（逐版记录）、[README.md](../README.md)（用户文档）。
 
 ---
 
@@ -34,82 +26,64 @@
 
 - **包**：`dsh-molbio-tools`，零依赖 DSH 插件包，**72 个 `molbio_*` 工具**（其中
   `molbio_plot` 一个工具承载 8 种图表）。
-- **基线**：DSH **0.3.0-rc.1**；`package.json` 版本 0.28.3（DSH 桌面版内嵌 Node 24.22.3 / Electron 44.11.5）。
-- **两条分发渠道**：根包（工具 + 面板）与 `packages/molbio-panel`（只面板），
-  **两个独立的 npm 条目、两条独立的版本线**，必须分别发布。
-- **工具只在专属模式里出现**（设计如此）：bundle 的 `cordis.patch.yml` 只插一行**惰性宿主锚点**
-  （`molbio-client` → `./host.mjs`），72 个工具由同文件里的 preset insert 承载，
-  只会挂进 "Molecular Biology Lab" 模式。
-- **测试**：`npm test` = 插件（`smoke`）+ 画面（`svgpng`/`svgio`/`charts`）+ 客户端四套件 +
-  DSH 契约（`contract`）+ 组合（`preset-health`）+ 漂移守卫（`drift-probe`）+
-  发布守卫（`release`）+ benchmark 的 profile 守卫与**离线期望值校验**。
-- **CD**：`.github/workflows/release.yml`——推 `v*` tag 即在被打 tag 的提交上重跑全套、再过
-  `build/release-preflight.mjs`，然后用 **OIDC 可信发布**（仓库里没有任何长期 token）分两步发
-  两个 npm 条目，最后用该段落的 `### 新增工具` / `### 修复` 生成 GitHub Release 正文
-  （只含新增工具与修复，不含内部改动）。**首次发布必须手动做一次**
-  （可信发布要求包已存在），完整步骤见 [workflow.md](workflow.md) 第 4 节的 CD 段。
-- **benchmark**：`npm run bench` 用真实模型跑 core 档 14 题（`bench:full` 全部 73 题），分
+- **版本与基线**：根包 0.29.0；DSH 基线 **0.3.0-rc.2**（桌面运行时内嵌 Node 24.22.3 / Electron 44.11.5）；
+  面板包 `dsh-molbio-panel` 独立版本线 0.1.18。
+- **两条分发渠道**：根包（工具 + 面板）与 `packages/molbio-panel`（只面板），两条独立的 npm 版本线。
+- **工具只在专属模式里出现**：bundle 的 `cordis.patch.yml` 只插一行惰性宿主锚点（`molbio-client` →
+  `./host.mjs`）；72 个工具由同文件的 preset insert 承载，只在 “Molecular Biology Lab” 模式挂载。
+- **图像输出**：18 个画图工具支持 `attach_image`（交给模型看）与 `png_path`（经 `ctx.fs.writeBytes`
+  写工作区 PNG，携带会话 `sandboxPolicy`）；详见 [rules.md](rules.md) 第 5 节。
+- **测试**：`npm test` 依次跑 `build/check.mjs`、插件与渲染套件、客户端套件、`prompt`、`contract`、
+  `drift-probe`、`preset-health`、`release`、`benchmark-profile`、benchmark 回归守卫与 `bench:offline`。
+  完整命令清单见 [workflow.md](workflow.md) 第 1 节。
+- **CD**：`.github/workflows/release.yml`——推 `v*` tag 后在被打 tag 的提交上重跑全套、过发布前置检查，
+  再用 **OIDC Trusted Publishing** 分开发布两个 npm 条目，并用 `CHANGELOG` 的 `### 新增工具` / `### 修复`
+  生成 GitHub Release 正文。**首次发布必须手动做一次**，步骤见 [workflow.md](workflow.md) 第 4 节。
+- **benchmark**：`npm run bench` 用真实模型跑 core 档 14 题（`bench:full` 全部 74 题），分
   `tools_ok` / `args_ok` / `answer_ok` 三项判分；`npm run bench:offline` 零成本校验期望值。
-  真实模型评测**按需**：只在新工具或优化/改动工具行为时跑（`bench:changed` / `--tools`），
-  常规门禁与 CI 只跑零成本的 `bench:offline`。
+  真实模型评测按需（新增/优化工具时），常规门禁与 CI 只跑离线校验。
 
-包内目录结构：
+## 代码结构
 
-```
+根目录的 `.mjs` 模块全部零依赖，按职责分组如下：
+
+| 分组 | 模块 |
+| --- | --- |
+| 入口、宿主与视图 | `index.mjs`、`host.mjs`、`view.mjs` |
+| 基础与格式 | `lib.mjs`、`seqio.mjs`、`genbank.mjs`、`snapgene.mjs`、`sequence-ops.mjs`、`composition.mjs`、`batch.mjs` |
+| 引物、克隆与编辑 | `design.mjs`、`taqman.mjs`、`multiplex.mjs`、`cloning.mjs`、`silent-site.mjs`、`crispr.mjs`、`pcr.mjs`、`methylation.mjs`、`thermo.mjs`、`codon.mjs` |
+| 比对、系统发育与绘图 | `align.mjs`、`align-post.mjs`、`msa.mjs`、`phylo.mjs`、`logo.mjs`、`dotplot.mjs`、`plasmid.mjs`、`plot.mjs`、`charts.mjs`、`svgio.mjs`、`font-metrics.mjs`、`svgpng.mjs` |
+| 蛋白 | `protein.mjs`、`protein-charge.mjs`、`protein-structure.mjs`、`protein-annotate.mjs` |
+| 测序与质控 | `sanger.mjs`、`sequencing.mjs`、`fastq-qc.mjs`、`fastq-trim.mjs`、`contamination.mjs` |
+| 面板与记录 | `structure-preview.mjs`、`structure-render.mjs`、`records.mjs`、`papers.mjs` |
+
+其它目录与生成物：
+
+```text
 dsh-molbio-tools/
-├── index.mjs        # 插件入口：export { name, inject, apply }，注册 72 个工具
-├── lib.mjs          # 基础库：IUPAC、翻译、酶表、NN 热力学、qPCR、lab math、甲基化/buffer 参考表
-├── design.mjs       # 引物自动设计（含跨内含子 qPCR）
-├── taqman.mjs       # TaqMan 水解探针设计（复用 design.mjs 的引物引擎）
-├── multiplex.mjs    # 多重 PCR 互扰检查
-├── methylation.mjs  # 甲基化敏感位点检查 + 双酶切 buffer 兼容
-├── protein.mjs      # 蛋白性质 / 肽段酶切 / 密码子优化
-├── protein-structure.mjs # 螺旋轮与疏水性图
-├── protein-charge.mjs # 电荷-pH 滴定曲线 + pI（两套 pK 表）
-├── protein-annotate.mjs # 蛋白注释：PTM/低复杂度/不稳定指数、信号肽与跨膜段、抗原性
-├── sequence-ops.mjs  # 注释导出（GFF3/BED/CSV）与序列编辑（rotate/insert/delete/replace/split/join）
-├── sequencing.mjs    # Sanger 读段组装与编辑结果归类
-├── contamination.mjs # 内置载体/接头短签名 + 双链污染筛查
-├── fastq-trim.mjs    # FASTQ 修剪/过滤（质量/接头/引物/poly/N/长度）
-├── genbank.mjs      # GenBank flatfile 解析器
-├── snapgene.mjs     # SnapGene .dna 二进制解析器
-├── plasmid.mjs      # SVG 质粒图谱渲染器
-├── align.mjs        # Smith-Waterman 局部比对
-├── msa.mjs          # 多序列渐进式比对与保守性分析
-├── align-post.mjs   # 比对后处理：共识/缺口修剪/同一性矩阵/逐列覆盖度
-├── logo.mjs         # 序列标识图（信息量 + SVG）
-├── crispr.mjs       # CRISPR gRNA 设计（SpCas9/SaCas9/Cas12a/Cas13 家族几何、评分、脱靶搜索）
-├── cloning.mjs      # 克隆模拟：选酶/酶切连接/Gibson/Golden Gate/克隆引物/突变引物
-├── silent-site.mjs  # 静默酶切位点突变（同义密码子内添加/移除位点）
-├── sanger.mjs       # ABIF (.ab1) 解析 + 测序验证
-├── plot.mjs         # SVG 柱状/散点图 + 虚拟琼脂糖凝胶
-├── seqio.mjs        # FASTA/FASTQ 解析与统计
-├── batch.mjs        # 批量文件分析：同一套摘要/ORF/酶切位点 → CSV/TSV
-├── records.mjs      # 协议库 / 实验日志存储
-├── papers.mjs       # 文献库存储
-├── view.mjs         # auto-view：把 SVG 交给系统默认应用打开
-├── svgio.mjs        # 共享绘图助手（几何 + 折行，进客户端产物）
-├── font-metrics.mjs # 字宽度量（**也进客户端产物**：svgio 折行要用，面板要画质粒图/logo）
-├── svgpng.mjs       # SVG→PNG 光栅化器（内置折线字体 + 自写 PNG 编码；仅宿主侧用）
-├── .github/workflows/test.yml  # CI：push / PR 跑全套（双平台）
-│                    #   release.yml 是 CD：推 v* tag → 全套 + preflight → 可信发布 → GitHub Release
-├── build/           # 浏览器半源码与零依赖打包器（client-bundle.mjs 是 CLI，client-bundle-core.mjs 是生成逻辑）
-│                    #   release-preflight.mjs / release-notes.mjs 是 CD 的发布前置检查与发布说明生成
-├── lib/client.js    # 客户端产物（exports["./client"]，由 npm run build:client 生成）
+├── build/            # 浏览器半源码与打包器、发布前置检查、发布说明生成
+├── lib/client.js     # 客户端产物（exports["./client"]，由 npm run build:client 生成）
 ├── packages/molbio-panel/ # 面板专用包（只面板、不带工具）
-├── preset/molbio-lab/     # 专属模式 preset：agent.cordis.yml 是行清单（手改这里）
-│                          #   preset.yml 是选择器文案；两者由生成器写进根目录的 cordis.patch.yml
-├── benchmark/       # 可用性评估：tasks/*.json + 判分器 + headless profile 推导
-│                    #   （README.md 是入口；reports/ 与 scratch 工作区不进 git）
-├── test/            # 冒烟 + 光栅化器 + 客户端/组合检查 + preset 漂移守卫 + 发布守卫 + benchmark profile 守卫
-├── docs/            # 维护者与实现文档（rules / workflow / roadmap / history 是本目录的骨架）
-└── cordis.patch.yml # 唯一 bundle patch（生成物）：client 锚点 insert + preset insert
+├── preset/molbio-lab/     # agent.cordis.yml（行清单，手改这里）与 preset.yml
+├── cordis.patch.yml       # 唯一 bundle patch（生成物：client 锚点 insert + preset insert）
+├── benchmark/        # tasks/*.json、判分器、verifications、headless profile 推导
+├── test/             # smoke + 渲染/客户端/契约/漂移/发布/benchmark 守卫
+├── docs/             # 本文档目录；当前文档索引见上表
+├── .github/workflows/ # test.yml（CI，双平台）与 release.yml（CD）
+└── README.md / CHANGELOG.md / package.json
 ```
+
+## 文档维护约定
+
+- `docs/` 只保留当前有效的文档；过时的施工计划、探索稿和重复的提交材料不留在目录里。
+- 新增或删除文档时同步更新上表与 README 的文档入口；被删除文档的有效结论并入 roadmap、history、CHANGELOG 或保留文档。
+- 改工具数、benchmark 题数或基线时，按 [workflow.md](workflow.md) 跑 `build/check.mjs --strict`，
+  并更新所有由守卫检查的数字。
 
 ---
 
 ## 与官方插件规范的一致性
 
-本插件受"零依赖、随 preset 分发"约束，注册**裸工具定义**（无法 import `defineTool`），
+本插件受“零依赖、随 preset 分发”约束，注册**裸工具定义**（无法 import `defineTool`），
 因此自行实现了官方约定中的等价行为的逐项对照，以及三处**已标注的合理偏差**——
 见 [rules.md](rules.md) 第 7 节。

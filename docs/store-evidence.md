@@ -1,7 +1,8 @@
 # DSH STORE 上架证据（一次性 Profile：安装 / 启动 / 卸载）
 
-本文件记录提交给 DSH STORE 的**兼容声明**及其证据。证据固定在提交本次声明的 commit 上，
-下面的命令可以原样重跑；所有状态都写进临时 `DSH_HOME`，不触碰真实的 `~/.dsh`。
+本文件记录提交给 DSH STORE 的**兼容声明**及其证据。证据固定在提交本次声明的 commit 上；
+下面的命令给出可重跑的流程（示例版本号与路径按当前树调整）；所有状态都写进临时 `DSH_HOME`，
+不触碰真实的 `~/.dsh`。
 
 ## 1. 声明了什么
 
@@ -27,7 +28,8 @@
       "0.2.2-rc.4": "unknown",
       "0.2.2-rc.5": "unknown",
       "0.2.3-alpha.2": "unknown",
-      "0.3.0-rc.1": "compatible"
+      "0.3.0-rc.1": "compatible",
+      "0.3.0-rc.2": "compatible"
     }
   }
 }
@@ -38,7 +40,13 @@
 `@deepseek-ai/dsh-app-boot` 的 `unmetRequirements`）：带 prerelease 选项时 `<0.3.0`
 会放行 `0.3.0-alpha.1`，而 `-0` 不会。
 
-### 为什么只有 0.3.0-rc.1 是 compatible，更早的版本一律 unknown
+### 为什么 0.3.0-rc.1 与 0.3.0-rc.2 是 compatible，更早的版本一律 unknown
+
+> **0.28.4 复核（2026-12-14）。** 本次把验收基线从 0.3.0-rc.1 推到 **0.3.0-rc.2**。rc.2 的
+> `standard.patch.yml` 与 rc.1 **逐字节一致**（7247 B，sha256 `c218F397…`），当前 preset 行清单在 rc.2 上
+> 全部可解析，因此两份清单新增 `"0.3.0-rc.2": "compatible"`；`engines.dsh` 仍为
+> `>=0.3.0-rc.1 <0.4.0-0`，同时覆盖 rc.1 与 rc.2。rc.1 保持 compatible（同一份行清单在 rc.1 上同样成立），
+> 更早版本仍按 0.28.3 的判据保持 unknown。本次适配无工具行为与 preset 行变化。
 
 > **0.28.3 复核（2026-12-13）。** 这里声明的是**当前这份 preset 行清单**能不能挂载，不是"某个旧包版本曾经
 > 在某个 DSH 上跑过"。一个版本只在**每个 `name` 都能被 Node 解析**时才算 compatible，否则 `molbio-lab`
@@ -64,20 +72,22 @@
 | 0.2.2-rc.4 | unknown | 没有在真实安装上跑过（registry 上有该版本，本机未安装）；不能因为"补丁号在 `engines.dsh` 范围内"就写成 compatible |
 | 0.2.2-rc.5 | unknown | 0.25.3 的验收基线。桌面版 `app.asar`（`@deepseek-ai/dsh-desktop-runtime` 为 0.2.2-rc.5，Electron 44.7.0 / Node 24.21.0，338 个 `@deepseek-ai/*` 包全部 rc.5）实测：上游 `standard.patch.yml` **与 rc.3 / rc.2 逐字节一致**（7286 B，sha256 `E40BB192…`），因此 preset 零改动；守卫直接对 `resources/app.asar` 运行：`contract` 17 / `preset-health` 30 行 / `drift-probe` 18 项（17 个突变）/ `client-mount` / `smoke` 64 工具 / `bench:offline` 65 题全绿。宿主的 `evaluatePluginCompatibility()` 对两份清单返回接受。**未重跑**一次性 Profile 的安装 / 启动流程，证据截止到"守卫跑在真实 rc.5 asar 上" |
 | 0.2.3-alpha.2 | unknown | 0.27.1 的验收基线，也是 preset 头部与两份清单声明的基线。上游 `standard` 相对 0.2.2-rc.5 只变两处（新增 `tool-cordis` 行、`tool-plugin-manager` 改条件禁用），preset 逐字吸收；`dsh-tool-cordis` / `dsh-tool-office` 两个包在 0.2.2-rc.3 安装上均已存在，所以行可解析。**本机复核未通过**：2026-12-04 用 npm 全局 0.2.2-rc.3 跑 `preset-health` / `contract` 会报行清单与 `selectSessionDirectory` 差异——这是基线版本不符，不是本包缺陷；用 0.2.3-alpha.2 重跑才是这条声明的完整证据。**0.28.3 起下调为 unknown**：当前清单需要 `tool-document`，本版本只有 `tool-office` |
-| 0.3.0-rc.1 | compatible | 0.28.3 的验收基线，也是 preset 头部与两份清单当前声明的基线。桌面版 `resources/app.asar`（`@deepseek-ai/dsh-desktop-runtime` 0.3.0-rc.1，Electron 44.11.5 / Node 24.22.3）与 npm `@deepseek-ai/dsh@0.3.0-rc.1` 两份安装的上游 `standard.patch.yml` **逐字节一致**（7247 B，sha256 `C218F397BD59DC25064388C06E0940D21D6BF303BB8E2575C23EDA283FBB6A2A`）。上游相对 0.2.3-alpha.2 只变两行：`tool-office` → `tool-document`、`tool-fs` 去掉 `applyPatch: false`（未设时跟随 `edit`）；preset 逐字吸收，内置预设新增 `chat` 占用 order 2 使 5 与 `cordis` 撞号，本包 order 改 6。守卫**直接对 `resources/app.asar` 运行**（`ELECTRON_RUN_AS_NODE=1` + `--dsh app.asar/dsh`）：`contract` 17、`preset-health`（31 行展开，零漂移）、`drift-probe`（17 个突变全抓到）、`client-mount`、`smoke`（72 工具）、`bench:offline` 全绿。**未重跑**一次性 Profile 的安装 / 启动流程，证据截止到「守卫跑在真实 0.3.0-rc.1 asar 上」 |
+| 0.3.0-rc.1 | compatible | 0.28.3 的验收基线（当时 preset 头部与两份清单声明的基线）。桌面版 `resources/app.asar`（`@deepseek-ai/dsh-desktop-runtime` 0.3.0-rc.1，Electron 44.11.5 / Node 24.22.3）与 npm `@deepseek-ai/dsh@0.3.0-rc.1` 两份安装的上游 `standard.patch.yml` **逐字节一致**（7247 B，sha256 `C218F397BD59DC25064388C06E0940D21D6BF303BB8E2575C23EDA283FBB6A2A`）。上游相对 0.2.3-alpha.2 只变两行：`tool-office` → `tool-document`、`tool-fs` 去掉 `applyPatch: false`（未设时跟随 `edit`）；preset 逐字吸收，内置预设新增 `chat` 占用 order 2 使 5 与 `cordis` 撞号，本包 order 改 6。守卫**直接对 `resources/app.asar` 运行**（`ELECTRON_RUN_AS_NODE=1` + `--dsh app.asar/dsh`）：`contract` 17、`preset-health`（31 行展开，零漂移）、`drift-probe`（17 个突变全抓到）、`client-mount`、`smoke`（72 工具）、`bench:offline` 全绿。**未重跑**一次性 Profile 的安装 / 启动流程，证据截止到「守卫跑在真实 0.3.0-rc.1 asar 上」 |
+| 0.3.0-rc.2 | compatible | 0.28.4 的验收基线；0.29.0 仍沿用，当前 preset 头部与两份清单声明 rc.2 为 compatible。桌面版 `resources/app.asar`（`@deepseek-ai/dsh-desktop-runtime` 0.3.0-rc.2，Electron 44.11.5 / Node 24.22.3）实测：上游 `standard.patch.yml` 与 rc.1 **逐字节一致**（7247 B，sha256 `C218F397BD59DC25064388C06E0940D21D6BF303BB8E2575C23EDA283FBB6A2A`），preset 零改动；守卫直接对 asar 运行（`ELECTRON_RUN_AS_NODE=1` + `--dsh app.asar/dsh`）：`build/check.mjs --strict` PASS、`contract` 17、`preset-health`（31 行展开、零漂移）、`drift-probe`（17 个突变全部抓到）、`client-mount`（真实 desktop profile，`dsh-molbio-tools` 经 `./host.mjs` 可达）、`smoke`（72 工具）、`prompt`、`benchmark-profile`、`bench:offline`（0.28.4 时 73 题）全绿；宿主的 `evaluatePluginCompatibility()` 接受两份清单。**未重跑**一次性 Profile 的 npm 安装 / 启动 / 卸载流程，也没有做 UI 点击验收 |
 
 ## 2. 环境
 
 | 项 | 值 |
 | --- | --- |
-| DSH | `0.3.0-rc.1`（桌面版 `app.asar`：`@deepseek-ai/dsh-desktop-runtime` 为 0.3.0-rc.1，Electron 44.11.5；上游 `standard.patch.yml` 与 npm `@deepseek-ai/dsh@0.3.0-rc.1` 安装逐字节一致，7247 B / sha256 `c218f397…`） |
+| DSH | `0.3.0-rc.2`（桌面版 `app.asar`：`@deepseek-ai/dsh-desktop-runtime` 为 0.3.0-rc.2，Electron 44.11.5 / Node 24.22.3；上游 `standard.patch.yml` 与 rc.1 逐字节一致，7247 B / sha256 `c218f397…`） |
 | Node.js | `v26.12.1`（命令行验证；桌面运行时内嵌 `24.22.3`，Electron 44.11.5） |
 | pnpm | `12.15.0`（`dsh plugin` 安装用） |
 | 平台 | Windows（win32 x64） |
 
-## 3. 一次性 Profile 的完整流程
+## 3. 一次性 Profile 的完整流程（含 0.23.0 历史实测）
 
-`DSH_HOME` 指向一个临时目录，profile 从官方 `web` 模板新建：
+`DSH_HOME` 指向一个临时目录，profile 从官方 `web` 模板新建。下面是可复用流程；本节示例中的
+文件数、工具数与 `order` 是 **0.23.0 / dsh 0.2.2-rc.1** 当时的实测快照，当前版本会随包内容变化。
 
 ```bash
 export DSH_HOME=<workspace>/.tmp/dsh-store-check
@@ -94,7 +104,7 @@ dsh --profile molbio-tgz-check --dump-config      # 卸载后的组合树
 安装用 **tarball** 而不是目录，因为 tarball 就是发布物本身：它能同时证明 `files`
 白名单带全了运行文件（`host.mjs`、`lib/client.js`、单个 `cordis.patch.yml` 的两个 insert、preset）。
 
-tarball 是 **117 个文件 / 1 049 323 B**（`npm pack` 实测，解包约 3.4 MB；再改文档会让字节数
+0.23.0 的 tarball 当时是 **117 个文件 / 1 049 323 B**（`npm pack` 实测，解包约 3.4 MB；再改文档会让字节数
 小幅浮动，文件数不变），且 `package/packages/**` 为 **0**：根包不再内嵌
 `packages/molbio-panel`，一个 tarball 里只有一个插件清单（面板包按自己的地址单独发布）。
 面板本身没有因此消失——根包的 `lib/client.js` 就带着它，第 3.2 节的回读可以作证。
@@ -168,15 +178,20 @@ pnpm 的 hoisted linker 会在 `node_modules/` 留下一个指向仓库目录的
 （已不在 lockfile、dependencies、bundles 中，`--dump-config` 也不引用它）。这是 pnpm 对
 目录 link 的清理行为，不是插件状态残留；用 tarball 安装时该残留不出现。
 
-## 5. 仓库内验证（同一基线）
+## 5. 仓库内验证（当前：0.29.0 / DSH 0.3.0-rc.2）
 
-```
-node test/contract.mjs       → 17 checks passed（host 契约、client 产物、tarball 覆盖、声明回退的突变自检；对桌面 rc.5 的 asar 压缩产物运行）
-node test/preset-health.mjs  → all 30 rows load on dsh 0.2.2-rc.5, both manifests declare it compatible
-node test/smoke.mjs          → registered 64 tools, all smoke tests passed
+```text
+node test/contract.mjs       → 17 checks passed（host 契约、client 产物、tarball 覆盖、声明回退的突变自检）
+node test/preset-health.mjs  → all 31 rows load on dsh 0.3.0-rc.2, both manifests declare it compatible
+node test/smoke.mjs          → registered 72 tools, all smoke tests passed
 node test/drift-probe.mjs    → 18/18（17 个突变全部被抓到，含"清单未声明该版本"与"降级为 unknown"）
-node benchmark/run.mjs --offline → 65 tasks checked against the shipped tools
+node benchmark/run.mjs --offline → 74 tasks checked against the shipped tools
+node test/release.mjs        → 13 checks passed（npm 版本探测需要可用的 npm；受限沙箱可能 EPERM）
 ```
+
+`build/check.mjs --strict` 在桌面版 asar 上 PASS；`lib/client.js` 与面板产物与源码一致。
+**0.29.0 没有重跑一次性 Profile 的安装 / 启动 / 卸载流程**；最近一次完整实测是第 3 节的
+0.23.0 记录（各版本具体验证范围见 [CHANGELOG.md](../CHANGELOG.md)）。
 
 `test/release.mjs` 在完整权限的本地会话里整套通过（包括末尾的 npm 版本探测）；
 在受限沙箱里该探测会拿到 `EPERM`（Node 以管道捕获子进程输出被拒绝），属环境限制，不是插件问题。

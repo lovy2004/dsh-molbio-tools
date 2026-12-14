@@ -41,9 +41,9 @@ function key(path) {
 /**
  * A workspace-backed `fs` seam with the surface the plugin uses.
  *
- * Deliberately thin: `readBytes`/`writeText`/`writeFile`/`stat`/`resolve` are
- * what the tools call. Text and bytes are both held as `Uint8Array` so a `.dna`
- * fixture and a plain `.txt` travel the same path.
+ * Deliberately thin: `readBytes`/`writeText`/`writeBytes`/`writeFile`/`stat`/
+ * `resolve` are what the tools call. Text and bytes are both held as
+ * `Uint8Array` so a `.dna` fixture and a plain `.txt` travel the same path.
  */
 export function createMemFs(workspaceRoot) {
   const files = new Map();
@@ -95,6 +95,10 @@ export function createMemFs(workspaceRoot) {
     },
     async writeText(target, content) {
       files.set(key(target.path), new TextEncoder().encode(content));
+      return { version: 1 };
+    },
+    async writeBytes(target, data) {
+      files.set(key(target.path), data);
       return { version: 1 };
     },
     async writeFile(target, content) {

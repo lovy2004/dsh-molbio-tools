@@ -199,6 +199,13 @@ await show('fasta-extract', 'molbio_fasta_fastq', { path: join(workspaceRoot, 's
 await show('fasta-convert', 'molbio_fasta_fastq', { path: join(workspaceRoot, 'reads.fq'), action: 'convert', output_path: join(workspaceRoot, 'converted.fa') }, 600);
 await show('fasta-qc', 'molbio_fasta_fastq', { path: join(workspaceRoot, 'reads.fq'), action: 'qc' }, 900);
 await show('composition-skew', 'molbio_gc_composition', { sequence: CONSTRUCT, window: 100, step: 50 }, 1000);
+await show('png-path', 'molbio_virtual_gel', {
+  lanes: [{ label: '1', fragments: [3000, 1000] }, { label: '2', fragments: [1500] }],
+  ladder: '1kb',
+  output_path: join(workspaceRoot, 'probe-gel.svg'),
+  png_path: join(workspaceRoot, 'probe-gel.png'),
+  auto_view: false,
+}, 700);
 
 // ── the ORF/translate fixture's own check ───────────────────────────────────
 

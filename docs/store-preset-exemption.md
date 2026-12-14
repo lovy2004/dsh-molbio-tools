@@ -1,5 +1,9 @@
 # 技术说明：为什么本包的 bundle patch 必须声明官方 preset 行
 
+> **范围说明（2026-12-14）。** 本文是 0.21.1 上架时提交给 DSH STORE 的固定提交材料，文中的
+> `order: 5`、工具数量与 `0.2.1-rc.*` 声明都是当时的快照。当前兼容性声明、基线与验证记录见
+> [store-evidence.md](store-evidence.md) 与 [roadmap.md](roadmap.md)；本文保留用于复核那两条预检请求。
+
 **提交对象**：DSH STORE 维护者（预检 `SUBMISSION_PATCH_PROTECTED` / `SUBMISSION_PATCH_IDENTITY` /
 `SUBMISSION_BUNDLE_PATCH_INVALID` 的判定）
 **仓库**：<https://github.com/lovy2004/dsh-molbio-tools>

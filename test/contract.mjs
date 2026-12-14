@@ -832,7 +832,10 @@ check('a tool may show the model a picture the way read_image does', () => {
   // the hand-off (or a report tool that quietly grows it).
   const index = readFileSync(join(packageRoot, 'index.mjs'), 'utf8');
   assert.equal((index.match(/image: ATTACHED_IMAGE_SCHEMA/g) ?? []).length, 18, 'all 18 picture tools declare the image output field');
-  assert.equal((index.match(/\.\.\.ATTACH_IMAGE_PARAM/g) ?? []).length, 18, 'and offer the opt-in attach_image parameter');
+  assert.equal((index.match(/png_path: \{ type: 'string' \}/g) ?? []).length, 18, 'and the PNG output field');
+  assert.equal((index.match(/\.\.\.PICTURE_OUTPUT_PARAMS/g) ?? []).length, 18, 'and offer the shared attach_image + png_path parameters');
+  assert.match(index, /const PICTURE_OUTPUT_PARAMS = \{[\s\S]*?attach_image:[\s\S]*?png_path:/, 'the shared parameter block carries both picture outputs');
+  assert.match(index, /fs\.writeBytes\(target, data, undefined, undefined, policy\)/, 'png_path writes bytes through ctx.fs with the session sandboxPolicy');
   assert.ok(/output\.render/.test(index) || index.includes('imageBlockFor(value)'), 'the block builder is wired into define()');
 });
 
@@ -844,9 +847,8 @@ check('the filesystem seam gained a binary write (so the picture no longer must 
   // and `dsh-fs-local` implements it. The guard therefore pins the NEW contract
   // (the capability exists, the base provider still refuses by default, the
   // text-edit vocabulary is unchanged) so the design decision is revisited
-  // deliberately. This adaptation deliberately did NOT add `png_path`: that is a
-  // new capability with its own benchmark, not a migration — see
-  // docs/roadmap.md and the 0.28.3 CHANGELOG note.
+  // deliberately. 0.29.0 implements `png_path` on top of this seam; the
+  // plugin-side write is asserted in the image hand-off check above.
   const fsDir = packageDir('@deepseek-ai/dsh-fs');
   const fsIndex = readFileSync(join(fsDir, 'lib', 'index.js'), 'utf8');
   const fsReadme = readFileSync(join(fsDir, 'README.md'), 'utf8');

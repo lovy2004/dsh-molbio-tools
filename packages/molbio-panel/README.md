@@ -14,7 +14,7 @@ ball-and-stick / space-filling 原子模型。
 ## 为什么是单独的包
 
 面板必须走 **bundle 渠道**（`dsh.client` 双面包）：preset 渠道挂不了客户端 UI
-（详见 `dsh-molbio-tools` 仓库的 `docs/client-pipeline-exploration.md`）。
+（详见 `dsh-molbio-tools` 仓库的 `docs/client-panel.md`）。
 
 而 `dsh-molbio-tools` 的宿主半边会注册 **72 个工具**——把它挂进一个共享的 Web profile，
 等于给**该 profile 的每个会话**都塞进这些工具。所以面板单独成包：

@@ -40,8 +40,9 @@ node test/benchmark-profile.mjs  # benchmark 的 headless profile 是否仍与 p
 node benchmark/run.mjs --offline # benchmark 的期望值是否仍等于工具的真实（渲染）输出
 ```
 
-`npm test` 依次跑全部套件（`test:unit` = smoke + svgpng + svgio + 四个客户端套件，
-再 `contract`、`drift-probe`、`preset-health`、`release`、`benchmark-profile`、`bench:offline`）。
+`npm test` 依次跑全部套件：`test:unit`（smoke、svgpng、svgio、charts、structure 与客户端四套件）、
+`prompt`、`contract`、`drift-probe`、`preset-health`、`release`、`benchmark-profile`、
+`benchmark-score`、`benchmark-coverage`、`benchmark-changed` 与 `bench:offline`。
 脚本用 `node --run` 串联而不是裸 `&&`——`&&` 是 npm 的 shell 语法、不是 node 的，
 在 Windows 的 cmd/PowerShell 下 `npm test` 会失败。
 
@@ -261,7 +262,7 @@ offline 证明"期望值仍然为真"，model 测量"模型是否仍然会用"�
 | 改了**几个**工具 | `--tools a,b,c`（也接受 `molbio_` 前缀与 `primer_*` 通配） | 并集 |
 | 改了**一个**已知任务 | `--task <id>` | 一题 |
 | 改了**共享模块**，想知道影响面 | `--list --changed`（不花钱） | 0 |
-| 发版前，**本版改过工具行为** | `node --run bench:changed`（需要全量覆盖时 `bench:full`） | 相关题 / 73 题 |
+| 发版前，**本版改过工具行为** | `node --run bench:changed`（需要全量覆盖时 `bench:full`） | 相关题 / 74 题 |
 | 发版前，**本版没改工具行为** | **不跑模型**，只 `node --run bench:offline` | 0 |
 | 只是提交文档 | `--changed` 会回答"无事可跑" | 0 |
 
@@ -330,7 +331,7 @@ $ touch lib.mjs && node benchmark/run.mjs --list --changed
 
 ```bash
 node benchmark/run.mjs --model --changed
-# 内部先执行完整 scoreSuiteOffline()：全部 where:"tool" 断言（当前 210 条）重算
+# 内部先执行完整 scoreSuiteOffline()：全部 where:"tool" 断言（当前 213 条）重算
 ```
 
 这是"只跑一部分"能成立的**前提**——它把"跳过是因为没改"从记忆变成受检的断言。
@@ -464,7 +465,7 @@ git status --short           # lib/client.js 与 packages/molbio-panel/lib/clien
 ### DSH 升级后：preset 组合的维护（必做）
 
 `preset/molbio-lab/agent.cordis.yml` 是官方 `standard` 预设的**行清单**副本 + 末尾一行
-`tool-molbio`（当前基线：**dsh 0.2.3-alpha.2**）。它不会自动跟随 DSH 升级，因此每次升级
+`tool-molbio`（当前基线：**dsh 0.3.0-rc.2**）。它不会自动跟随 DSH 升级，因此每次升级
 DSH 后：
 
 1. 取新版的 shipped `standard`：

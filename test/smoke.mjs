@@ -99,6 +99,10 @@ const memFs = {
     this.files.set(target.path, content);
     return { version: 1 };
   },
+  async writeBytes(target, data) {
+    this.files.set(target.path, data);
+    return { version: 1 };
+  },
 };
 
 const mockWeb = {
@@ -1665,6 +1669,7 @@ function makeTemplate(n, seed = 42) {
   assert.equal(tool('molbio_sequence_logo').isConcurrencySafe({}), false);
   assert.equal(tool('molbio_clone_simulate').isConcurrencySafe({}), true);
   assert.equal(tool('molbio_clone_simulate').isConcurrencySafe({ save_path: at('x.fa') }), false);
+  assert.equal(tool('molbio_clone_simulate').isConcurrencySafe({ png_path: at('x.png') }), false);
   assert.equal(tool('molbio_fasta_fastq').isConcurrencySafe({ action: 'stats' }), true);
   assert.equal(tool('molbio_fasta_fastq').isConcurrencySafe({ action: 'convert' }), false);
   assert.equal(tool('molbio_fasta_fastq').isConcurrencySafe({ action: 'extract', output_path: at('x.fa') }), false);
@@ -1676,6 +1681,8 @@ function makeTemplate(n, seed = 42) {
   assert.equal(tool('molbio_dotplot').isConcurrencySafe({}), false);
   assert.equal(tool('molbio_extract_region').isConcurrencySafe({ output_path: at('x.fa') }), false);
   assert.equal(tool('molbio_qpcr_efficiency').isConcurrencySafe({ plot_path: at('x.svg') }), false);
+  assert.equal(tool('molbio_qpcr_efficiency').isConcurrencySafe({ png_path: at('x.png') }), false);
+  assert.equal(tool('molbio_grna_design').isConcurrencySafe({ png_path: at('x.png') }), false);
 }
 
 // ── IIS enzymes and cross-intron primer design ──────────────────────────────
@@ -2679,6 +2686,12 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   const mapSvg = memFs.files.get(at('grna-map.svg')).toString('utf8');
   assert.ok(mapSvg.includes('gRNA 1'), 'the map labels every guide');
 
+  // PNG without an SVG path: png_path alone triggers drawing, leaving map_path empty.
+  const pngMap = await run('molbio_grna_design', { sequence: target, png_path: at('grna-only.png'), check_off_target: false, max_guides: 2 });
+  assert.equal(pngMap.map_path, '', 'map_path stays empty when no SVG was requested');
+  assert.equal(pngMap.png_path, at('grna-only.png'));
+  assert.ok(memFs.files.get(at('grna-only.png')) instanceof Uint8Array, 'png_path wrote the grna map');
+
   // A .dna/.gb path is accepted as the target, same as a raw sequence.
   const fromFile = await run('molbio_grna_design', { sequence_path: at('pUC118.dna'), max_guides: 3, check_off_target: false });
   assert.equal(fromFile.target_name, 'pUC118');
@@ -3443,6 +3456,8 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   const plain = await runWith('molbio_virtual_gel', { lanes: [{ label: '1', fragments: [1000] }] }, routedExec);
   assert.equal(plain.value.image, undefined, 'no image without attach_image');
   assert.equal(plain.value.image_note, undefined, 'and no note either');
+  assert.equal(plain.value.png_path, undefined, 'no PNG path unless requested');
+  assert.ok(!plain.blocks[0].text.includes('PNG written'), 'and no PNG line in the text');
   assert.equal(committed.length, 0, 'nothing was committed to the attachment store');
   assert.equal(plain.blocks.length, 1, 'the result stays a single text block');
 
@@ -3530,12 +3545,86 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   for (const toolName of pictureTools) {
     const tool = toolByName(toolName);
     assert.ok(Object.hasOwn(tool.parameters.properties, 'attach_image'), `${toolName} offers attach_image`);
+    assert.ok(Object.hasOwn(tool.parameters.properties, 'png_path'), `${toolName} offers png_path`);
     assert.ok(Object.hasOwn(tool.output.schema.properties, 'image'), `${toolName} can report the attached image`);
     assert.ok(Object.hasOwn(tool.output.schema.properties, 'image_note'), `${toolName} can explain a missing image`);
+    assert.ok(Object.hasOwn(tool.output.schema.properties, 'png_path'), `${toolName} can report the written PNG path`);
   }
   assert.equal(registered.filter((tool) => Object.hasOwn(tool.parameters.properties, 'attach_image')).length, 18, 'exactly the 18 picture tools — the report-only analysis tools are untouched');
+  assert.equal(registered.filter((tool) => Object.hasOwn(tool.parameters.properties, 'png_path')).length, 18, 'exactly the 18 picture tools can write a PNG');
 
-  // 9. Rendering text alone still works (the attachment must not break render).
+  // 9. png_path writes the same picture as exact PNG bytes through ctx.fs.
+  committed.length = 0;
+  const pngOnly = await runWith('molbio_virtual_gel', {
+    lanes: [{ label: '1', fragments: [3000, 1000] }, { label: '2', fragments: [1500] }],
+    output_path: at('gel-png.svg'),
+    png_path: at('gel-png.png'),
+    auto_view: false,
+  }, routedExec);
+  assert.equal(committed.length, 0, 'png_path alone does not commit an attachment');
+  assert.equal(pngOnly.value.png_path, at('gel-png.png'));
+  assert.equal(pngOnly.value.image, undefined);
+  const pngFile = memFs.files.get(at('gel-png.png'));
+  assert.ok(pngFile instanceof Uint8Array, 'the PNG is stored as bytes, not a UTF-8 string');
+  assert.deepEqual([...pngFile.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'the file carries the PNG signature');
+  const pngHeader = new DataView(pngFile.buffer, pngFile.byteOffset, pngFile.byteLength);
+  assert.equal(pngHeader.getUint32(16), 70 + 3 * 70 + 20, 'the PNG width matches the gel canvas');
+  assert.equal(pngHeader.getUint32(20), 700, 'the PNG height matches the gel canvas');
+  assert.match(pngOnly.blocks[0].text, /PNG written to .*gel-png\.png/, 'the rendered text names the written PNG');
+
+  // 9a. attach_image and png_path together use one picture; both outputs agree.
+  committed.length = 0;
+  const both = await runWith('molbio_virtual_gel', {
+    lanes: [{ label: '1', fragments: [3000, 1000] }, { label: '2', fragments: [1500] }],
+    output_path: at('gel-both.svg'),
+    png_path: at('gel-both.png'),
+    attach_image: true,
+    auto_view: false,
+  }, routedExec);
+  assert.equal(committed.length, 1, 'one rasterization is committed as an attachment');
+  assert.deepEqual([...memFs.files.get(at('gel-both.png'))], [...committed[0].data], 'the PNG file and attachment carry identical bytes');
+  assert.equal(both.value.png_path, at('gel-both.png'));
+  assert.equal(both.value.image.attachment_id, 'att-1');
+  assert.equal(both.blocks.length, 2);
+
+  // 9b. A text-only route still gets the file: png_path is not gated on vision.
+  modalities = ['text'];
+  committed.length = 0;
+  const textRoutePng = await runWith('molbio_virtual_gel', {
+    lanes: [{ label: '1', fragments: [500] }],
+    png_path: at('gel-text-route.png'),
+    attach_image: true,
+    auto_view: false,
+  }, routedExec);
+  assert.equal(textRoutePng.value.png_path, at('gel-text-route.png'));
+  assert.match(textRoutePng.value.image_note, /does not declare image input/);
+  assert.equal(committed.length, 0, 'the text-only route consumed no attachment');
+  assert.ok(memFs.files.get(at('gel-text-route.png')) instanceof Uint8Array);
+  modalities = ['text', 'image'];
+
+  // 9c. Tools that draw only when a path is given draw for png_path alone.
+  const directPng = await runWith('molbio_qpcr_efficiency', {
+    dilution_factors: [1, 10, 100],
+    ct_values: [20, 23.3, 26.6],
+    png_path: at('std-curve.png'),
+  }, routedExec);
+  assert.equal(directPng.value.plot_path, undefined, 'no SVG path was requested or written');
+  assert.equal(directPng.value.png_path, at('std-curve.png'));
+  assert.ok(memFs.files.get(at('std-curve.png')) instanceof Uint8Array, 'the conditional draw path wrote the PNG');
+
+  // 9d. A failed PNG write fails the call and names the path.
+  const writeBytes = memFs.writeBytes;
+  memFs.writeBytes = async () => { throw new Error('disk full'); };
+  try {
+    await assert.rejects(
+      () => runWith('molbio_virtual_gel', { lanes: [{ label: '1', fragments: [500] }], png_path: at('gel-fail.png') }, routedExec),
+      /could not write .*gel-fail\.png: disk full/,
+    );
+  } finally {
+    memFs.writeBytes = writeBytes;
+  }
+
+  // 10. Rendering text alone still works (the attachment must not break render).
   const logo = await runWith('molbio_sequence_logo', { alignment: ['ACGTACGT', 'ACGTTCGT'], attach_image: true }, routedExec);
   assert.equal(logo.blocks[0].type, 'text');
   assert.ok(logo.blocks[0].text.includes('sequence logo written to'));
@@ -4921,4 +5010,3 @@ assert.equal(plugin.name, 'dsh-molbio-tools');
 assert.deepEqual(plugin.inject, ['tools', 'systemPrompt']);
 
 console.log('all smoke tests passed');
-

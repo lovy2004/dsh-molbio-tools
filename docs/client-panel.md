@@ -1,8 +1,7 @@
-# 浏览器内面板：实现记录（路径 A）
+# 浏览器内面板：实现、契约与限制
 
-> 本文是 [client-pipeline-exploration.md](client-pipeline-exploration.md) 的**实现篇**。
-> 那份文档论证了"preset 渠道挂不了客户端 UI、正路是 bundle 渠道的 `dsh.client` 双面包"；
-> 本文记录这条路**实际是怎么落地的**、哪些坑是真的、以及当前面板能做什么、不能做什么。
+> 浏览器半通过 DSH 的 bundle 渠道（`dsh.client` 双面包）注册；preset 子树只承载工具，
+> 不参与宿主的客户端模块扫描。本文记录实际落地的产物格式、服务契约、验证方式、能力边界与未排期事项。
 
 ## 1. 已交付的东西
 
@@ -234,7 +233,7 @@ seed）、禁止动态 `import()`、禁止跨插件值导入。它自己只降�
 
 ## 6. 挂载与分发
 
-面板走 **bundle 渠道**（preset 渠道依旧只能给工具，见探索文档第 2 节的三层排除）：
+面板走 **bundle 渠道**（preset 渠道只承载工具，它的子树不参与 DSH 客户端的 host Loader 扫描）：
 
 ```powershell
 dsh plugin --profile <profile> add D:\path\to\dsh-molbio-tools   # 本地目录
@@ -248,22 +247,12 @@ dsh plugin --profile <profile> add dsh-molbio-tools              # 或 npm 包
 与 preset 渠道共存时：preset 提供 72 个工具，bundle 提供面板；同名工具由 preset 层
 shadow（无冲突），面板的 `remote`/`slot` 服务不受影响。
 
-## 7. 下一步
+## 7. 后续可选项（未排期）
 
-- **插件详情页的 key 配置**：✅ 已落地（0.22.1，见第 1 与第 4 节）。后续可把同一个
-  `plugins.detail.section` 模式用于其它凭据（例如文献库的机构代理），前提是它们也有一个
-  稳定的环境变量名。
-- **`tool.call.toolview`**：✅ 已落地（见第 1 与第 3 节），覆盖两个 map 工具与
-  `molbio_sequence_logo` / `molbio_grna_design`（0.23.0，`molbio-figure` 投影）。
-  后续可考虑把同样的卡片给 `molbio_dotplot` 等新画图工具。**任何新卡片上线前先跑
-  `test/client.mjs` 的抢座位顺序那一层**：0.7.1 的卡片因为裸 `register()` 抢座位而让 GUI
-  起不来（0.7.2 修复，见 §4 第一条）；`contract` 会从产物里的 key 表反推投影数。
-- **结构预览**：✅ 已落地（0.25.0）。Molbio tab 直接读 PDB/mmCIF/SDF-MOL V2000，
-  用 canvas 画可旋转的 3D **ball-and-stick / space-filling** 模型（软件光栅化 + z-buffer +
-  Phong 光照）；明确的边界是 12,000 重原子、5 MB、无 V3000、无分子表面/静电势、
-  “preview, not for measurements”。没有走 `ctx.documentPreviews`：现有 tab 已有文件列表、
-  canvas 与错误态，新增 keyed 容器换不来新的用户能力。
-- **文献库写回**（可选）：若要面板内编辑笔记/标签，需要先定义与 `molbio_paper_*` 工具
-  一致的并发契约（乐观版本号或串行化队列），或让工具走同一条 RPC。
-- **上游提案（路径 B）**：preset 渠道挂 client 仍是真实生态需求，可以在社区反馈时
-  引用本文第 2 节的扫描规则（相对 specifier 已可解析，缺的只是"preset 子树参与扫描"）。
+- **更多调用卡**：`tool.call.toolview` 目前覆盖两个 map 工具与 `molbio_sequence_logo` /
+  `molbio_grna_design`（0.23.0，`molbio-figure` 投影）；可把同样卡片给 `molbio_dotplot` 等更多画图工具。
+  上线前先跑 `test/client.mjs` 的座位顺序与 `test/contract.mjs`：0.7.1 曾因裸 `register()` 抢座位
+  让 Web GUI 无法启动（0.7.2 修复，见 §4）。
+- **文献库写回**：需先与 `molbio_paper_*` 工具定义一致的并发契约（乐观版本号或串行化队列）
+  或共用 RPC；当前面板保持只读。
+- **上游提案**：preset 子树参与客户端扫描仍是生态需求，可以引用本文第 2 节的扫描规则。

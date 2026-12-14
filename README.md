@@ -21,7 +21,8 @@
 ```
 
 想要它**自己看一眼**画出来的图（比如核对凝胶条带位置），在调用时加 `attach_image: true`：
-图会作为图片附件直接挂到结果上（见[让模型自己看图](#让模型自己看图attach_image可选默认关)）。
+图会作为图片附件直接挂到结果上（见[让模型自己看图](#让模型自己看图attach_image可选默认关)）；也可以传
+`png_path: "figure.png"`，把同一张图写成工作区里的 PNG 文件（见下文「写出 PNG 文件」）。
 
 > 这是个实验台助手，不是数据库：**它做计算、写文件、画图，不替你判断生物学结论。** 所有 Tm、
 > 效率、评分都是可复核的估算值（每节都写明用的是哪套模型），最终实验设计仍要你自己把关。
@@ -323,10 +324,12 @@ SVG 文件**并在结果里返回路径：
 | `molbio_gc_composition` | `gc-composition.svg`（GC/CpG 三面板图） |
 | `molbio_protein_charge` / `molbio_dotplot` | 电荷-pH 曲线；直接/反向重复 dotplot |
 | `molbio_fasta_fastq` / `molbio_extract_region` / `molbio_paper_export_bibtex` | FASTA / `.bib` |
+| 所有画图工具（共 18 个） | 可选 `png_path`：同一张图的 PNG 文件（见下） |
 
 ### 让模型自己看图：`attach_image`（可选，默认关）
 
-上面这些**画图工具**（共 17 个）都接受一个可选参数 **`attach_image: true`**。打开后，工具会把
+上面这些**画图工具**（共 18 个）都接受 `attach_image` 与 `png_path` 两个彼此独立的可选参数；
+都不传时行为不变。先看 **`attach_image: true`**：打开后，工具会把
 同一张图**当场光栅化成 PNG 并作为图片附件挂到这次调用的结果上**——模型因此能直接"看见"凝胶
 条带、质粒图谱、logo、螺旋轮、曲线，而不是只能读数值。传了就会在结果里回一个 `image` 对象
 （附件的 id/尺寸/字节数），文本里也会写明"图已附上"。
@@ -336,19 +339,34 @@ molbio_virtual_gel(lanes=[...], attach_image=true)   # 模型看得见这张胶
 molbio_plasmid_map_file(path="pUC118.dna", attach_image=true)
 ```
 
-为什么是"附件"而不是写出一个 `.png` 文件？**harness 的文件系统接口按契约只写文本**
-（`dsh-fs` 对二进制返回 `FS_NOT_TEXT`，其写入路径把字符串按 UTF-8 落盘，"binary-safe
-mutations remain deferred"）。所以插件无法在工作区里合法地落一个 PNG 文件——绕开它就只能
-直接 `node:fs` 或用子进程写盘，那会逃出会话沙箱政策，本包不做。附件是 harness 自己提供的
-**二进制安全**通路（`ctx.attachments.saveImage` + 工具结果里的 image block，也是它自带
-`read_image` 工具用的同一条路）。
-
-想拿 PNG 文件的话，SVG 仍然是标准产物（照写、照自动打开），可以在本地转一次格式。
+> **为什么以前不是文件：** 0.10.0（v18）时 `dsh-fs` 按契约只允许文本写入（"binary-safe
+> mutations remain deferred"）；绕开它只能直接 `node:fs` 或起子进程，两者都会逃出会话沙箱，
+> 所以当时先走附件通路（`ctx.attachments.saveImage` + image block，也是 harness 自带的
+> `read_image` 用的同一条路）。DSH 0.3.0-rc.1 的 `dsh-fs` 新增了 `writeBytes`；本包 0.29.0 起
+> 用它实现下面的 `png_path`，仍然不直接调用 `node:fs`。
 
 **降级而不是报错**：这一步是"额外好处"，任何一环不满足都会静默退回纯文本，并在结果里用
 `image_note` **说明原因**——没有挂附件服务、当前路由的模型不声明图像输入（例如纯文本模型）、
 绘图器渲染不了这份文档、附件存储拒收。**图没附上时工具依然成功、SVG 依然写好**；调用本身
 永远不会因为图片失败。
+
+### 写出 PNG 文件：`png_path`（可选，默认关）
+
+18 个画图工具还都接受 **`png_path: "figure.png"`**：工具把同一张图光栅化为 PNG，经会话的
+`ctx.fs.writeBytes`（携带当前 `sandboxPolicy`）写进工作区；结果里回传 `png_path`，文本里写明路径。
+它与 `attach_image` 共用同一次光栅化；两者可以同时传，得到的字节完全一致。
+
+```text
+molbio_virtual_gel(lanes=[...], png_path="gel.png")          # 工作区里的 PNG 文件
+molbio_plasmid_map_file(path="pUC118.dna", png_path="map.png", attach_image=true)
+```
+
+- **显式输出失败会报错**：写权限不足、路径无效、或组合里的 fs provider 不支持 `writeBytes` 时，
+  调用会以 `MolbioInputError` 失败并指明路径；不会假装写成功（与 `attach_image` 的降级语义不同）。
+- 只在给了 `map_path`/`plot_path` 才画图的工具（`molbio_clone_simulate`、`molbio_golden_gate`、
+  `molbio_qpcr_efficiency`、`molbio_grna_design`），传 `png_path` 也会触发画图，不必再给 SVG 路径。
+- 需要模型"直接看见"时仍用 `attach_image`；`png_path` 只是多留一个可交给 `read_image` 或下游工具的
+  文件。它不要求视觉模型，文本路由下也能写。
 
 关于 PNG 本身的诚实边界：它由本包内置的**折线字体**绘制（无字体文件、无外部依赖），字形是
 矢量描边、随字号缩放；可绘制 ASCII 与 `· ° ± — – … ≈ μ α ─`，**中文/其它非 ASCII 字符不会
@@ -363,7 +381,7 @@ mutations remain deferred"）。所以插件无法在工作区里合法地落一
 `font-family`**：它用内置折线字体绘制，不看系统字体。因此
 
 - 投稿、插进 Word/LaTeX、在 Illustrator 里改字的，用 **SVG**，字体是 Times New Roman；
-- 模型通过 `attach_image` 看到的那张 **PNG**，字形是内置的、无衬线单线体（这是"零依赖、
+- `attach_image` 交给模型、或 `png_path` 写出的那张 **PNG**，字形是内置的、无衬线单线体（这是"零依赖、
   无字体文件"的必然代价）。想两者一致，得把 PNG 交给你自己的转换器重做。
 
 **产物的两条守卫（`test/contract.mjs`）**：一条断言**提交的产物 == 当前源码构建出来的产物**
@@ -716,6 +734,11 @@ node <包目录>\preset\install.mjs --profile web --check  # 只报告，不组�
 换成支持看图的模型即可；工具与 SVG 都不受影响。另外注意 **PNG 里的文字由内置折线字体绘制，
 只覆盖 ASCII 与 `· ° ± — – … ≈ μ α ─`**——中文标题不会出现在 PNG 里（SVG 里照旧）。
 
+**`png_path` 和 `attach_image` 该用哪个？**
+需要模型当场看图用 `attach_image`（要求视觉路由）；只想在工作区留下 PNG 文件（给用户、下游脚本或
+随后 `read_image`）用 `png_path`。两者都传时图像只光栅化一次、输出一致。`png_path` 写失败会让调用
+失败并说明原因，不会静默降级。
+
 **引物/探针一个候选都没有？**
 工具会返回 `notes` 说明放宽哪个约束（Tm 窗口、GC 窗口、扩增子长度、探针长度…）。通常是把
 `amplicon_min/max` 或 `tm_min/max` 放宽一点即可。
@@ -758,7 +781,7 @@ agent 的 shell 子进程继承**，内联参数会出现在对话记录与工�
 
 想评估"模型到底会不会用这些工具"，看 **[benchmark/README.md](benchmark/README.md)**：
 `npm run bench:offline` 零成本校验期望值（在 `npm test` 里），`npm run bench` 用真实模型
-跑 **core 档 14 题**，`npm run bench:full` 跑**全部 73 题（覆盖 72/72 个工具）**。
+跑 **core 档 14 题**，`npm run bench:full` 跑**全部 74 题（覆盖 72/72 个工具）**。
 真实模型评测**按需**：只在新工具或优化/改动已有工具时跑，平时与 CI 都不跑。
 
 > **改动与 benchmark 的关系（硬规则）**：新增或改动任何工具行为，**必须**新增/更新对应的
@@ -780,13 +803,14 @@ agent 的 shell 子进程继承**，内联参数会出现在对话记录与工�
 
 | 文档 | 内容 |
 | --- | --- |
-| [docs/maintainer.md](docs/maintainer.md) | 维护者导航页 + 60 秒速览 + 包内目录结构 |
+| [docs/maintainer.md](docs/maintainer.md) | 维护者导航页 + 60 秒速览 + 代码结构 |
+| [docs/change-process.md](docs/change-process.md) | 一次变更的分类、流程、提交与版本规范 |
 | [docs/client-panel.md](docs/client-panel.md) | 浏览器内面板：产物格式、服务契约、上限、验证方式、已知限制 |
-| [docs/route-b.md](docs/route-b.md) | 安装渠道 B 的历史记录（0.1.7-alpha.1 起该渠道已废弃） |
-| [docs/client-pipeline-exploration.md](docs/client-pipeline-exploration.md) | 浏览器内面板的可行性与实现路径调研 |
 | [docs/capability-gap-survey.md](docs/capability-gap-survey.md) | 能力缺口调查：40 条排序候选、必做 top-5、以及"想做但不可行"的确切阻断原因 |
+| [docs/store-evidence.md](docs/store-evidence.md) | DSH Store 提交的兼容性证据与验证记录 |
+| [docs/store-preset-exemption.md](docs/store-preset-exemption.md) | 向 DSH Store 说明 preset 容器行与宿主锚点的固定提交材料 |
 | [benchmark/README.md](benchmark/README.md) | 可用性评估：题目集、判分口径、headless profile 的推导与守卫 |
-| [CHANGELOG.md](CHANGELOG.md) | 变更日志（包版本 ↔ 历史 preset 版本目录对照） |
+| [CHANGELOG.md](CHANGELOG.md) | 变更日志（按包版本） |
 
 包内目录结构：
 

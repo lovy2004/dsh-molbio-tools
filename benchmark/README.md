@@ -82,11 +82,11 @@ Measured, and printed so the answer can be audited:
 
 ```
 $ touch crispr.mjs && node benchmark/run.mjs --list --changed
-1 of 73 task(s) selected — --tools molbio_grna_design --changed
+1 of 74 task(s) selected — --tools molbio_grna_design --changed
   (from --changed; 2 module(s) affected: crispr.mjs, index.mjs)
 
 $ touch lib.mjs && node benchmark/run.mjs --list --changed
-62 of 73 task(s) selected — --changed (27 module(s) affected: align.mjs, cloning.mjs, …)
+63 of 74 task(s) selected — --changed (27 module(s) affected: align.mjs, cloning.mjs, …)
 ```
 
 `lib.mjs` selecting nearly everything is the **correct** answer, not a failure to
@@ -108,7 +108,7 @@ you changed, so its task runs even if it is full-only.
 | `--tools a,b,c` / `primer_*` | the union | you changed a few |
 | `--changed --tools X` | the INTERSECTION | "of what I changed, test X" |
 | (default) | **core** — 14 tasks | a broad smoke of the catalog |
-| `--tier full` | all 73, 72/72 tools | before a release |
+| `--tier full` | all 74, 72/72 tools | before a release |
 
 The two `--tools` operators are stated because confusing them is the difference
 between testing what you changed and testing **less** than that: alone it unions,
@@ -140,7 +140,7 @@ and `test/benchmark-changed.mjs` asserts both directions.
 ### The part that still runs in full, on purpose
 
 A model run with `--changed` or `--tools` first executes the **whole** offline
-gate: all 73 tasks' `where: "tool"` expectations are recomputed against the shipped
+ gate: all 74 tasks' `where: "tool"` expectations are recomputed against the shipped
 tools (no model, a few hundred milliseconds). That is what makes partial runs safe
 — the expected values are re-proven for the tasks you skipped, so "skipped because
 unchanged" is a checked claim, not a remembered one.
@@ -572,9 +572,9 @@ implementation happens to return for one set of arguments.**
 - **The browser panel.** Nothing here loads a client bundle.
 - **Tool correctness.** That is `smoke.mjs`; a wrong answer here with `tools_ok`
   and `args_ok` both true is a *reporting* finding, not a tool bug.
-- **Multimodal hand-off.** `attach_image` is exercised as an argument at most; no
-  assertion inspects a decoded PNG (that is `svgpng.mjs` and `contract.mjs`).
-- **Most of the toolset is now covered, but shallowly.** 73 tasks touch all 72
+- **Multimodal hand-off.** `attach_image` / `png_path` are exercised as arguments and paths;
+  decoded-PNG assertions live in `smoke.mjs` and `svgpng.mjs`, not here.
+- **Most of the toolset is now covered, but shallowly.** 74 tasks touch all 72
   tools; most tools appear in exactly one task, and several appearances are a
   single argument check rather than a full workflow. Breadth is asserted by
   `test/benchmark-coverage.mjs`; depth is not, and cannot be.

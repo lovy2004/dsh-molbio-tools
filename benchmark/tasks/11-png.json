@@ -1,0 +1,45 @@
+{
+  "$comment": [
+    "v0.29.0 output capability: png_path writes the same picture as a PNG file",
+    "through ctx.fs.writeBytes, alongside the existing SVG. The task checks that",
+    "the model uses the parameter and reports the path; byte-level PNG correctness",
+    "is already owned by test/smoke.mjs and test/svgpng.mjs."
+  ],
+  "tasks": [
+    {
+      "id": "png-output",
+      "category": "visualisation",
+      "tier": "full",
+      "covers": [
+        "molbio_virtual_gel"
+      ],
+      "instruction": "Draw a 1 kb ladder virtual gel with two lanes: lane 1 has fragments of 3000 and 1000 bp, and lane 2 has a 1500 bp fragment. Write the gel to both `gel.svg` and `gel.png` in my working directory, and tell me the PNG path.",
+      "timeout_ms": 240000,
+      "expect_tools": [
+        "molbio_virtual_gel"
+      ],
+      "assertions": [
+        {
+          "where": "tool",
+          "pattern": "3 band\\(s\\)",
+          "note": "three fragments in two lanes"
+        },
+        {
+          "where": "tool",
+          "pattern": "Virtual gel SVG saved to [^\\n]*gel\\.svg",
+          "note": "the requested SVG was written"
+        },
+        {
+          "where": "tool",
+          "pattern": "PNG written to [^\\n]*gel\\.png",
+          "note": "the requested PNG was written through png_path"
+        },
+        {
+          "where": "answer",
+          "pattern": "gel\\.png",
+          "note": "the model reports the PNG path"
+        }
+      ]
+    }
+  ]
+}

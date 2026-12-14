@@ -6,11 +6,12 @@ mainstream bioinformatics landscape offer that this toolset does **not**, and wh
 deterministic algorithms in a few hundred lines of dependency-free JS with **no external data files,
 binaries, network, or reference databases**?
 
-> **Status note (0.28.0).** Rows 10, 13, 14, 21, 27 and 31 shipped in 0.28.0 (feature export + sequence editing, protein feature suite, antigenicity, signal peptide + TM segments, Sanger assembly, editing-outcome clustering). The note below records the 0.24.0 baseline. The baseline below is the 52-tool package this survey was written
-> against. Since then rows 1–9, 11, 12, 23, 30, 34, 40 and the Cas-family half of row 20 have shipped
-> (row 9, duplex thermodynamics, shipped as `molbio_duplex_thermo` in 0.27.0).
-> (see [history.md](history.md) and the roadmap); the remaining rows are still candidates unless
-> §3 names a blocker. The rankings are left as written so the original judgement can be audited.
+> **Status note (0.29.0).** This survey was written against the 52-tool package. As of 0.29.0,
+> rows 1–14, 21, 23, 27, 30, 31, 34, 40 and the Cas-family half of row 20 have shipped — row 9 as
+> `molbio_duplex_thermo` (0.27.0), rows 10/13/14/21/27/31 in 0.28.0, and the rest earlier; see
+> [history.md](history.md). 0.29.0 added `png_path` (not a survey row). Remaining rows are still
+> candidates unless §3 names a blocker; current priorities live in [roadmap.md](roadmap.md).
+> Rankings are left as written so the original judgement can be audited.
 
 **Method.** Surveyed nine source families (commercial plasmid/cloning suites; bench web calculators;
 Biopython/BioPerl/SeqKit/EMBOSS command-line toolkits; standard sequence/statistics analyses;
@@ -98,6 +99,8 @@ Ranked by expected value × feasibility.
 ---
 
 ## 2. Must-have five for a bench-focused toolset
+
+> **Status (0.29.0): all five shipped in 0.11.0 (v19).** Kept as the original rationale.
 
 1. **Read-level FASTQ QC report.** Every sequencing-adjacent bench user's first question is "is this
    run good?", and the shipped `seqio.mjs` already parses FASTQ but reports only mean quality and a
@@ -294,13 +297,9 @@ Each entry names the exact blocker.
 
 ---
 
-## 6. One-paragraph recommendation
+## 6. Follow-up
 
-Ship the five must-haves as a single "bench analysis" release: FASTQ QC, codon usage, phylogenetics +
-Newick + tree SVG, in-silico PCR, and CpG/skew. They share almost all of their infrastructure with
-what already exists (`seqio.mjs`, `CODON_USAGE`, the UPGMA guide tree in `msa.mjs`, the SVG
-renderers, and the GenBank/SnapGene parsers), they need no new external data, and together they close
-the three largest *user-visible* gaps versus the commercial suites: "is my sequencing data good",
-"will my gene express", and "what is this sequence related to / where is its promoter". Everything in
-§3 should be explicitly declined in the README as out of scope, with the exact blocker named, so
-users stop asking the tool to do BLAST, BAM or alignment.
+The five must-haves recommended here shipped in 0.11.0 (v19). The ranking is kept as research
+evidence; for current priorities, delivered items and non-goals see [roadmap.md](roadmap.md).
+§3 remains the durable list of capabilities this package declines unless external data/binaries
+or a network service are allowed.
