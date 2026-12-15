@@ -1110,13 +1110,28 @@ function makeTemplate(n, seed = 42) {
 
 {
   // regression: genetic-code fixes — vertebrate mitochondrial AGA/AGG are
-  // stop codons (NCBI table 2); bacterial TGA is Trp (NCBI table 11)
+  // stop codons (NCBI table 2); bacterial table 11 keeps TGA as stop (the
+  // standard internal assignments; the old row had copied the mito TGA=Trp).
   const mito = lib.translateFrames('AGAAGGATA', '1', 'mitochondrial_vertebrate');
   assert.equal(mito.results[0].protein, '**M');
   assert.equal(mito.results[0].stops, 2);
   const bac = lib.translateFrames('TGATAA', '1', 'bacterial');
-  assert.equal(bac.results[0].protein, 'W*');
-  assert.equal(bac.results[0].stops, 1);
+  assert.equal(bac.results[0].protein, '**');
+  assert.equal(bac.results[0].stops, 2);
+
+  // An ambiguous codon is one unknown residue (X), never the ten letters of
+  // the JS value undefined and never counted as a stop.
+  const ambiguous = lib.translateFrames('ATGNNNTAA', '1', 'standard');
+  assert.equal(ambiguous.results[0].protein, 'MX*');
+  assert.equal(ambiguous.results[0].length, 3);
+  assert.equal(ambiguous.results[0].stops, 1);
+
+  // ORF listing uses the selected genetic code: mitochondrial AGA is a stop,
+  // so the ATG-led ORF has one residue and ends there.
+  const mitoOrf = lib.translateFrames('ATGAGA', '1', 'mitochondrial_vertebrate', 1);
+  assert.equal(mitoOrf.results[0].protein, 'M*');
+  assert.equal(mitoOrf.orfs.length, 1);
+  assert.equal(mitoOrf.orfs[0].sequence, 'M');
 }
 
 {

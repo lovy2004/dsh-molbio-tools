@@ -126,7 +126,10 @@ export const CODON_TABLE = {}; // built from strings below
     'FFLLSSSSYY**CC*W', 'LLLLPPPPHHQQRRRR', 'IIIMTTTTNNKKSSRR', 'VVVVAAAADDEEGGGG',
   ];
   const rows = { standard };
-  rows.bacterial = ['FFLLSSSSYY**CCWW', 'LLLLPPPPHHQQRRRR', 'IIIMTTTTNNKKSSRR', 'VVVVAAAADDEEGGGG'];
+  // Table 11 (bacterial/archaeal/plastid) has the standard TGA = stop, not
+  // the mitochondrial TGA = Trp row. The internal assignments are the standard
+  // ones; only the initiation codons differ, and ORF listing keeps ATG.
+  rows.bacterial = standard;
   rows.mitochondrial_vertebrate = ['FFLLSSSSYY**CCWW', 'LLLLPPPPHHQQRRRR', 'IIMMTTTTNNKKSS**', 'VVVVAAAADDEEGGGG'];
   for (const [code, table] of Object.entries(rows)) {
     const map = {};
@@ -155,8 +158,9 @@ function toDna(seq) {
   return seq.replaceAll('U', 'T');
 }
 
-function orfsInFrame(seq, minOrfAa) {
+function orfsInFrame(seq, minOrfAa, code) {
   const starts = ['ATG'];
+  const table = CODON_TABLE[code] ?? CODON_TABLE.standard;
   const orfs = [];
   let index = 0;
   while (index + 3 <= seq.length) {
@@ -169,7 +173,7 @@ function orfsInFrame(seq, minOrfAa) {
     let protein = '';
     let end = -1;
     while (cursor + 3 <= seq.length) {
-      const aa = CODON_TABLE.standard[seq.slice(cursor, cursor + 3)];
+      const aa = table[seq.slice(cursor, cursor + 3)] ?? 'X';
       if (aa === '*') {
         end = cursor;
         break;
@@ -209,7 +213,10 @@ export function translateFrames(seq, frames, code, minOrfAa = 0) {
     let stops = 0;
     let firstStop = null;
     for (let i = offset; i + 3 <= template.length; i += 3) {
-      const aa = CODON_TABLE[code][template.slice(i, i + 3)];
+      // An ambiguous codon has no single amino acid. Emitting 'X' (one
+      // residue) is honest; appending the JS value undefined (ten letters) and
+      // counting it in the protein length was neither.
+      const aa = CODON_TABLE[code][template.slice(i, i + 3)] ?? 'X';
       if (aa === '*') {
         stops++;
         if (firstStop === null) firstStop = i; // 0-based on the frame's template
@@ -228,7 +235,7 @@ export function translateFrames(seq, frames, code, minOrfAa = 0) {
   if (minOrfAa > 0) {
     const positive = selected.filter((f) => f > 0).map((f) => ({ f, seq: dna.slice(Math.abs(f) - 1) }));
     for (const { f, seq } of positive) {
-      for (const orf of orfsInFrame(seq, minOrfAa)) {
+      for (const orf of orfsInFrame(seq, minOrfAa, code)) {
         orfs.push({
           frame: String(f),
           start: orf.start + (Math.abs(f) - 1),
@@ -240,7 +247,7 @@ export function translateFrames(seq, frames, code, minOrfAa = 0) {
     }
     const negative = selected.filter((f) => f < 0).map((f) => ({ f, seq: reverseComplement(dna).slice(Math.abs(f) - 1) }));
     for (const { f, seq } of negative) {
-      for (const orf of orfsInFrame(seq, minOrfAa)) {
+      for (const orf of orfsInFrame(seq, minOrfAa, code)) {
         const length = dna.length;
         orfs.push({
           frame: String(f),

@@ -657,7 +657,7 @@ const gcTool = define({
 
 const translateTool = define({
   name: 'molbio_translate',
-  description: 'Translate a DNA/RNA sequence in one or more frames and report open reading frames. Choose frames 1/2/3 (forward), -1/-2/-3 (reverse), or all six. Stop codons appear as "*"; with min_orf_aa > 0 the tool also lists ORFs of at least that many amino acids.',
+  description: 'Translate a DNA/RNA sequence in one or more frames and report open reading frames. Choose frames 1/2/3 (forward), -1/-2/-3 (reverse), or all six. Stop codons appear as "*"; an ambiguous codon (N etc.) is one unknown residue, X. With min_orf_aa > 0 the tool also lists ORFs of at least that many amino acids (ATG starts, using the selected genetic code).',
   parameters: {
     type: 'object',
     required: ['sequence'],
