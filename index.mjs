@@ -908,7 +908,7 @@ const primerTmTool = define({
     type: 'object',
     required: ['sequence'],
     properties: {
-      sequence: requiredString('Primer sequence (5\'→3\', IUPAC; ≥4 bases).'),
+      sequence: requiredString('Unambiguous DNA primer (A/C/G/T; U is read as T), 5\'→3\', at least 4 bases. Ambiguity codes have no nearest-neighbour parameters and are refused.'),
       na_mm: optionalNumber('Monovalent cation concentration in mM (default 50).'),
       mg_mm: optionalNumber('Magnesium concentration in mM (default 0).'),
       dntp_mm: optionalNumber('Total dNTP concentration in mM (default 0.8; only affects the Mg equivalence term when Mg > dNTP).'),

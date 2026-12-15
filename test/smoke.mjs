@@ -388,6 +388,10 @@ function makeTemplate(n, seed = 42) {
   const out = await run('molbio_primer_check', { primer1: 'ATATATATATATAT', primer2: 'ATATATATATATAT' });
   assert.ok(out.primer1.repeats.length > 0);
   assert.ok(out.pair.score > 0);
+  const rnaTm = await run('molbio_primer_tm', { sequence: 'ACGUACGUACGUACGU' });
+  const dnaTm = await run('molbio_primer_tm', { sequence: 'ACGTACGTACGTACGT' });
+  assert.equal(rnaTm.tm_celsius, dnaTm.tm_celsius, 'U is read as T');
+  await assert.rejects(() => run('molbio_primer_tm', { sequence: 'ACGTACGTNACGTACGT' }), /nearest-neighbour Tm needs unambiguous/);
 }
 
 {

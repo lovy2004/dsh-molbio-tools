@@ -640,8 +640,17 @@ for (const pair of Object.keys(NN_DH)) {
  * @returns {{dh_kcal: number, ds_cal: number, ds_salt_cal: number, delta_g37_kcal: number, tm_celsius: number, na_equivalent_mm: number}}
  */
 export function duplexThermodynamics(seq, { naMm = 50, mgMm = 0, dntpMm = 0.8, primerNm = 500 } = {}) {
-  const length = seq.length;
+  // U is RNA's spelling of T. Any other ambiguity code has no nearest-neighbour
+  // parameters: silently treating it as 0 gave a plausible but wrong Tm
+  // (ACGTACGTNACGTACGT reported 48.05 instead of refusing).
+  const sequence = String(seq).toUpperCase().replaceAll('U', 'T');
+  const length = sequence.length;
   if (length < 4) throw new MolbioInputError(`primer must be at least 4 bases for a NN Tm estimate (got ${length})`);
+  for (let i = 0; i < length; i++) {
+    if (!DNA_BASES.has(sequence[i])) {
+      throw new MolbioInputError(`nearest-neighbour Tm needs unambiguous A/C/G/T; ${sequence[i]} at position ${i + 1} has no thermodynamic parameters`);
+    }
+  }
   const na = Math.max(0, naMm);
   const mg = Math.max(0, mgMm);
   const dntp = Math.max(0, dntpMm);
@@ -649,11 +658,11 @@ export function duplexThermodynamics(seq, { naMm = 50, mgMm = 0, dntpMm = 0.8, p
   let dh = INIT_DH;
   let ds = INIT_DS;
   for (let i = 0; i + 1 < length; i++) {
-    const pair = seq[i] + seq[i + 1];
+    const pair = sequence[i] + sequence[i + 1];
     dh += NN_DH_FULL[pair] ?? 0;
     ds += NN_DS_FULL[pair] ?? 0;
   }
-  for (const end of [seq[0], seq[length - 1]]) {
+  for (const end of [sequence[0], sequence[length - 1]]) {
     if (end === 'A' || end === 'T') {
       dh += TERM_AT_DH;
       ds += TERM_AT_DS;
