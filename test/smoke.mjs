@@ -1630,6 +1630,21 @@ function makeTemplate(n, seed = 42) {
   assert.deepEqual(wide.identity_matrix, []);
   assert.equal(wide.pairwise_identity_percent.mean, 100);
 
+  // Pre-aligned inputs have a hard row/cell cap: 600 x 1 rows used to throw
+  // RangeError from Math.min(...179700 entries), and 1200 rows paid n^2 work.
+  await assert.rejects(
+    () => run('molbio_alignment_postprocess', { alignment: Array.from({ length: 600 }, () => 'A') }),
+    /at most 500 pre-aligned sequences/,
+  );
+  await assert.rejects(
+    () => run('molbio_conservation', { alignment: Array.from({ length: 1200 }, () => 'ACGT') }),
+    /at most 500 pre-aligned sequences/,
+  );
+  await assert.rejects(
+    () => run('molbio_sequence_logo', { alignment: Array.from({ length: 501 }, () => 'A') }),
+    /at most 500 pre-aligned sequences/,
+  );
+
   // Error paths
   await assert.rejects(() => run('molbio_alignment_postprocess', { alignment: ['ACGT'] }), /at least 2/);
   await assert.rejects(() => run('molbio_alignment_postprocess', { alignment: ['ACGT', 'ACG'] }), /same length/);
@@ -4444,6 +4459,15 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
     /bootstrap budget exceeded/,
   );
   await assert.rejects(() => run('molbio_phylogenetic_tree', { sequences: ['ACGT', 'ACGA'], bootstrap: 0, layout: 'radial' }), /must be one of rectangular/);
+  // PHYLO_LIMITS also guard the tool's direct distanceMatrix path.
+  await assert.rejects(
+    () => run('molbio_phylogenetic_tree', { sequences: Array.from({ length: 201 }, () => 'ACGT'), aligned: true, bootstrap: 0 }),
+    /at most 200 sequences per tree/,
+  );
+  await assert.rejects(
+    () => run('molbio_phylogenetic_tree', { sequences: ['A'.repeat(20001), 'A'.repeat(20001)], aligned: true, bootstrap: 0 }),
+    /exceeds the supported 20000 columns/,
+  );
 }
 
 // ── v19: in-silico PCR ──────────────────────────────────────────────────────

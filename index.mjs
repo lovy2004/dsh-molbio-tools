@@ -136,6 +136,7 @@ import { CODON_FREQUENCIES, codonUsageAnalysis } from './codon.mjs';
 import {
   DISTANCE_MODELS,
   LAYOUTS,
+  PHYLO_LIMITS,
   TREE_METHODS,
   applySupport,
   bootstrapSupport,
@@ -5003,6 +5004,20 @@ function showMsaSlice(sequence) {
  * `molbio_msa_align` and `molbio_conservation`, so all three agree on what a row
  * may contain and on U→T.
  */
+const MAX_PREALIGNED_SEQUENCES = 500;
+const MAX_PREALIGNED_CELLS = 20_000_000;
+
+/** Guard pre-aligned inputs: pairwise work is O(n^2 * columns). */
+function assertPrealignedLimits(rows, toolName) {
+  if (rows.length > MAX_PREALIGNED_SEQUENCES) {
+    throw new MolbioInputError(`${toolName}: at most ${MAX_PREALIGNED_SEQUENCES} pre-aligned sequences (got ${rows.length}); shorten the alignment or start from unaligned sequences (max 50).`);
+  }
+  const cells = rows.length * (rows[0]?.length ?? 0);
+  if (cells > MAX_PREALIGNED_CELLS) {
+    throw new MolbioInputError(`${toolName}: the pre-aligned input has ${cells} cells (limit ${MAX_PREALIGNED_CELLS}); split it into smaller alignments.`);
+  }
+}
+
 async function alignmentRowsFor(ctx, exec, args, toolName) {
   const hasAlignment = args.alignment !== undefined;
   const hasSequences = args.sequences !== undefined;
@@ -5011,7 +5026,9 @@ async function alignmentRowsFor(ctx, exec, args, toolName) {
     throw new MolbioInputError(`${toolName}: provide exactly one of "alignment", "sequences", or "fasta_path"`);
   }
   if (hasAlignment) {
-    return { rows: args.alignment.map((raw, k) => normalizeAlignedRow(raw, `alignment[${k}]`)), source: 'alignment' };
+    const rows = args.alignment.map((raw, k) => normalizeAlignedRow(raw, `alignment[${k}]`));
+    assertPrealignedLimits(rows, toolName);
+    return { rows, source: 'alignment' };
   }
   const entries = await msaEntries(ctx, exec, args, toolName);
   return { rows: progressiveAlign(entries).alignment.map((row) => row.sequence), source: 'msa' };
@@ -5179,6 +5196,7 @@ const conservationTool = (ctx) => define({
     let source;
     if (hasAlignment) {
       rows = args.alignment.map((raw, k) => normalizeAlignedRow(raw, `alignment[${k}]`));
+      assertPrealignedLimits(rows, 'molbio_conservation');
       source = 'alignment';
     } else {
       const entries = await msaEntries(ctx, exec, args, 'molbio_conservation');
@@ -5331,6 +5349,7 @@ async function logoComposition(ctx, exec, args) {
   let source;
   if (hasAlignment) {
     rows = args.alignment.map((raw, k) => normalizeAlignedRow(raw, `alignment[${k}]`));
+    assertPrealignedLimits(rows, 'molbio_sequence_logo');
     source = 'alignment';
   } else {
     const entries = await msaEntries(ctx, exec, args, 'molbio_sequence_logo');
@@ -7627,7 +7646,17 @@ const phylogeneticTreeTool = (ctx) => define({
         throw new MolbioInputError('aligned=false but the sequences are not all the same length; align them first or omit `aligned`');
       }
     }
-    // 3. Distances and the tree.
+    // 3. Distances and the tree. buildTree() enforces PHYLO_LIMITS, but this
+    // execute path calls distanceMatrix directly and skipped those guards: with
+    // aligned=true and bootstrap=0, 201 rows slipped through to an O(n^3) NJ.
+    if (rows.length > PHYLO_LIMITS.max_sequences) {
+      throw new MolbioInputError(`at most ${PHYLO_LIMITS.max_sequences} sequences per tree (got ${rows.length})`);
+    }
+    let longestRow = 0;
+    for (const row of rows) longestRow = Math.max(longestRow, (typeof row === 'string' ? row : row.sequence).length);
+    if (longestRow > PHYLO_LIMITS.max_alignment_length) {
+      throw new MolbioInputError(`alignment length ${longestRow} exceeds the supported ${PHYLO_LIMITS.max_alignment_length} columns`);
+    }
     const method = args.method ?? 'nj';
     const model = args.distance_model ?? 'kimura-2p';
     const { matrix, compared, saturated, composition } = distanceMatrix(rows, { model });

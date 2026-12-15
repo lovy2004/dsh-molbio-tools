@@ -193,14 +193,19 @@ export function alignmentPostprocess(rows, {
   // convention `pairwiseIdentities` uses for its no-pair case: there is nothing
   // to disagree about.
   const n = rows.length;
-  const matrix = [];
+  const matrixIncluded = n <= ALIGN_POST_LIMITS.maxMatrixSequences;
+  const matrix = matrixIncluded ? Array.from({ length: n }, () => new Array(n).fill(100)) : [];
+  let pairwiseSum = 0;
+  let pairwiseCount = 0;
+  let pairwiseMin = Infinity;
+  let pairwiseMax = -Infinity;
+  // Compute each pair ONCE (i<j) and only materialise the n x n matrix when it
+  // is actually returned (n <= maxMatrixSequences). The old loop always built
+  // the full matrix and then Math.min(...offDiagonal): 600 x 1 rows created
+  // 179,700 spread arguments and threw RangeError, while 1200 rows still paid
+  // n^2 work for a matrix that was discarded.
   for (let i = 0; i < n; i++) {
-    const row = [];
-    for (let j = 0; j < n; j++) {
-      if (i === j) {
-        row.push(100);
-        continue;
-      }
+    for (let j = i + 1; j < n; j++) {
       let identical = 0;
       let comparable = 0;
       for (let column = 0; column < columns; column++) {
@@ -210,27 +215,22 @@ export function alignmentPostprocess(rows, {
         comparable += 1;
         if (left === right && left !== '-') identical += 1;
       }
-      row.push(comparable === 0 ? 100 : Math.round((identical / comparable) * 10000) / 100);
+      const value = comparable === 0 ? 100 : Math.round((identical / comparable) * 10000) / 100;
+      if (matrixIncluded) {
+        matrix[i][j] = value;
+        matrix[j][i] = value;
+      }
+      pairwiseSum += value;
+      pairwiseCount += 1;
+      if (value < pairwiseMin) pairwiseMin = value;
+      if (value > pairwiseMax) pairwiseMax = value;
     }
-    matrix.push(row);
   }
-
-  // The summary is computed FROM the matrix, not alongside it. Deriving the two
-  // separately let them disagree for a pair with no comparable column at all
-  // (both rows all-gap): the matrix applies the "nothing to disagree about"
-  // convention and reports 100, while a separate pass over the columns averaged
-  // to 0. One source means one answer.
-  const offDiagonal = [];
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) offDiagonal.push(matrix[i][j]);
-  }
-  const pairwise = offDiagonal.length === 0 ? { mean: 100, min: 100, max: 100 } : {
-    mean: Math.round((offDiagonal.reduce((sum, value) => sum + value, 0) / offDiagonal.length) * 100) / 100,
-    min: Math.min(...offDiagonal),
-    max: Math.max(...offDiagonal),
+  const pairwise = pairwiseCount === 0 ? { mean: 100, min: 100, max: 100 } : {
+    mean: Math.round((pairwiseSum / pairwiseCount) * 100) / 100,
+    min: pairwiseMin,
+    max: pairwiseMax,
   };
-
-  const matrixIncluded = n <= ALIGN_POST_LIMITS.maxMatrixSequences;
 
   return {
     sequence_count: n,
