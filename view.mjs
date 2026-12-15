@@ -56,10 +56,13 @@ export function canAutoView(internals = {}) {
   return isWsl(internals) || present(env.DISPLAY) || present(env.WAYLAND_DISPLAY);
 }
 
-/** PowerShell single-quoted literal (doubles embedded quotes). */
-function powershellLiteral(path) {
-  return `'${path.replace(/'/g, "''")}'`;
-}
+/**
+ * The PowerShell script used to open a path on Windows. The path is never
+ * interpolated into this script: PowerShell 5.1 and 7 both treat the Unicode
+ * curly quotes as quote delimiters too, so doubling ASCII single quotes is not
+ * a safe literal. The path travels in MOLBIO_VIEW_PATH instead.
+ */
+const WINDOWS_OPEN_SCRIPT = 'Invoke-Item -LiteralPath $env:MOLBIO_VIEW_PATH';
 
 /**
  * Run one shell-free native command fire-and-forget (capturing stdout only
@@ -68,15 +71,16 @@ function powershellLiteral(path) {
  * undefined on success; a failed spawn resolves { stdout: '' } in capture mode
  * or undefined otherwise — the caller decides what to report.
  */
-function runCommand(cmd, args, internals, capture = false) {
+function runCommand(cmd, args, internals, capture = false, env = undefined) {
   const run = internals.run;
-  if (run !== undefined) return run(cmd, args);
+  if (run !== undefined) return run(cmd, args, env);
   return new Promise((resolve) => {
     let settled = false;
     const child = spawn(cmd, args, {
       detached: true,
       stdio: capture ? ['ignore', 'pipe', 'ignore'] : 'ignore',
       windowsHide: true,
+      ...env === undefined ? {} : { env },
     });
     const finish = (value) => {
       if (!settled) {
@@ -100,7 +104,8 @@ function runCommand(cmd, args, internals, capture = false) {
 
 /** Open one Windows-resolvable path through its registered desktop application. */
 async function openWindowsPath(path, internals) {
-  await runCommand('powershell.exe', ['-NoProfile', '-Command', `Invoke-Item -LiteralPath ${powershellLiteral(path)}`], internals);
+  const env = { ...(internals.env ?? process.env), MOLBIO_VIEW_PATH: path };
+  await runCommand('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_OPEN_SCRIPT], internals, false, env);
 }
 
 /** Translate a WSL path before handing it to the Windows desktop. */

@@ -284,14 +284,26 @@ function makeTemplate(n, seed = 42) {
   assert.equal(view.canAutoView({ platform: 'linux', env: { DISPLAY: ':0' } }), true);
   assert.equal(view.canAutoView({ platform: 'win32', env: { MOLBIO_AUTO_VIEW: '0' } }), false);
   const calls = [];
-  const fakeRun = (cmd, args) => {
-    calls.push({ cmd, args });
+  const fakeRun = (cmd, args, env) => {
+    calls.push({ cmd, args, env });
     return undefined;
   };
   await view.openDefaultViewer(at('map.svg'), { platform: 'win32', env: {}, run: fakeRun });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].cmd, 'powershell.exe');
-  assert.ok(calls[0].args.join(' ').includes('Invoke-Item -LiteralPath') && calls[0].args.join(' ').includes(at('map.svg')));
+  assert.ok(calls[0].args.includes('Invoke-Item -LiteralPath $env:MOLBIO_VIEW_PATH'), 'the script opens the path read from the environment');
+  assert.equal(calls[0].env.MOLBIO_VIEW_PATH, at('map.svg'), 'the path travels as data in the child environment');
+  assert.ok(!calls[0].args.join(' ').includes(at('map.svg')), 'the path never becomes PowerShell source');
+  calls.length = 0;
+  // Windows PowerShell 5.1 and 7 accept U+2018/U+2019 as single-quote
+  // delimiters. Interpolating a path into -Command let such a path close the
+  // literal and execute a command; this script must not depend on the path.
+  const curlyPath = at('a\u2019; Write-Output PWNED; \u2018b.svg');
+  await view.openDefaultViewer(curlyPath, { platform: 'win32', env: {}, run: fakeRun });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].args[calls[0].args.length - 1], 'Invoke-Item -LiteralPath $env:MOLBIO_VIEW_PATH');
+  assert.ok(!calls[0].args.join(' ').includes('PWNED'), 'a curly-quote path cannot become PowerShell source');
+  assert.equal(calls[0].env.MOLBIO_VIEW_PATH, curlyPath);
   calls.length = 0;
   await view.openDefaultViewer('/tmp/map.svg', { platform: 'linux', env: { BROWSER: 'firefox', DISPLAY: ':0' }, run: fakeRun });
   assert.equal(calls.length, 1);
