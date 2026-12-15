@@ -3156,6 +3156,30 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   // standard (forward) orientation is what actually gets used.
   assert.ok(assays.assays.every((assay) => assay.probe.orientation === 'forward'), 'a probe inside a correctly-oriented amplicon is read on the top strand');
 
+  // A reverse-oriented probe's distance is measured outward from the REVERSE
+  // primer's 3' end (reverse.start); the old formula used the forward primer
+  // start and returned a negative number about the amplicon's length away.
+  const reverseWindow = await run('molbio_design_taqman', {
+    sequence: slice, probe_tm_min: 56, probe_tm_max: 56.5, min_tm_delta: 0, max_amplicons: 50, max_probes_per_amplicon: 1,
+  });
+  const reverseAssays = reverseWindow.assays.filter((assay) => assay.probe.orientation === 'reverse');
+  assert.ok(reverseAssays.length > 0, 'the narrow Tm window yields reverse-oriented probes');
+  for (const assay of reverseAssays) {
+    assert.equal(assay.probe.distance_from_primer_3prime, assay.reverse.start - assay.probe.end,
+      'reverse distance is from the reverse primer 3-prime end (not negative)');
+    assert.ok(assay.probe.distance_from_primer_3prime >= 1);
+    assert.equal(reverseComplementOf(assay.probe.sequence), slice.slice(assay.probe.start - 1, assay.probe.end));
+  }
+  // A reverse probe that CLEARS the margin must be found even when a forward
+  // candidate exists short of the margin: the old shortcut only tried reverse
+  // when the forward candidate list was empty.
+  const marginFallback = await run('molbio_design_taqman', {
+    sequence: slice, min_tm_delta: 10, max_amplicons: 50, max_probes_per_amplicon: 1,
+  });
+  assert.ok(marginFallback.assays.length > 0);
+  assert.ok(marginFallback.assays.every((assay) => assay.probe.orientation === 'reverse'), 'the reverse probe clearing the 10 C margin is preferred over forward candidates that do not');
+  assert.ok(marginFallback.assays.every((assay) => assay.probe.tm_delta_vs_primer >= 10));
+
   // Widening the probe window must be able to rescue an amplicon that had none.
   const widened = await run('molbio_design_taqman', { sequence: slice, probe_tm_min: 45, probe_len_min: 16, min_tm_delta: 0 });
   assert.ok(widened.assays.length >= assays.assays.length, 'a wider window never returns fewer assays');

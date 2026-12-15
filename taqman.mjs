@@ -278,7 +278,11 @@ export function probeCandidates(template, forwardInterval, reverseInterval, opts
       if (overlaps(forwardInterval) || overlaps(reverseInterval)) continue;
       // Gap between the probe's 5' end and the 3' end of the primer it is read
       // from, in top-strand coordinates for both orientations.
-      const distance = reverse ? stem.start - 1 - templateEnd : templateStart - (stem.end - 1);
+      // The reverse-oriented probe is read from the OTHER primer's 3' end
+      // (reverseInterval.start is that 3' end on the top strand); using the
+      // same `stem` as forward made the field negative by the amplicon length.
+      const readFrom = reverse ? (forwardUpstream ? reverseInterval : forwardInterval) : stem;
+      const distance = reverse ? readFrom.start - 1 - templateEnd : templateStart - (readFrom.end - 1);
       candidates.push({
         ...evaluated,
         orientation: reverse ? 'reverse' : 'forward',
@@ -374,16 +378,22 @@ export function designTaqmanProbes(rawTemplate, rawOptions = {}) {
     // (3) the best candidate that exists even if the margin is short. Only a
     // probe that exists at all can be reported.
     const forwardOriented = window('forward');
-    const reverseOriented = forwardOriented.length === 0 ? window('reverse') : [];
+    const reverseOriented = window('reverse');
     const clears = (probe) => (probe.tm_delta_vs_primer ?? 0) >= opts.minTmDelta;
-    const pooled = forwardOriented.length > 0 ? forwardOriented : reverseOriented;
-    const strict = pooled.filter(clears);
-    if (strict.length === 0 && pooled.length > 0) {
-      notes.push(`amplicon ${pair.amplicon.start}-${pair.amplicon.end}: no probe clears the ${opts.minTmDelta} °C Tm margin over the primers; the best available probe(s) are reported and flagged`);
-    } else if (forwardOriented.length === 0 && reverseOriented.length > 0) {
-      notes.push(`amplicon ${pair.amplicon.start}-${pair.amplicon.end}: no probe fits the amplicon's 5' gap, so the probe is reported reverse-oriented (same chemistry, opposite strand: order the sequence as given and use it as the probe, or reverse-complement it to read it on the forward strand)`);
+    const strictForward = forwardOriented.filter(clears);
+    const strictReverse = reverseOriented.filter(clears);
+    let used;
+    if (strictForward.length > 0) used = strictForward;
+    else if (strictReverse.length > 0) used = strictReverse;
+    else {
+      used = [...forwardOriented, ...reverseOriented].sort((a, b) => a.penalty - b.penalty || a.start - b.start);
     }
-    const used = (strict.length > 0 ? strict : pooled).slice(0, opts.maxProbesPerAmplicon);
+    if (strictForward.length === 0 && strictReverse.length === 0 && used.length > 0) {
+      notes.push(`amplicon ${pair.amplicon.start}-${pair.amplicon.end}: no probe clears the ${opts.minTmDelta} °C Tm margin over the primers; the best available probe(s) are reported and flagged`);
+    } else if (strictForward.length === 0 && strictReverse.length > 0) {
+      notes.push(`amplicon ${pair.amplicon.start}-${pair.amplicon.end}: no forward-oriented probe clears the Tm margin, so a reverse-oriented probe is reported (same chemistry, opposite strand: order the sequence as given and use it as the probe, or reverse-complement it to read it on the forward strand)`);
+    }
+    used = used.slice(0, opts.maxProbesPerAmplicon);
     for (const probe of used) {
       // The probe must also be independent of the primers at the sequence level:
       // a probe that self-dimerizes with a primer out-competes the amplicon.
