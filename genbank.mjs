@@ -72,9 +72,24 @@ function isLocationOpen(text) {
 
 /** Parse one qualifier line:  /key="value"  (or unquoted value). */
 function parseQualifier(line) {
-  const match = /^\s*\/?([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:"([^"]*)"|(\S+))/.exec(line);
+  const match = /^\s*\/?([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.*)$/.exec(line);
   if (match === null) return undefined;
-  return { key: match[1].toLowerCase(), value: (match[2] ?? match[3] ?? '').trim() };
+  const key = match[1].toLowerCase();
+  const rest = match[2].trim();
+  if (rest.startsWith('"')) {
+    let value = '';
+    let closed = false;
+    for (let i = 1; i < rest.length; i++) {
+      if (rest[i] === '"') {
+        if (rest[i + 1] === '"') { value += '"'; i++; continue; }
+        closed = true;
+        break;
+      }
+      value += rest[i];
+    }
+    return { key, value, open: !closed };
+  }
+  return { key, value: rest, open: false };
 }
 
 /**
@@ -104,6 +119,7 @@ export function parseGenBank(text) {
   let currentQualifier = undefined;
   let currentLocation = '';
   let locationOpen = false;
+  let qualifierOpen = false;
   let placed = false;
 
   /** Publish the current feature once its location can be placed. */
@@ -125,6 +141,7 @@ export function parseGenBank(text) {
     currentQualifier = undefined;
     currentLocation = '';
     locationOpen = false;
+    qualifierOpen = false;
     placed = false;
   };
 
@@ -162,7 +179,7 @@ export function parseGenBank(text) {
       // a qualifier continuation only, so the span silently stopped at the first
       // line and every downstream coordinate (map, batch table, feature counts)
       // sat on the wrong bases.
-      if (locationOpen && /^\s{21}[0-9()][0-9,().^<>?\s]*$/.test(line)) {
+      if (locationOpen && /^\s{21}\S/.test(line) && !/^\s{21}\//.test(line)) {
         currentLocation += line.trim();
         locationOpen = isLocationOpen(currentLocation);
         placeCurrentFeature();
@@ -172,14 +189,22 @@ export function parseGenBank(text) {
         const parsed = parseQualifier(line);
         if (parsed === undefined) continue;
         currentQualifier = { key: parsed.key, value: parsed.value };
+        qualifierOpen = parsed.open;
         if (currentFeature.qualifiers[currentQualifier.key] === undefined) {
           currentFeature.qualifiers[currentQualifier.key] = currentQualifier.value;
         }
         continue;
       }
       if (/^\s{21}[^\s/]/.test(line) && currentQualifier !== undefined && currentFeature !== undefined) {
-        // Continuation of a quoted qualifier value.
-        currentFeature.qualifiers[currentQualifier.key] += line.trim();
+        // Continuation of a quoted qualifier value. GenBank removes the line
+        // break and its indentation; the words on either side are separated by
+        // a space. The opening quote can be on the first line and the closing
+        // quote on a later continuation line.
+        let text = line.trim();
+        let closes = false;
+        if (qualifierOpen && text.endsWith('"')) { text = text.slice(0, -1); closes = true; }
+        currentFeature.qualifiers[currentQualifier.key] += ' ' + text.replaceAll('""', '"');
+        if (closes) qualifierOpen = false;
         continue;
       }
       continue;

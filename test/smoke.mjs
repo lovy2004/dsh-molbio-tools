@@ -651,6 +651,26 @@ function makeTemplate(n, seed = 42) {
   const manyParts = Array.from({ length: 130000 }, (_, index) => `${index + 1}..${index + 2}`).join(',');
   const bigJoin = await run('molbio_parse_genbank', { genbank: record(`join(${manyParts})`, 'big') });
   assert.deepEqual([bigJoin.features[0].start, bigJoin.features[0].end], [1, 130001], 'a very large join() is still a span');
+
+  // Quoted qualifier values wrap: continuation words join with a space and the
+  // closing quote is stripped. The first location continuation starts with
+  // "complement(" (a letter), which the old numeric-only location regex skipped.
+  const wrappedRecord = [
+    'LOCUS       WRAPPED                120 bp    DNA     linear   SYN 01-JAN-2024',
+    'FEATURES             Location/Qualifiers',
+    '     CDS             join(complement(1..10,50..60),',
+    '                     complement(70..80),90..100)',
+    '                     /note="This is a long note that',
+    '                     wraps to the next line."',
+    '                     /product="green fluorescent protein"',
+    'ORIGIN',
+    `        1 ${'a'.repeat(120)}`,
+    '//',
+  ].join('\n');
+  const wrappedOut = await run('molbio_parse_genbank', { genbank: wrappedRecord });
+  assert.deepEqual([wrappedOut.features[0].start, wrappedOut.features[0].end], [1, 100], 'the letter-leading location continuation is kept');
+  assert.equal(wrappedOut.features[0].label, 'green fluorescent protein');
+  assert.equal(wrappedOut.features[0].note, 'This is a long note that wraps to the next line.', 'wrapped quoted qualifier joins with a space and drops its quotes');
 }
 
 // ── plasmid map ─────────────────────────────────────────────────────────────
