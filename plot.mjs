@@ -141,7 +141,9 @@ export function renderBarChart({ title, x_label, y_label, labels, values, errors
   const barWidth = Math.max(6, Math.min(48, slot * 0.6));
   for (let i = 0; i < vals.length; i++) {
     const cx = MARGIN.left + slot * i + slot / 2;
-    const yTop = yOf(Math.max(0, vals[i]));
+    // yOf(value) is the bar's signed end. Clamping negatives to 0 drew a 1 px
+    // sliver at the baseline while the y axis extended below zero to fit them.
+    const yTop = yOf(vals[i]);
     const yBase = yOf(0);
     parts.push(`<rect x="${(cx - barWidth / 2).toFixed(2)}" y="${Math.min(yTop, yBase).toFixed(2)}" width="${barWidth.toFixed(2)}" height="${Math.max(1, Math.abs(yBase - yTop)).toFixed(2)}" fill="#4a7dd8" rx="2"/>`);
     if (errs !== undefined && errs[i] > 0) {

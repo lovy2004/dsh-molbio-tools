@@ -1350,6 +1350,14 @@ function makeTemplate(n, seed = 42) {
   const scatterSvg = memFs.files.get(scatter.plot_path).toString('utf8');
   assert.ok(scatterSvg.includes('<circle'));
   assert.ok(scatterSvg.includes('#c73a3a'));
+
+  // Negative bars extend DOWN from zero, not one pixel up from the baseline.
+  const negativeBar = await run('molbio_plot', { kind: 'bar', output_path: at('neg-bar.svg'), labels: ['neg', 'pos'], values: [-5, 3] });
+  const negativeSvg = memFs.files.get(negativeBar.plot_path).toString('utf8');
+  const negativeRects = [...negativeSvg.matchAll(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)" fill="#4a7dd8"/g)];
+  assert.equal(negativeRects.length, 2);
+  assert.ok(Number(negativeRects[0][2]) > 50, 'the negative bar has real height');
+  assert.ok(Number(negativeRects[0][1]) > Number(negativeRects[1][1]), 'the negative bar starts below the zero baseline, unlike the positive bar');
 }
 
 // ── sequence analysis and records (batch 3) ────────────────────────────────
