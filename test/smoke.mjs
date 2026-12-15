@@ -1196,6 +1196,45 @@ function makeTemplate(n, seed = 42) {
   const frameShift = await verify('aa_del1');
   assert.equal(frameShift.aa_changes.some((c) => c.kind === 'frameshift'), true);
   assert.equal(frameShift.aa_changes.some((c) => c.kind === 'in_frame_deletion'), false);
+
+  // A 3 bp deletion split by repeated T bases (differences at ref 4,5,7) is
+  // still ONE net in-frame deletion, not two frameshifts. Consequence fields are
+  // re-derived from the aligned mutated CDS: TTT -> TGG (F -> W).
+  writeTrace('aa_del_split', reference.slice(0, 4) + reference.slice(7));
+  const splitDel = await verify('aa_del_split');
+  assert.equal(splitDel.aa_changes.length, 1);
+  assert.equal(splitDel.aa_changes[0].kind, 'in_frame_deletion');
+  assert.equal(splitDel.aa_changes[0].length, 3);
+  assert.equal(splitDel.aa_changes[0].codon_before, 'TTT');
+  assert.equal(splitDel.aa_changes[0].codon_after, 'TGG');
+  assert.equal(splitDel.aa_changes[0].aa_after, 'W');
+
+  // Insertions used to be filtered out of aa_changes entirely. A 1 bp
+  // insertion is a frameshift; a 3 bp insertion is an in-frame insertion.
+  const longerReference = reference + 'AAAAA';
+  const verifyLong = (label) => run('molbio_verify_sanger', { trace_path: at(`${label}.seq`), reference: longerReference, cds_start: 1, cds_end: 12 });
+  writeTrace('aa_ins1', reference.slice(0, 8) + 'A' + reference.slice(8));
+  const ins1 = await verifyLong('aa_ins1');
+  assert.equal(ins1.aa_changes.length, 1);
+  assert.equal(ins1.aa_changes[0].kind, 'frameshift');
+  assert.equal(ins1.aa_changes[0].length, 1);
+  writeTrace('aa_ins3', reference.slice(0, 8) + 'AAA' + reference.slice(8));
+  const ins3 = await verifyLong('aa_ins3');
+  assert.equal(ins3.aa_changes.length, 1);
+  assert.equal(ins3.aa_changes[0].kind, 'in_frame_insertion');
+  assert.equal(ins3.aa_changes[0].length, 3);
+
+  // A 3 bp deletion that crosses a codon boundary must still yield a full
+  // 3-base codon_after and a real amino acid (old: codon_after 'AC', aa_after '').
+  const crossReference = 'ATGAAACCCGGGTTT' + 'A'.repeat(30);
+  writeTrace('aa_del_cross', crossReference.slice(0, 4) + crossReference.slice(7));
+  const crossDel = await run('molbio_verify_sanger', { trace_path: at('aa_del_cross.seq'), reference: crossReference, cds_start: 1, cds_end: 15 });
+  const crossChange = crossDel.aa_changes[0];
+  assert.equal(crossChange.kind, 'in_frame_deletion');
+  assert.equal(crossChange.length, 3);
+  assert.equal(crossChange.codon_before, 'AAA');
+  assert.equal(crossChange.codon_after, 'ACC');
+  assert.equal(crossChange.aa_after, 'T');
 }
 
 {

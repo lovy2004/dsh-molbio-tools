@@ -157,9 +157,84 @@ const AA_CHANGE_LIMIT = 50;
  *   the cap cut the list short — a capped list that does not say so reads as
  *   "these are all the consequences".
  */
-function aaConsequences(reference, differences, cdsStart, cdsEnd) {
-  const out = [];
+function mutatedCdsFromAlignment(reference, alignment, cdsStart, cdsEnd) {
+  if (alignment === undefined || alignment.wraps_origin === true) return undefined;
+  const start0 = cdsStart - 1;
+  if (alignment.b_start > start0 || alignment.b_end < cdsEnd) return undefined;
+  let bPosition = alignment.b_start;
+  let cds = '';
+  for (let i = 0; i < alignment.b_aligned.length; i++) {
+    const b = alignment.b_aligned[i];
+    const a = alignment.a_aligned[i];
+    if (b === '-') {
+      if (bPosition > start0 && bPosition <= cdsEnd) cds += a;
+    } else {
+      if (bPosition >= start0 && bPosition < cdsEnd) cds += a === '-' ? '' : a;
+      bPosition++;
+    }
+  }
+  return cds;
+}
+
+function isSimpleCodonDeletion(inside, inserted, cdsStart) {
+  if (inserted.length > 0 || inside.length === 0) return false;
+  if (!inside.every((d) => d.kind === 'deletion')) return false;
+  if ((inside[0].ref_pos - cdsStart) % 3 !== 0) return false;
+  if (inside.length % 3 !== 0) return false;
+  for (let i = 1; i < inside.length; i++) {
+    if (inside[i].ref_pos !== inside[i - 1].ref_pos + 1) return false;
+  }
+  return true;
+}
+
+function aaConsequences(reference, differences, cdsStart, cdsEnd, alignment) {
   const inside = differences.filter((d) => d.kind !== 'insertion' && d.ref_pos >= cdsStart && d.ref_pos <= cdsEnd);
+  const inserted = differences.filter((d) => d.kind === 'insertion' && d.ref_pos >= cdsStart && d.ref_pos <= cdsEnd);
+  const hasIndel = inserted.length > 0 || inside.some((d) => d.kind === 'deletion');
+  // Indels are classified from the actual mutated CDS. The old per-difference
+  // loop dropped every insertion, and for a deletion crossing a codon boundary
+  // it produced a 2-base codon_after. A deletion split over several repeated
+  // bases could be reported as two frameshifts even when the net change is 3 bp.
+  // The simple aligned-codon deletion keeps the historical compact fields.
+  if (hasIndel && !isSimpleCodonDeletion(inside, inserted, cdsStart)) {
+    const mutatedCds = mutatedCdsFromAlignment(reference, alignment, cdsStart, cdsEnd);
+    if (mutatedCds !== undefined) {
+      const referenceCds = reference.slice(cdsStart - 1, cdsEnd);
+      const delta = mutatedCds.length - referenceCds.length;
+      const first = [...inside, ...inserted].reduce((lowest, d) => Math.min(lowest, d.ref_pos), Infinity);
+      if (delta % 3 !== 0) {
+        return {
+          changes: [{
+            ref_pos: first,
+            kind: 'frameshift',
+            length: Math.abs(delta),
+            note: `${Math.abs(delta)} bp ${delta < 0 ? 'deletion' : 'insertion'} is not a multiple of 3 and shifts the reading frame`,
+          }],
+          truncated: false,
+        };
+      }
+      if (delta !== 0) {
+        const codonIndex = Math.floor((first - cdsStart) / 3);
+        const windowStart = cdsStart - 1 + codonIndex * 3;
+        const before = reference.slice(windowStart, windowStart + 3);
+        const after = mutatedCds.slice(codonIndex * 3, codonIndex * 3 + 3);
+        return {
+          changes: [{
+            ref_pos: first,
+            kind: delta < 0 ? 'in_frame_deletion' : 'in_frame_insertion',
+            length: Math.abs(delta),
+            codon_before: before,
+            codon_after: after,
+            aa_before: translateWindow(before),
+            aa_after: translateWindow(after),
+            note: `${Math.abs(delta)} bp ${delta < 0 ? 'deletion' : 'insertion'} is a multiple of 3; the reading frame is preserved`,
+          }],
+          truncated: false,
+        };
+      }
+    }
+  }
+  const out = [];
   let i = 0;
   while (i < inside.length && out.length < AA_CHANGE_LIMIT) {
     const d = inside[i];
@@ -224,6 +299,7 @@ function aaConsequences(reference, differences, cdsStart, cdsEnd) {
   return { changes: out, truncated: i < inside.length };
 }
 
+
 function codonToAa(codon) {
   return CODON_TABLE.standard[codon] ?? 'X';
 }
@@ -249,7 +325,7 @@ export function verifySanger({ traceBases, traceQualities, reference, circular =
   else verdict = 'differences_found';
 
   const aaChanges = cdsStart !== undefined && cdsEnd !== undefined
-    ? aaConsequences(reference, differences, cdsStart, cdsEnd)
+    ? aaConsequences(reference, differences, cdsStart, cdsEnd, alignment)
     : undefined;
 
   const qualityMean = traceQualities === undefined || traceQualities.length === 0

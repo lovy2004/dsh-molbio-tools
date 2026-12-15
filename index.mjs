@@ -3705,7 +3705,7 @@ const verifySangerTool = (ctx) => define({
           required: ['ref_pos', 'kind'],
           properties: {
             ref_pos: { type: 'integer' },
-            kind: { type: 'string', enum: ['silent', 'missense', 'stop_codon_change', 'frameshift', 'in_frame_deletion'] },
+            kind: { type: 'string', enum: ['silent', 'missense', 'stop_codon_change', 'frameshift', 'in_frame_deletion', 'in_frame_insertion'] },
             length: { type: 'integer' },
             codon_before: { type: 'string' },
             codon_after: { type: 'string' },
@@ -3745,6 +3745,7 @@ const verifySangerTool = (ctx) => define({
       for (const change of value.aa_changes) {
         if (change.kind === 'frameshift') lines.push(`  @${change.ref_pos}: frameshift (${change.note})`);
         else if (change.kind === 'in_frame_deletion') lines.push(`  @${change.ref_pos}: in-frame deletion of ${change.length} bp (${change.deleted_bases ?? ''} removed; aa ${change.aa_before ?? ''} deleted)`);
+        else if (change.kind === 'in_frame_insertion') lines.push(`  @${change.ref_pos}: in-frame insertion of ${change.length} bp (${change.codon_before ?? ''}→${change.codon_after ?? ''}; aa ${change.aa_after ?? ''})`);
         else lines.push(`  @${change.ref_pos}: ${change.kind} ${change.aa_before}${change.aa_before === change.aa_after ? '' : '→' + change.aa_after} (${change.codon_before}→${change.codon_after})`);
       }
       if (value.aa_changes_truncated === true) lines.push(`  … more consequences exist than the ${value.aa_changes.length} listed above (the list is capped)`);
