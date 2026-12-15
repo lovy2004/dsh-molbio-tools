@@ -1416,6 +1416,13 @@ function makeTemplate(n, seed = 42) {
   const amb = await run('molbio_conservation', { alignment: ['A', 'C', 'G'] });
   assert.equal(amb.consensus, 'V');
   assert.deepEqual(amb.per_column[0], { column: 1, consensus: 'V', identity: 0.333, conservation: 0.208 });
+  // Ambiguity codes are spread over the bases they represent for entropy.
+  // Adding a count of N to every base gave fractions summing to 4 and an
+  // all-N column earned the perfect score 1.
+  const allN = await run('molbio_conservation', { alignment: ['N', 'N'] });
+  assert.equal(allN.per_column[0].conservation, 0, 'all-N has maximal entropy, not perfect conservation');
+  const aR = await run('molbio_conservation', { alignment: ['A', 'R'] });
+  assert.equal(aR.per_column[0].conservation, 0.594, 'A + R expands to .75 A / .25 G → 1 - H/2 = .594');
 
   // FASTA input + aligned-FASTA output
   memFs.files.set(at('msa.fa'), '>a1\nACGTACGT\n>a2\nACGTTCGT\n');

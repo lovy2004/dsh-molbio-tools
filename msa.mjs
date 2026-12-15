@@ -66,6 +66,19 @@ for (let k = 0; k < SYMBOLS.length; k++) SYMBOL_INDEX[SYMBOLS[k]] = k;
 
 const NEG_INF = -1_000_000_000;
 const SYMBOL_COUNT = SYMBOLS.length;
+// How many bases each IUPAC symbol represents (N=4, R=2, ...). Ambiguity
+// codes are spread evenly over their bases for entropy; the old code added the
+// whole count to every base it covers, so fractions summed above 1 and an
+// all-N column scored as perfectly conserved.
+const SYMBOL_BASE_COUNT = SYMBOLS.map((symbol) => {
+  let mask = IUPAC_MASKS[symbol];
+  let count = 0;
+  while (mask > 0) {
+    count += mask & 1;
+    mask >>= 1;
+  }
+  return count;
+});
 
 // ── input normalisation ─────────────────────────────────────────────────────
 
@@ -489,7 +502,7 @@ export function conservationAnalysis(rows, threshold = 0.8) {
         const mask = BASE_INDEX[base];
         let count = 0;
         for (let s = 0; s < SYMBOL_COUNT; s++) {
-          if (counts[s] > 0 && (IUPAC_MASKS[SYMBOLS[s]] & (1 << mask)) !== 0) count += counts[s];
+          if (counts[s] > 0 && (IUPAC_MASKS[SYMBOLS[s]] & (1 << mask)) !== 0) count += counts[s] / SYMBOL_BASE_COUNT[s];
         }
         if (count === 0) continue;
         const frac = count / residues;
