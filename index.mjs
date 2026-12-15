@@ -311,9 +311,13 @@ function imageNote(value) {
   return '';
 }
 
-/** Text for a PNG file written by png_path (empty when none was requested). */
+/** Text for a PNG file written by png_path, plus any rasterizer warnings. */
 function pngPathNote(value) {
-  return typeof value?.png_path === 'string' && value.png_path !== '' ? `\nPNG written to ${value.png_path}.` : '';
+  const written = typeof value?.png_path === 'string' && value.png_path !== '' ? `\nPNG written to ${value.png_path}.` : '';
+  const warnings = Array.isArray(value?.raster_warnings) && value.raster_warnings.length > 0
+    ? `\nPNG rasterizer warnings: ${value.raster_warnings.join('; ')}.`
+    : '';
+  return written + warnings;
 }
 
 // ── opt-in image attachment (v18) ───────────────────────────────────────────
@@ -338,7 +342,7 @@ const PICTURE_OUTPUT_PARAMS = {
   },
   png_path: {
     type: 'string',
-    description: 'Optional PNG output path in the session workspace: the same picture is rasterized and written through the harness binary-write seam (DSH 0.3.0-rc.1+). Default off; a failed PNG write fails the call. On tools that normally draw only when a path is given, png_path also triggers the drawing.',
+    description: 'Optional PNG output path in the session workspace: the same picture is rasterized and written through the harness binary-write seam (DSH 0.3.0-rc.1+). Default off; a failed PNG write fails the call. On tools that normally draw only when a path is given, png_path also triggers the drawing. Missing glyphs or SVG constructs the rasterizer cannot draw are reported in raster_warnings.',
   },
 };
 
@@ -388,10 +392,21 @@ async function withPictureOutputs(ctx, exec, args, svg, name) {
     }
   };
   const result = {};
+  const recordRasterWarnings = (rasterResult) => {
+    const warnings = [];
+    if (Array.isArray(rasterResult.missing_glyphs) && rasterResult.missing_glyphs.length > 0) {
+      warnings.push(`missing glyphs: ${rasterResult.missing_glyphs.join(' ')}`);
+    }
+    if (Array.isArray(rasterResult.unsupported) && rasterResult.unsupported.length > 0) {
+      warnings.push(`unsupported SVG: ${rasterResult.unsupported.join('; ')}`);
+    }
+    if (warnings.length > 0) result.raster_warnings = warnings;
+  };
   if (wantsPng) {
     let png;
     try {
       png = rasterize();
+      recordRasterWarnings(png);
     } catch (error) {
       throw new MolbioInputError(`could not rasterize PNG for ${args.png_path}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -431,6 +446,7 @@ async function withPictureOutputs(ctx, exec, args, svg, name) {
     let rasterForAttachment;
     try {
       rasterForAttachment = rasterize();
+      recordRasterWarnings(rasterForAttachment);
     } catch (error) {
       result.image_note = `the rasterizer could not render this SVG: ${error instanceof Error ? error.message : String(error)}`;
       return result;
@@ -2366,6 +2382,7 @@ const plasmidMapTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -2582,6 +2599,7 @@ const plasmidMapFileTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -3200,6 +3218,7 @@ const cloneSimulateTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -3387,6 +3406,7 @@ const goldenGateTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -3872,6 +3892,7 @@ const proteinChargeTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -3935,6 +3956,7 @@ const dotplotTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -4138,6 +4160,7 @@ const helicalWheelTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -4241,6 +4264,7 @@ const hydropathyTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -4310,6 +4334,7 @@ const qpcrEfficiencyTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -4497,6 +4522,7 @@ const plotTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -4807,6 +4833,7 @@ const virtualGelTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -5357,6 +5384,7 @@ const sequenceLogoTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -5567,6 +5595,7 @@ const grnaDesignTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -6539,6 +6568,7 @@ const pcrSimulateTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -6709,6 +6739,7 @@ const gcCompositionTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -6963,6 +6994,7 @@ const fastqQcTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -7512,6 +7544,7 @@ const phylogeneticTreeTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
     },
   },
   render(value) {
@@ -8542,6 +8575,7 @@ const signalPeptideTool = (ctx) => define({
       png_path: { type: 'string' },
       image: ATTACHED_IMAGE_SCHEMA,
       image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
       notes: { type: 'array', items: { type: 'string' } },
     },
   },

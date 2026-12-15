@@ -2693,6 +2693,14 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   assert.ok(aGlyph !== null, 'the frequency logo has an A glyph');
   assert.ok(Number(aGlyph[1]) < 260, 'frequency letters stack to 1.0, not to the 0.154-bit information content');
 
+  // The rasterizer reports missing glyphs / unsupported SVG instead of silently
+  // drawing a blank where the text was. png_path now returns those warnings and
+  // the rendered text repeats them.
+  const cjkLogo = await run('molbio_sequence_logo', { alignment: rows, title: '质粒 A', output_path: at('cjk-logo.svg'), png_path: at('cjk-logo.png') });
+  assert.ok(Array.isArray(cjkLogo.raster_warnings) && cjkLogo.raster_warnings.some((warning) => warning.includes('missing glyphs')), 'missing-glyph rasterizer warnings are surfaced');
+  const cjkBlocks = registered.find((tool) => tool.name === 'molbio_sequence_logo').output.render({}, cjkLogo);
+  assert.ok(cjkBlocks[0].text.includes('PNG rasterizer warnings'), 'the rendered text carries the warning too');
+
   // Gaps: frequencies use residues only, and the gap column is reported.
   const gapped = await run('molbio_sequence_logo', { alignment: ['AC-G', 'AC-G', 'ACGG', 'ACTG'] });
   assert.equal(gapped.gap_columns, 1);
