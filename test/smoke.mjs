@@ -445,6 +445,10 @@ function makeTemplate(n, seed = 42) {
   await assert.rejects(() => run('molbio_design_primers', { template, mispriming_3prime_bases: 5 }), /mispriming_3prime_bases/);
   await assert.rejects(() => run('molbio_design_primers', { template, mispriming_max_mismatches: 3 }), /mispriming_max_mismatches/);
   await assert.rejects(() => run('molbio_design_primers', { template, mispriming_max_sites: 21 }), /mispriming_max_sites/);
+  await assert.rejects(
+    () => run('molbio_design_primers', { template: 'ACGT'.repeat(1251) }),
+    /primer design scans 5004 bp; the limit is 5000 bp/,
+  );
 }
 
 // ── render path ─────────────────────────────────────────────────────────────

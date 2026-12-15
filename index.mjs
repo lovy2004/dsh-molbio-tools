@@ -1316,7 +1316,7 @@ const designPrimersTool = define({
     type: 'object',
     required: ['template'],
     properties: {
-      template: requiredString('Template sequence to design primers on (IUPAC).'),
+      template: requiredString('Template sequence to design primers on (IUPAC; the scanned window is at most 5000 bp — use region_start/region_end on larger templates).'),
       region_start: { type: 'integer', description: '1-based start of the region the amplicon must lie in (default 1).' },
       region_end: { type: 'integer', description: '1-based end of the region (default template end).' },
       primer_len_min: { type: 'integer', description: 'Minimum primer length (default 18).' },

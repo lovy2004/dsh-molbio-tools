@@ -27,7 +27,6 @@ import {
   enzymePattern,
   enzymesMissingBufferData,
   methylationImpact,
-  methylationSites,
   normalizeSequence,
   sharedBuffers,
 } from './lib.mjs';
@@ -78,7 +77,7 @@ export function analyzeMethylation(rawSequence, rawOptions = {}) {
   const circular = rawOptions.circular === true;
 
   const impact = methylationImpact(sequence, enabled, { marks });
-  const sites = methylationSites(sequence, marks);
+  const sites = impact.sites;
   const byMark = {};
   for (const mark of marks) byMark[mark] = sites.filter((site) => site.mark === mark).length;
 

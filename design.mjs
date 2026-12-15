@@ -66,6 +66,9 @@ import {
   selfEndScore,
 } from './lib.mjs';
 
+/** Largest primer-design window (bp) one call may scan; narrow with region_start/region_end. */
+export const MAX_PRIMER_SCAN_BP = 5000;
+
 // Design-time PCR conditions for the NN Tm model. v13: these are the DEFAULT
 // salt/concentration knobs; resolveDesignOptions validates user overrides and
 // derives per-call `tmOpts`/`ctMolar` on the options object. The constants
@@ -734,6 +737,10 @@ export function designPrimers(rawTemplate, rawOptions) {
   const template = normalizeSequence(rawTemplate);
   if (template.length < 24) throw new MolbioInputError(`template is too short for primer design (${template.length} bases; need >= 24)`);
   const opts = resolveDesignOptions(rawOptions);
+  const windowBp = (opts.regionEnd ?? template.length) - (opts.regionStart ?? 1) + 1;
+  if (windowBp > MAX_PRIMER_SCAN_BP) {
+    throw new MolbioInputError(`primer design scans ${windowBp} bp; the limit is ${MAX_PRIMER_SCAN_BP} bp — pass region_start/region_end to narrow the window`);
+  }
   const pairs = designPrimerPairs(template, opts);
   return { pairs, opts };
 }

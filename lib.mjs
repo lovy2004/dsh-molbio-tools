@@ -1439,9 +1439,37 @@ export function enzymesMissingBufferData(names) {
 export function methylationSites(seq, marks = Object.keys(METHYLATION_SITES)) {
   const out = [];
   const rc = reverseComplement(seq);
+  const enzymeNames = Object.keys(ENZYMES);
+  // Build the per-mark enzyme subset and the per-enzyme hit list ONCE. The old
+  // loop re-ran findAllMatches for every (mark site x sensitive enzyme), a
+  // quadratic rescan: 1440 bp took 230 ms and grew ~4x per doubling.
+  const sensitiveByMark = new Map();
+  for (const mark of marks) {
+    if (METHYLATION_SITES[mark] === undefined) throw new MolbioInputError(`unknown methylation mark ${JSON.stringify(mark)}; available: ${Object.keys(METHYLATION_SITES).join(', ')}`);
+    sensitiveByMark.set(mark, enzymeNames.filter((name) => {
+      const sensitivity = METHYLATION_SENSITIVITY[name];
+      if (sensitivity === undefined) return false;
+      return (sensitivity.blocked ?? []).includes(mark) || (sensitivity.sensitive ?? []).includes(mark);
+    }));
+  }
+  const hitCache = new Map();
+  const hitsOf = (name) => {
+    let cached = hitCache.get(name);
+    if (cached === undefined) {
+      const pattern = enzymePattern(name).pattern;
+      cached = {
+        pattern,
+        starts: [
+          ...findAllMatches(seq, pattern).map((hit) => hit.start),
+          ...findAllMatches(seq, reverseComplement(pattern)).map((hit) => hit.start),
+        ],
+      };
+      hitCache.set(name, cached);
+    }
+    return cached;
+  };
   for (const mark of marks) {
     const definition = METHYLATION_SITES[mark];
-    if (definition === undefined) throw new MolbioInputError(`unknown methylation mark ${JSON.stringify(mark)}; available: ${Object.keys(METHYLATION_SITES).join(', ')}`);
     const found = [];
     for (const hit of findAllMatches(seq, definition.site)) {
       found.push({ strand: 'top', start: hit.start, sequence: hit.sequence, span: [hit.start, hit.end] });
@@ -1455,18 +1483,14 @@ export function methylationSites(seq, marks = Object.keys(METHYLATION_SITES)) {
       }
     }
     found.sort((a, b) => a.start - b.start || (a.strand === 'top' ? -1 : 1));
+    const sensitiveNames = sensitiveByMark.get(mark);
     for (const site of found) {
       const overlapping = [];
-      for (const name of Object.keys(ENZYMES)) {
-        const sensitivity = METHYLATION_SENSITIVITY[name];
-        if (sensitivity === undefined) continue;
-        const marks_ = [...(sensitivity.blocked ?? []), ...(sensitivity.sensitive ?? [])];
-        if (!marks_.includes(mark)) continue;
+      for (const name of sensitiveNames) {
         // Recognition-event overlap, not "cut position overlap": what matters is
         // whether the methylated base sits inside the enzyme's own site.
-        const pattern = enzymePattern(name).pattern;
-        const hits = [...findAllMatches(seq, pattern).map((hit) => hit.start), ...findAllMatches(seq, reverseComplement(pattern)).map((hit) => hit.start)];
-        if (hits.some((start) => start <= site.span[1] && start + pattern.length - 1 >= site.span[0])) {
+        const { pattern, starts } = hitsOf(name);
+        if (starts.some((start) => start <= site.span[1] && start + pattern.length - 1 >= site.span[0])) {
           overlapping.push(name);
         }
       }
