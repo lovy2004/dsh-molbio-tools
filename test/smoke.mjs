@@ -2898,6 +2898,17 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   assert.equal(found13b.pfs_ok, true);
   assert.equal(found13b.tm_celsius, null);
 
+  // Reverse-strand PFS windows are read outward in the guide's orientation:
+  // for a top-strand reverse protospacer at s..s+L-1, the 3' PFS is
+  // RC(top[s-3..s-1]) (not a slice that includes the protospacer).
+  const { findProtospacers, CAS_FAMILIES } = await import('../crispr.mjs');
+  const pfsSeq = 'AAC' + 'GGGG' + 'T'.repeat(30) + 'C' + 'TTTT';
+  const reverseHits = findProtospacers(pfsSeq, { family: CAS_FAMILIES.cas13b, pamSide: 'none', guideLength: 30, targetStrand: 'reverse' });
+  const reverseHit = reverseHits.find((hit) => hit.start === 8);
+  assert.ok(reverseHit, 'the 30 nt reverse-strand window at top position 8 exists');
+  assert.equal(reverseHit.sequence, 'A'.repeat(30), 'the reverse guide is the reverse complement of the top-strand window');
+  assert.equal(reverseHit.pfs, 'G/CCC', '5-prime RC after the window / 3-prime RC of the three top bases before it');
+
   const cas13dGuide = 'ACGTACGTACGTACGTACGTAC';
   const cas13d = await run('molbio_grna_design', { sequence: `AAAA${cas13dGuide}CCCCCCCCCC`, cas_family: 'cas13d', check_off_target: false, max_guides: 10 });
   assert.equal(cas13d.cas_family, 'cas13d');

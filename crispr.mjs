@@ -228,15 +228,21 @@ function observedPfs(seq, start, guideLength, strand, pfs) {
   // strand, so its 5' flank is the top-strand base AFTER the protospacer and its
   // 3' flank is the top-strand base BEFORE it. Reading both through the same
   // reverse-complement helper is what keeps the two ends from being swapped.
-  const fiveTop = strand === 'forward' ? start - 1 : start + guideLength;
-  const threeTop = strand === 'forward' ? start + guideLength : start - 1;
+  const fiveLength = pfs.fivePrime === null ? 0 : pfs.fivePrime.length;
+  const threeLength = pfs.threePrime === null ? 0 : pfs.threePrime.length;
+  // Forward 5' flank ends where the protospacer starts; reverse 3' flank ends
+  // where the top-strand protospacer starts too (read outward, then RC). Using
+  // start-1 with a multi-base pattern read INTO the protospacer: the old
+  // reverse 3' PFS for Cas13b was 'AAT' instead of the top[-3:] RC 'TGT'.
+  const fiveTop = strand === 'forward' ? start - fiveLength : start + guideLength;
+  const threeTop = strand === 'forward' ? start + guideLength : start - threeLength;
   const read = (from, length) => {
     if (from < 0 || from + length > seq.length) return undefined;
     const top = seq.slice(from, from + length);
     return strand === 'forward' ? top : reverseComplement(top);
   };
-  const five = pfs.fivePrime === null ? '' : read(fiveTop, pfs.fivePrime.length) ?? '';
-  const three = pfs.threePrime === null ? '' : read(threeTop, pfs.threePrime.length) ?? '';
+  const five = pfs.fivePrime === null ? '' : read(fiveTop, fiveLength) ?? '';
+  const three = pfs.threePrime === null ? '' : read(threeTop, threeLength) ?? '';
   const okFive = pfs.fivePrime === null || (five !== '' && pamMatches(five, pfs.fivePrime));
   const okThree = pfs.threePrime === null || (three !== '' && pamMatches(three, pfs.threePrime));
   return { five, three, sequence: [five, three].filter((value) => value !== '').join('/'), ok: okFive && okThree };
