@@ -1938,22 +1938,25 @@ function makeTemplate(n, seed = 42) {
   assert.equal(protectedVariants.filter(inZone).length, 0, 'zone-protected generation must never offer a position inside the 3-prime zone');
   assert.ok(openVariants.filter(inZone).length > 0, 'zone tolerance must offer positions inside the 3-prime zone');
   assert.ok(openVariants.length > protectedVariants.length, 'opening the zone strictly adds candidate positions');
-  // Structural contract of a variant: `sequence` must be exactly the seed with
-  // the recorded offsets applied. An offset inside the seed is a substitution;
-  // an offset one past the end is the generator offering a base appended at the
-  // 3' terminal position — which `scanCandidates`/`evaluateSeq` then reject as a
-  // terminal mismatch, which is why every reported mismatch above satisfies
-  // distance_from_3prime >= 1. (Both forms are recorded here rather than
-  // asserted away, because "the generator offers it and the engine refuses it"
-  // is the actual division of responsibility.)
+  assert.equal(openVariants.filter((variant) => variant.offsets.some((offset) => offset.p >= seed.length - 1)).length, 0,
+    'the 3-prime terminal base is never substituted or appended, even when the zone is open');
+  assert.ok(openVariants.some((variant) => variant.offsets.some((offset) => offset.p === seed.length - 2)),
+    'the position before the terminal remains available inside the open zone');
+  // A 3-prime-zone mismatch cost 4 more than an otherwise equal far mismatch.
+  // (The penalty reader used the camelCase distanceFrom3Prime key, got
+  // undefined, and so the zone penalty was always zero.)
+  assert.equal(design.mismatchPenalty([{ distance_from_3prime: 1 }], 5), 12);
+  assert.equal(design.mismatchPenalty([{ distance_from_3prime: 10 }], 5), 8);
+  // Structural contract of a variant: sequence is the seed with the recorded
+  // 0-based offsets applied (all inside the seed now).
   for (const variant of [...protectedVariants, ...openVariants]) {
     for (const offset of variant.offsets) {
-      assert.ok(offset.p >= 0 && offset.p <= seed.length, `variant offset ${offset.p} must be an index into the seed or its terminal position`);
+      assert.ok(offset.p >= 0 && offset.p < seed.length, `variant offset ${offset.p} must be an index into the seed`);
     }
     const rebuilt = [...seed];
     for (const offset of variant.offsets) rebuilt[offset.p] = offset.base;
     assert.equal(variant.sequence, rebuilt.join(''), 'the variant sequence must be the seed with exactly its offsets applied');
-    assert.ok(variant.sequence.length === seed.length || variant.sequence.length === seed.length + 1, 'a variant is the seed, optionally with one appended terminal base');
+    assert.equal(variant.sequence.length, seed.length, 'a variant stays the seed length');
   }
 }
 

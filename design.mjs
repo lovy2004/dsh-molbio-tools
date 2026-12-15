@@ -196,6 +196,7 @@ export function mismatchVariants(seed, k, opts, failure) {
   // repair this window's failure. Positions are ordered 5' first.
   const moves = [];
   const addMoves = (p, bases) => {
+    if (p < 0 || p >= len - 1) return; // the 3'-terminal base is never substituted
     if (p >= zoneFrom && max3PrimeMismatches < 1) return;
     moves.push({ p, zone: p >= zoneFrom, bases: bases.filter((b) => b !== seed[p]) });
   };
@@ -205,9 +206,11 @@ export function mismatchVariants(seed, k, opts, failure) {
     // evenly-spread splits (the minimal-substitution repair) are tried first
     // within the per-window evaluation budget.
     for (const run of findRuns(seed, opts.maxRun + 1)) {
-      const center = run.start + run.count / 2;
+      // findRuns.start is 1-based; positions below are 0-based.
+      const runStart = run.start - 1;
+      const center = runStart + run.count / 2;
       const positions = [];
-      for (let i = run.start; i < run.start + run.count; i++) positions.push(i);
+      for (let i = runStart; i < runStart + run.count; i++) positions.push(i);
       positions.sort((a, b) => Math.abs(a - center) - Math.abs(b - center) || a - b);
       for (const i of positions) {
         addMoves(i, ['A', 'C', 'G', 'T']);
@@ -365,8 +368,8 @@ function mismatchReport(candidate, template, anchorStart, isReverse) {
  * outranks a mismatched one, while a window with NO exact rescue can still
  * surface a mismatched candidate.
  */
-function mismatchPenalty(offsets, zone) {
-  return offsets.reduce((sum, m) => sum + 8 + (m.distanceFrom3Prime <= zone ? 4 : 0), 0);
+export function mismatchPenalty(offsets, zone) {
+  return offsets.reduce((sum, m) => sum + 8 + (m.distance_from_3prime <= zone ? 4 : 0), 0);
 }
 
 // ── mispriming check (non-specific 3' annealing on the template) ────────────
