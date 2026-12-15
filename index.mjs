@@ -3676,6 +3676,7 @@ const verifySangerTool = (ctx) => define({
         properties: {
           start: { type: 'integer' },
           end: { type: 'integer' },
+          wraps_origin: { type: 'boolean', description: 'true when the aligned span crosses the origin: it runs from start to reference_length and then 1 to end.' },
         },
       },
       identity_percent: { type: 'number' },
@@ -3719,11 +3720,14 @@ const verifySangerTool = (ctx) => define({
     },
   },
   render(value) {
+    const spanLength = value.aligned_span.wraps_origin === true
+      ? value.reference_length - value.aligned_span.start + 1 + value.aligned_span.end
+      : value.aligned_span.end - value.aligned_span.start + 1;
     const lines = [
       `verdict: ${value.verdict}`,
-      `aligned ${value.aligned_span.start}-${value.aligned_span.end} of ${value.reference_length} bp reference; identity ${value.identity_percent}%`,
-      ...value.aligned_span.end - value.aligned_span.start + 1 < value.reference_length
-        ? [`note: the aligned window is ${value.aligned_span.end - value.aligned_span.start + 1} of ${value.reference_length} bp — a PARTIAL window, not a whole-molecule comparison`]
+      `aligned ${value.aligned_span.start}-${value.aligned_span.end}${value.aligned_span.wraps_origin === true ? ' (wraps origin)' : ''} of ${value.reference_length} bp reference; identity ${value.identity_percent}%`,
+      ...spanLength < value.reference_length
+        ? [`note: the aligned window is ${spanLength} of ${value.reference_length} bp — a PARTIAL window, not a whole-molecule comparison`]
         : [],
       ...value.trace_length === value.reference_length
         ? ['note: the trace is as long as the reference — if this is a whole molecule rather than a read, use molbio_align']

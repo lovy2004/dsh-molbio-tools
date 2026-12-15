@@ -988,6 +988,24 @@ function makeTemplate(n, seed = 42) {
   assert.equal(circular.verdict, 'match');
   assert.ok(circular.differences.length === 0);
 
+  // A >600 bp circular reference (longer than the anchor window): the 21-mer
+  // probe is found in both copies of the doubled reference. Taking only the
+  // first occurrence clipped this 120 bp read to its 60 bp suffix and still
+  // called it match. It must align end to end, wrap the span, and reveal a
+  // mutation in the pre-origin half.
+  const longReference = makeTemplate(5000, 77);
+  const originSpanning = longReference.slice(4940) + longReference.slice(0, 60);
+  memFs.files.set(at('span-long.seq'), `>spanlong\n${originSpanning}\n`);
+  const longMatch = await run('molbio_verify_sanger', { trace_path: at('span-long.seq'), reference: longReference });
+  assert.equal(longMatch.verdict, 'match');
+  assert.equal(longMatch.identity_percent, 100);
+  assert.deepEqual(longMatch.aligned_span, { start: 4941, end: 60, wraps_origin: true });
+  const mutatedSpan = originSpanning.slice(0, 10) + (originSpanning[10] === 'A' ? 'C' : 'A') + originSpanning.slice(11);
+  memFs.files.set(at('span-long-mut.seq'), `>spanlongmut\n${mutatedSpan}\n`);
+  const longMutated = await run('molbio_verify_sanger', { trace_path: at('span-long-mut.seq'), reference: longReference });
+  assert.equal(longMutated.verdict, 'differences_found', 'the pre-origin mutation is no longer dropped');
+  assert.ok(longMutated.differences.some((difference) => difference.ref_pos === 4951));
+
   // PBAS2 with leading padding. The base string used to be `.trim()`ed while the
   // quality array was not, which shifted every quality by one — and the low
   // quality filter and the verdict are computed from exactly those numbers. The

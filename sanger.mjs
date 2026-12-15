@@ -260,7 +260,7 @@ export function verifySanger({ traceBases, traceQualities, reference, circular =
     verdict,
     trace_length: traceBases.length,
     reference_length: reference.length,
-    aligned_span: { start: alignment.b_start + 1, end: alignment.b_end },
+    aligned_span: { start: alignment.b_start + 1, end: alignment.b_end, wraps_origin: alignment.wraps_origin === true },
     identity_percent: alignment.identity_percent,
     differences,
     ...qualityMean !== undefined ? { quality_mean: qualityMean } : {},

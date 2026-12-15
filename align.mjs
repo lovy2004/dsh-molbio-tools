@@ -153,30 +153,46 @@ export function smithWaterman(a, b, { match = 2, mismatch = -2, gap = -1 } = {})
 }
 
 /**
- * Find an exact 21-mer anchor of `trace` inside `reference` and return a
- * window around it; falls back to the whole reference. Keeps alignment fast
- * for kb-scale references.
+ * Every anchor window for one trace. A probe can occur more than once (a
+ * doubled circular reference always repeats every probe; a repeat family can
+ * also be present), so all occurrences must be candidate windows: taking only
+ * the first occurrence clipped origin-spanning reads to the copy that did not
+ * cover the read's beginning. Callers score each window and keep the best.
  */
-export function anchorWindow(trace, reference, { k = 21, window = 600 } = {}) {
-  if (trace.length < k) return { start: 0, end: reference.length, found: false, offset: 0 };
+function anchorWindows(trace, reference, { k = 21, window = 600, limit = 48 } = {}) {
+  const fallback = [{ start: 0, end: reference.length, found: false, offset: 0 }];
+  if (trace.length < k) return fallback;
   const probes = [];
   for (const frac of [0.5, 0.3, 0.7, 0.2, 0.8]) {
     const start = Math.floor(trace.length * frac);
     if (start + k <= trace.length) probes.push(trace.slice(start, start + k));
   }
+  const windows = [];
+  const seen = new Set();
   for (const probe of probes) {
-    const idx = reference.indexOf(probe);
-    if (idx !== -1) {
-      return {
-        start: Math.max(0, idx - window),
-        end: Math.min(reference.length, idx + k + window),
-        found: true,
-        offset: Math.max(0, idx - window),
-        anchor: idx,
-      };
+    let from = 0;
+    while (windows.length < limit) {
+      const idx = reference.indexOf(probe, from);
+      if (idx === -1) break;
+      from = idx + 1;
+      const start = Math.max(0, idx - window);
+      const end = Math.min(reference.length, idx + k + window);
+      const key = `${start}:${end}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      windows.push({ start, end, found: true, offset: start, anchor: idx });
     }
   }
-  return { start: 0, end: reference.length, found: false, offset: 0 };
+  return windows.length > 0 ? windows : fallback;
+}
+
+/**
+ * Find one exact 21-mer anchor of `trace` inside `reference` and return a
+ * window around it; falls back to the whole reference. Keeps alignment fast
+ * for kb-scale references.
+ */
+export function anchorWindow(trace, reference, { k = 21, window = 600 } = {}) {
+  return anchorWindows(trace, reference, { k, window })[0];
 }
 
 /**
@@ -186,19 +202,44 @@ export function anchorWindow(trace, reference, { k = 21, window = 600 } = {}) {
  */
 export function alignToReference(trace, reference, circular = false) {
   const effective = circular ? reference + reference : reference;
-  const window = anchorWindow(trace, effective);
-  const slice = effective.slice(window.start, window.end);
-  const result = smithWaterman(trace, slice);
+  let chosen;
+  for (const window of anchorWindows(trace, effective)) {
+    const slice = effective.slice(window.start, window.end);
+    const result = smithWaterman(trace, slice);
+    if (chosen === undefined
+      || result.score > chosen.result.score
+      || (result.score === chosen.result.score && result.aligned_columns > chosen.result.aligned_columns)) {
+      chosen = { window, result };
+    }
+  }
+  const { window, result } = chosen;
   const offset = window.offset;
   const differences = result.differences.map((difference) => ({
     ...difference,
     ref_pos: circular ? ((difference.ref_pos + offset - 1) % reference.length) + 1 : difference.ref_pos + offset,
   }));
   differences.sort((x, y) => x.ref_pos - y.ref_pos);
+  let bStart = result.b_start + offset;
+  let bEnd = result.b_end + offset;
+  let wrapsOrigin = false;
+  if (circular && reference.length > 0) {
+    // Report the same 0-based start / exclusive end convention on the
+    // original molecule. A span that passes the origin is split into
+    // start..length + 1..end and flagged rather than leaking doubled
+    // coordinates (e.g. end 5060 of a 5000 bp reference).
+    const visited = bEnd - bStart;
+    bStart = ((bStart % reference.length) + reference.length) % reference.length;
+    bEnd = bStart + visited;
+    if (bEnd > reference.length) {
+      bEnd -= reference.length;
+      wrapsOrigin = true;
+    }
+  }
   return {
     ...result,
-    b_start: result.b_start + offset,
-    b_end: result.b_end + offset,
+    b_start: bStart,
+    b_end: bEnd,
+    ...(circular ? { wraps_origin: wrapsOrigin } : {}),
     differences,
     reference_length: reference.length,
   };
