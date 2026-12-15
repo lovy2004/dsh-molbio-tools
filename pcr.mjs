@@ -188,11 +188,14 @@ export function simulatePair(template, pair, options = {}) {
         size = productEndIndex - productStartIndex + 1;
         if (size < forward.length + reverse.length) continue;
       } else {
-        size = productEndIndex - productStartIndex + 1;
-        if (size <= 0) {
-          size += template.length;
-          wraps = true;
-        }
+        const span = productEndIndex - productStartIndex + 1;
+        // A circular product cannot be longer than one full turn. The old
+        // formula only added template.length for span <= 0, so overlapping
+        // primers (span > length) produced a 115 bp 'product' on a 100 bp
+        // circle. Fold to 1..length before the primer-fit check: an overlap that
+        // leaves less than the two primer sites can no longer pass.
+        size = ((span - 1) % template.length + template.length) % template.length + 1;
+        wraps = span <= 0 || span > template.length;
         if (size < forward.length + reverse.length) continue;
       }
       const record = {

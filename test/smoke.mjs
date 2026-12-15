@@ -4651,6 +4651,20 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   assert.equal(fullTurnOut.pairs[0].amplicons[0].size, 43);
   assert.equal(fullTurnOut.pairs[0].amplicons[0].sequence, fullTurn.slice(10) + fullTurn.slice(0, 10), 'a full-turn product is not truncated');
 
+  // 6c-bis. Overlapping circular primers cannot fit: the old size formula only
+  // folded sizes <= 0, so this 100 bp circle reported a 115 bp product (20mer
+  // forward + 25mer reverse + filler) instead of no_product.
+  const overlapTemplate = 'ACGTACGTACGTACGTACGT' + 'T'.repeat(75) + 'GGGGG';
+  const overlapForward = 'ACGTACGTACGTACGTACGT';
+  const overlapReverse = rc(overlapTemplate.slice(95) + overlapTemplate.slice(0, 20));
+  const overlapOut = await run('molbio_pcr_simulate', {
+    template: overlapTemplate,
+    primer_pairs: [{ name: 'overlap', forward: overlapForward, reverse: overlapReverse }],
+    circular: true, min_size: 1, max_size: 1000, gel_path: at('pcr-overlap.svg'),
+  });
+  assert.equal(overlapOut.pairs[0].verdict, 'no_product', 'a product shorter than its two primer sites is not an amplicon');
+  assert.equal(overlapOut.pairs[0].amplicons.length, 0);
+
   // 6d. A poly-A template yields ~n²/2 candidate pairs. The evaluation budget
   //     must stop that before it allocates millions of amplicons, and SAY so.
   const poly = await run('molbio_pcr_simulate', {
