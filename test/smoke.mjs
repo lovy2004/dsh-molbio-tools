@@ -1634,6 +1634,11 @@ function makeTemplate(n, seed = 42) {
   assert.deepEqual(wide.identity_matrix, []);
   assert.equal(wide.pairwise_identity_percent.mean, 100);
 
+  // Exact-threshold fractions must not be marked because 2/3 rounded to .667.
+  const boundary = await run('molbio_alignment_postprocess', { alignment: ['AA-', 'AA-', 'AAA'], max_gap_fraction: 2 / 3, coverage_threshold: 1 / 3 });
+  assert.deepEqual(boundary.trimmed_columns, [], 'gap fraction equal to the limit is not above it');
+  assert.deepEqual(boundary.low_coverage_columns, [], 'coverage equal to the threshold is not below it');
+
   // Pre-aligned inputs have a hard row/cell cap: 600 x 1 rows used to throw
   // RangeError from Math.min(...179700 entries), and 1200 rows paid n^2 work.
   await assert.rejects(
@@ -3577,7 +3582,8 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   assert.equal(smooth.peaks.length, 2);
   assert.equal(smooth.maximum_hydropathy, 1.845);
   assert.equal(smooth.gravy, profile.gravy, 'GRAVY is window-independent');
-  await assert.rejects(() => run('molbio_hydropathy_plot', { sequence: hydropathyProtein, window: 2 }), /window must be an integer between 3 and 51/);
+  await assert.rejects(() => run('molbio_hydropathy_plot', { sequence: hydropathyProtein, window: 2 }), /window must be an odd integer between 3 and 51/);
+  await assert.rejects(() => run('molbio_hydropathy_plot', { sequence: hydropathyProtein, window: 4 }), /window must be an odd integer between 3 and 51/, 'an even window used to silently become window+1');
   await assert.rejects(() => run('molbio_hydropathy_plot', { sequence: hydropathyProtein, threshold: 9 }), /threshold must be a number between -4.5 and 4.5/);
   await assert.rejects(() => run('molbio_hydropathy_plot', { sequence: 'MKKZ' }), /invalid character "Z"/);
 
@@ -4054,6 +4060,15 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   const qcSvg = memFs.files.get(qc.report_path);
   assert.ok(typeof qcSvg === 'string' && qcSvg.startsWith('<svg'), 'the SVG report reached the workspace');
   assert.ok(qcSvg.includes('Per-base quality') && qcSvg.includes('Adapter content'), 'and carries the panel titles');
+
+  // A read carrying two adapter fragments counts once in reads_with_adapter.
+  const adapterModule = await import('../fastq-qc.mjs');
+  const twoAdapterSeq = adapterModule.ADAPTERS[0].sequence + 'TT' + adapterModule.ADAPTERS[1].sequence;
+  const twoAdapterQc = await run('molbio_fastq_qc', {
+    fastq: `@two\n${twoAdapterSeq}\n+\n${'I'.repeat(twoAdapterSeq.length)}\n`, output_path: at('two-adapters.qc.svg'),
+  });
+  assert.ok(twoAdapterQc.adapter.hits.length >= 2);
+  assert.equal(twoAdapterQc.adapter.reads_with_adapter, 1, 'the reads_with_adapter count is a union over reads, not a sum over adapters');
 
   // 9. Error paths.
   await assert.rejects(() => run('molbio_fastq_qc', {}), /provide exactly one of path .* or fastq/);
@@ -4817,6 +4832,11 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   const ambiguous = await run('molbio_gc_composition', { sequence: `${'ACGT'.repeat(50)}NNNNNNNNNN`, window: 100, svg_path: at('gc-n.svg') });
   assert.ok(ambiguous.notes.some((note) => note.includes('ambiguous')));
   assert.ok(ambiguous.n_percent > 0);
+  // With step > window, an untested AT gap must NOT be merged into one island:
+  // two qualifying 100 bp GC windows at 1-100 and 201-300 are separate islands.
+  const splitIslands = await run('molbio_gc_composition', { sequence: ('CG'.repeat(50)) + ('AT'.repeat(50)) + ('CG'.repeat(50)), window: 100, step: 200, min_length: 100, gc_threshold: 0.5, cpg_oe_threshold: 0.5, svg_path: at('gc-step.svg') });
+  assert.deepEqual(splitIslands.cpg_islands.map((island) => [island.start, island.end]), [[1, 100], [201, 300]], 'an unexamined gap does not bridge two islands');
+
   const short = await run('molbio_gc_composition', { sequence: 'ACGTACGTACGTACGTACGT', window: 100, svg_path: at('gc-short.svg') });
   assert.deepEqual(short.gc_windows, [], 'a sequence shorter than the window yields no windows');
   assert.ok(short.notes.some((note) => note.includes('no cumulative-skew origin')));

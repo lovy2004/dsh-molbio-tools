@@ -6211,7 +6211,7 @@ const batchAnalyzeTool = (ctx) => define({
     const { fs, files, truncated, maxBytes } = await batchFileList(ctx, exec, args, policy, root);
     const rows = [];
     for (const file of files) {
-      const format = detectBatchFormat(file.label, '');
+      let format = detectBatchFormat(file.label, '');
       if (file.resolveError !== undefined) {
         rows.push(batchErrorRow(file.label, format, file.resolveError));
         continue;
@@ -6224,6 +6224,9 @@ const batchAnalyzeTool = (ctx) => define({
         }
         const text = format === 'snapgene' ? undefined : await fs.readText(file.target, exec?.signal);
         const bytes = format === 'snapgene' ? await fs.readBytes(file.target, exec?.signal, maxBytes) : undefined;
+        // The content argument used to be '', so the documented extensionless
+        // content detection never ran: a FASTA named .txt was an error row.
+        if (format !== 'snapgene') format = detectBatchFormat(file.label, text);
         rows.push(analyzeSequenceFile({
           path: file.label,
           format,
@@ -7069,7 +7072,7 @@ const fastqQcTool = (ctx) => define({
     }
     const trimmed = text.replace(/^\uFEFF/, '').trimStart();
     if (trimmed.startsWith('>')) throw new MolbioInputError('this looks like FASTA, not FASTQ: molbio_fastq_qc needs per-base quality strings (use molbio_fasta_fastq for FASTA statistics)');
-    const entries = parseFastq(text);
+    const entries = parseFastq(trimmed);
     const report = fastqQcReport(entries, {
       ...args.max_reads === undefined ? {} : { max_reads: args.max_reads },
       ...args.max_plot_bases === undefined ? {} : { max_plot_bases: args.max_plot_bases },

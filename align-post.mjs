@@ -174,8 +174,10 @@ export function alignmentPostprocess(rows, {
     coveragePerColumn.push({ column: column + 1, coverage, residues });
     coverageSum += coverage;
     if (residues === rows.length) fullyCovered += 1;
-    if (gapFraction > maxGapFraction) gapColumns.push(column + 1);
-    if (coverage < coverageThreshold) lowCoverage.push(column + 1);
+    // Compare the UNROUNDED ratios with the thresholds: rounding 2/3 to
+    // 0.667 made an exactly-at-threshold column look above/below it.
+    if (gaps / rows.length > maxGapFraction) gapColumns.push(column + 1);
+    if (residues / rows.length < coverageThreshold) lowCoverage.push(column + 1);
     if (residues > 0 && identity >= consensusThreshold) conserved += 1;
     identitySumOverColumns += identity;
   }

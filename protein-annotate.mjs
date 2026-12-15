@@ -335,7 +335,7 @@ export function signalPeptideAnalysis(rawSequence, options = {}) {
   const threshold = options.threshold ?? SIGNAL_PEPTIDE_DEFAULTS.threshold;
   if (!(typeof threshold === 'number') || threshold < -20 || threshold > 20) throw new MolbioInputError('threshold must be a number between -20 and 20 (the default 3.5 is the EMBOSS sigcleave minweight)');
   const tmWindow = options.tmWindow ?? SIGNAL_PEPTIDE_DEFAULTS.tmWindow;
-  if (!Number.isInteger(tmWindow) || tmWindow < 3 || tmWindow > 51) throw new MolbioInputError('tm_window must be an integer between 3 and 51 (19 centres a transmembrane window)');
+  if (!Number.isInteger(tmWindow) || tmWindow < 3 || tmWindow > 51 || tmWindow % 2 === 0) throw new MolbioInputError('tm_window must be an odd integer between 3 and 51 (19 centres a transmembrane window)');
   const tmThreshold = options.tmThreshold ?? SIGNAL_PEPTIDE_DEFAULTS.tmThreshold;
   if (!(typeof tmThreshold === 'number') || tmThreshold < -4.5 || tmThreshold > 4.5) throw new MolbioInputError('tm_threshold must be a number between -4.5 and 4.5 (the Kyte-Doolittle range)');
 

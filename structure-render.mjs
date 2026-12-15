@@ -289,10 +289,11 @@ export function renderStructureImage(record, options = {}) {
     const ambient = 0.30;
     const fog = Math.max(0, Math.min(0.28, (depth - camera * 0.45) / (camera * 1.8)));
     const lightLevel = ambient + diffuse * 0.68;
+    const clamp = (value) => Math.max(0, Math.min(255, Math.round(value)));
     return [
-      Math.round((base[0] * lightLevel + 255 * specular) * (1 - fog) + BG[0] * fog),
-      Math.round((base[1] * lightLevel + 255 * specular) * (1 - fog) + BG[1] * fog),
-      Math.round((base[2] * lightLevel + 255 * specular) * (1 - fog) + BG[2] * fog),
+      clamp((base[0] * lightLevel + 255 * specular) * (1 - fog) + BG[0] * fog),
+      clamp((base[1] * lightLevel + 255 * specular) * (1 - fog) + BG[1] * fog),
+      clamp((base[2] * lightLevel + 255 * specular) * (1 - fog) + BG[2] * fog),
     ];
   };
 

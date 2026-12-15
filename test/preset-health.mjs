@@ -501,7 +501,9 @@ async function main() {
   // Count the tools from the package root entry: the preset row names the
   // package, and Node resolves it from the profile's node_modules to exactly
   // this file.
-  const countSource = join(dirname(resolve(composition)), '..', '..', 'index.mjs');
+  // repoRoot, not two directories above the (usually root) composition: the
+  // old default resolved to D:\index.mjs (missing) so the guard was skipped.
+  const countSource = join(repoRoot, 'index.mjs');
   if (existsSync(countSource)) {
     const registered = (await readFile(countSource, 'utf8')).match(/name:\s*'molbio_[a-z0-9_]+'/g)?.length ?? 0;
     countDrift.push(...toolCountDrift(description, registered));

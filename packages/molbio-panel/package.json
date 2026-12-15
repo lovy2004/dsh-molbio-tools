@@ -18,7 +18,8 @@
     "index.mjs",
     "lib/client.js",
     "cordis.patch.yml",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "dsh": {
     "compatibility": {

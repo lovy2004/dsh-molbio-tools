@@ -313,13 +313,14 @@ function adapterContent(entries, sampleSize, maxBases) {
   const sample = entries.slice(0, sampleSize);
   const hits = [];
   const perBaseCounts = new Array(maxBases).fill(0);
-  let readsWithAdapter = 0;
+  const adapterReads = new Set();
   for (const adapter of ADAPTERS) {
     const forward = adapter.sequence;
     const reverse = reverseComplementText(forward);
     let count = 0;
     let reads = 0;
-    for (const entry of sample) {
+    for (let readIndex = 0; readIndex < sample.length; readIndex++) {
+      const entry = sample[readIndex];
       const sequence = entry.sequence;
       let best = -1;
       for (const needle of forward === reverse ? [forward] : [forward, reverse]) {
@@ -327,6 +328,7 @@ function adapterContent(entries, sampleSize, maxBases) {
         if (at !== -1 && (best === -1 || at < best)) best = at;
       }
       if (best === -1) continue;
+      adapterReads.add(readIndex);
       count++;
       reads++;
       for (let position = best; position < Math.min(sequence.length, best + forward.length, maxBases); position++) {
@@ -342,11 +344,10 @@ function adapterContent(entries, sampleSize, maxBases) {
       });
     }
   }
-  readsWithAdapter = hits.length === 0 ? 0 : Math.min(sample.length, hits.reduce((sum, hit) => sum + hit.reads, 0));
   return {
     sampled_reads: sample.length,
     hits,
-    reads_with_adapter: readsWithAdapter,
+    reads_with_adapter: adapterReads.size,
     per_base_percent: perBaseCounts.map((count) => (sample.length === 0 ? 0 : Math.round((count / sample.length) * 10000) / 100)),
   };
 }
@@ -423,6 +424,9 @@ export function fastqQcReport(entries, options = {}) {
   if (!Array.isArray(entries) || entries.length === 0) throw new MolbioInputError('no FASTQ reads to analyse');
   const maxReads = settings.max_reads === 0 ? settings.max_reads_hard : settings.max_reads;
   if (!Number.isInteger(maxReads) || maxReads < 1) throw new MolbioInputError('max_reads must be a positive integer (0 means all)');
+  for (const key of ['max_plot_bases', 'duplication_reads', 'overrepresented_reads', 'adapter_scan_reads']) {
+    if (!Number.isInteger(settings[key]) || settings[key] < 1) throw new MolbioInputError(`${key} must be a positive integer`);
+  }
   if (maxReads > settings.max_reads_hard) {
     throw new MolbioInputError(`max_reads ${maxReads} exceeds the supported ${settings.max_reads_hard} reads; split the file or raise the limit deliberately`);
   }

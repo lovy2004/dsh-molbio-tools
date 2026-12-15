@@ -282,7 +282,7 @@ export function gcComposition(raw, options = {}) {
       current = { start: window.start, end: window.end };
       continue;
     }
-    if (window.start <= current.end + step) {
+    if (window.start <= current.end + 1) {
       current.end = Math.max(current.end, window.end);
       continue;
     }

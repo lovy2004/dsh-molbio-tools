@@ -253,11 +253,17 @@ export function designSilentSite(rawSequence, rawOptions = {}) {
       if (solutions.length >= maxSolutions * 50) break;
     }
   } else {
-    const positions = Math.min(sequence.length - pattern.site.length + 1, SILENT_LIMITS.maxPositions);
-    if (positions < sequence.length - pattern.site.length + 1) notes.push('the sequence is long enough that only the first ' + positions + ' positions were searched; pass region_start/region_end to narrow it');
+    // The scan starts at region_start (1-based), not at position 0: a 50 kb
+    // sequence with region_start=50001 used to consume the whole 50,000-position
+    // cap before reaching the requested window, then advise narrowing the region.
+    const siteLen = pattern.site.length;
+    const firstStart = Math.max(0, regionStart - 1);
+    const lastStart = Math.min(sequence.length - siteLen, regionEnd - siteLen);
+    const limitedEnd = Math.min(lastStart, firstStart + SILENT_LIMITS.maxPositions - 1);
+    if (lastStart < firstStart) throw new MolbioInputError('the region is shorter than the recognition site');
+    if (lastStart > limitedEnd) notes.push('the requested region is long enough that only the first ' + SILENT_LIMITS.maxPositions + ' positions were searched; narrow region_start/region_end');
     for (const [topSite, strand] of [[pattern.site, 'forward'], [pattern.reverse, 'reverse']]) {
-      for (let start = 0; start < positions; start++) {
-        if (start + 1 < regionStart || start + topSite.length > regionEnd) continue;
+      for (let start = firstStart; start <= limitedEnd; start++) {
         if (sequence.slice(start, start + topSite.length) === topSite) continue;
         consider(start, start + topSite.length - 1, topSite, strand);
       }

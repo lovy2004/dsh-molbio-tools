@@ -239,7 +239,7 @@ export function hydropathyProfile(rawSequence, options = {}) {
   const sequence = normalizeProtein(rawSequence);
   const window = options.window ?? HYDROPATHY_DEFAULTS.window;
   const threshold = options.threshold ?? HYDROPATHY_DEFAULTS.threshold;
-  if (!Number.isInteger(window) || window < 3 || window > 51) throw new MolbioInputError('window must be an integer between 3 and 51 (an odd number centres the window on a residue)');
+  if (!Number.isInteger(window) || window < 3 || window > 51 || window % 2 === 0) throw new MolbioInputError('window must be an odd integer between 3 and 51 (an even window cannot centre on a residue)');
   if (!(typeof threshold === 'number') || threshold < -4.5 || threshold > 4.5) throw new MolbioInputError('threshold must be a number between -4.5 and 4.5 (the Kyte-Doolittle range)');
   if (sequence.length > HYDROPATHY_DEFAULTS.maxSequenceLength) {
     throw new MolbioInputError(`the protein is ${sequence.length} residues; the limit is ${HYDROPATHY_DEFAULTS.maxSequenceLength} per plot`);
