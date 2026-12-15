@@ -26,8 +26,8 @@
 
 - **包**：`dsh-molbio-tools`，零依赖 DSH 插件包，**72 个 `molbio_*` 工具**（其中
   `molbio_plot` 一个工具承载 8 种图表）。
-- **版本与基线**：根包 0.29.0；DSH 基线 **0.3.0-rc.2**（桌面运行时内嵌 Node 24.22.3 / Electron 44.11.5）；
-  面板包 `dsh-molbio-panel` 独立版本线 0.1.18。
+- **版本与基线**：根包 0.30.0；DSH 基线 **0.3.0-rc.2**（桌面运行时内嵌 Node 24.22.3 / Electron 44.11.5）；
+  面板包 `dsh-molbio-panel` 独立版本线 0.1.19。
 - **两条分发渠道**：根包（工具 + 面板）与 `packages/molbio-panel`（只面板），两条独立的 npm 版本线。
 - **工具只在专属模式里出现**：bundle 的 `cordis.patch.yml` 只插一行惰性宿主锚点（`molbio-client` →
   `./host.mjs`）；72 个工具由同文件的 preset insert 承载，只在 “Molecular Biology Lab” 模式挂载。

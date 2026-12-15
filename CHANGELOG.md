@@ -1,5 +1,22 @@
 # 变更日志（Changelog）
 
+## [0.30.0] — 2026-12-15（审计修复：安全边界、双向酶切、环状读段与数值正确性）
+
+**工具数 72 不变，benchmark 74 题不变；面板包 0.1.18 → 0.1.19（共享浏览器模块和 client 产物随修复变化）。**
+
+### 修复
+
+- 修复 Windows 自动打开图片时路径中的弯引号可逃出 PowerShell 字符串并执行命令的注入漏洞；路径现在经子进程环境变量传递。
+- 修复 bacterial 密码表把 TGA 当作色氨酸、模糊密码子译成字面 undefined，以及 ORF 列表忽略所选遗传密码的问题。
+- 修复 multiplex 把引物自身结合位点误报为 unintended annealing，以及 3′ 末端错配仍被算作可退火位点的问题。
+- 修复 digest、restriction_sites、enzyme_lookup、unique_cutters 与 batch 只扫正向链而漏掉 IIS 反向切点，以及环状序列跨原点位点被漏掉的问题。
+- 修复环状参考上跨原点的 Sanger 读段只对齐一半却被判为 match/wild type 的问题，并正确报告跨原点对齐区间。
+- 修复发布 preflight 看不到 npm dist-tags.latest、可能把 latest 指回旧版本的问题，并加固发布工作流的并发、权限、SHA 固定与手动干跑语义。
+- 修复 A280(0.1%) 大 10 倍、TaqMan 反向探针距离为负、3′ 错配罚分失效、环状 PCR 重叠引物伪产物、诱变乱序等数值缺陷。
+- 修复 FASTQ 质量尾被绘图上限截断、GenBank 折行引号限定符与 location 续行丢失、frequency logo 字高、负值柱形、PNG 缺字警告被静默忽略的问题。
+- 收紧预对齐输入、系统发育与批处理的总量上限；修复 600 行对齐输入触发 RangeError 的 n² 计算，并优化甲基化位点扫描与引物设计预算。
+- 修复适配器重复计数、CpG 岛跨空隙合并、偶数 hydropathy 窗口、3D 高光通道回绕、FASTQ BOM、preset-health 工具数守卫不执行、面板包缺 LICENSE 等低级别问题。
+
 本仓库有两套版本号，请在提 issue 或对照本文档时区分：
 
 - **包版本（`package.json` / npm / git tag）**：遵循 semver，如 `0.5.1`。

@@ -35,10 +35,10 @@
 }
 ```
 
-`dsh` 引擎范围的上界写成 `<0.3.0-0` 而不是 `<0.3.0`，是因为 DSH 用
+`dsh` 引擎范围的上界写成 `<0.4.0-0` 而不是 `<0.4.0`，是因为 DSH 用
 `semver.satisfies(..., { includePrerelease: true })` 判断（见
 `@deepseek-ai/dsh-app-boot` 的 `unmetRequirements`）：带 prerelease 选项时 `<0.3.0`
-会放行 `0.3.0-alpha.1`，而 `-0` 不会。
+会放行 `0.4.0-alpha.1`，而 `-0` 不会。
 
 ### 为什么 0.3.0-rc.1 与 0.3.0-rc.2 是 compatible，更早的版本一律 unknown
 
@@ -178,7 +178,7 @@ pnpm 的 hoisted linker 会在 `node_modules/` 留下一个指向仓库目录的
 （已不在 lockfile、dependencies、bundles 中，`--dump-config` 也不引用它）。这是 pnpm 对
 目录 link 的清理行为，不是插件状态残留；用 tarball 安装时该残留不出现。
 
-## 5. 仓库内验证（当前：0.29.0 / DSH 0.3.0-rc.2）
+## 5. 仓库内验证（当前：0.30.0 / DSH 0.3.0-rc.2）
 
 ```text
 node test/contract.mjs       → 17 checks passed（host 契约、client 产物、tarball 覆盖、声明回退的突变自检）
@@ -190,7 +190,7 @@ node test/release.mjs        → 13 checks passed（npm 版本探测需要可用
 ```
 
 `build/check.mjs --strict` 在桌面版 asar 上 PASS；`lib/client.js` 与面板产物与源码一致。
-**0.29.0 没有重跑一次性 Profile 的安装 / 启动 / 卸载流程**；最近一次完整实测是第 3 节的
+**0.30.0 没有重跑一次性 Profile 的安装 / 启动 / 卸载流程**；最近一次完整实测是第 3 节的
 0.23.0 记录（各版本具体验证范围见 [CHANGELOG.md](../CHANGELOG.md)）。
 
 `test/release.mjs` 在完整权限的本地会话里整套通过（包括末尾的 npm 版本探测）；

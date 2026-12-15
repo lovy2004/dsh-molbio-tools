@@ -1,6 +1,6 @@
 # 版本历史与教训（History）
 
-> 更新：2026-12-14 · 当前包版本 **0.29.0**
+> 更新：2026-12-15 · 当前包版本 **0.30.0**
 
 本文记录已经发生的版本里程碑，以及反复验证过的教训。完整的逐版实现细节在
 [CHANGELOG.md](../CHANGELOG.md)；未来方向见 [roadmap.md](roadmap.md)；由事故换来的硬规则在
@@ -16,6 +16,7 @@
 
 | 版本 | 交付主题 | 工具数 |
 | --- | --- | --- |
+| 0.30.0 | 2026-12-15 全面审计修复：Windows auto-view 命令注入、双向/环状酶切、环状 Sanger 对齐、TaqMan/引物数值、发布 preflight/工作流、解析绘图与资源上限；DSH 升到 0.3.0-rc.2 验证；面板 0.1.19 | 72 |
 | 0.29.0 | 18 个画图工具新增 `png_path`：经 `ctx.fs.writeBytes` + `sandboxPolicy` 写工作区 PNG；显式写失败报错，`attach_image` 保持降级；benchmark 73 → 74 题（`png-output`） | 72 |
 | 0.28.4 | DSH 0.3.0-rc.2 适配：清单补 rc.2 `compatible`，preset 行零改动，CI pin 与 store 证据同步 | 72 |
 | 0.28.3 | DSH 0.3.0-rc.1 适配：修 `incompatible-version` 拒绝，跟上游 preset 两行并改 order 6，`contract` 跟随宿主搬家 | 72 |

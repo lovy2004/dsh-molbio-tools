@@ -1,6 +1,6 @@
 # 路线图（Roadmap）
 
-> 更新：2026-12-14 · 当前包版本 **0.29.0** · DSH 基线 **0.3.0-rc.2**
+> 更新：2026-12-15 · 当前包版本 **0.30.0** · DSH 基线 **0.3.0-rc.2**
 
 本文只回答“接下来做什么”。已经完成的版本、事故与教训见 [history.md](history.md) 和
 [CHANGELOG.md](../CHANGELOG.md)；候选能力的评分依据、外部来源与不可行原因见
@@ -11,8 +11,8 @@
 
 ## 1. 当前状态
 
-- **版本与接口**：根包 `dsh-molbio-tools` 0.29.0（72 个 `molbio_*` 工具，零运行时依赖）；
-  `dsh-molbio-panel` 独立版本线 0.1.18。`engines.dsh` 覆盖 0.3.0-rc.1 与 0.3.0-rc.2，CI pin 到 rc.2。
+- **版本与接口**：根包 `dsh-molbio-tools` 0.30.0（72 个 `molbio_*` 工具，零运行时依赖）；
+  `dsh-molbio-panel` 独立版本线 0.1.19。`engines.dsh` 覆盖 0.3.0-rc.1 与 0.3.0-rc.2，CI pin 到 rc.2。
 - **基线**：DSH 0.3.0-rc.2（桌面运行时 Electron 44.11.5 / Node 24.22.3）。
 - **分发**：根包带工具与面板；面板专用包只带浏览器半，供共享 Web profile 使用。
   72 个工具只在 “Molecular Biology Lab” 专属模式里出现，由 bundle 的惰性宿主锚点发现客户端产物。
@@ -20,6 +20,7 @@
   发布守卫、benchmark 离线期望值；CI 在 Ubuntu 与 Windows 上跑全套。
 - **benchmark**：74 题覆盖 72/72 个工具、14 道 core 题；真实模型评测按需运行，不进入 `npm test` 或 CI。
 - **最近交付**：
+  - 0.30.0：2026-12-15 全面审计的修复版（72 工具、74 题不变；面板 0.1.19）：Windows auto-view 命令注入、双向/环状酶切、环状 Sanger 对齐、TaqMan/引物数值、发布 preflight 与工作流、解析/绘图/资源上限等。详见 [CHANGELOG.md](../CHANGELOG.md)。
   - 0.29.0：18 个画图工具新增可选 `png_path`，经 `ctx.fs.writeBytes` + 会话 `sandboxPolicy` 写出工作区 PNG；
     显式写失败报错，`attach_image` 保持原有降级语义。
   - 0.28.3 / 0.28.4：DSH 0.3.0-rc.1 / 0.3.0-rc.2 适配（声明、preset 行、CI pin、store 证据）。
@@ -59,13 +60,12 @@
 - **benchmark 的覆盖是浅的**：多数工具只有一道题，单模型、单次运行，且不解码图片内容。
   细节见 [benchmark/README.md](../benchmark/README.md) 的 “Does NOT measure”。
 - **DSH 契约需要持续验证**：`contract` / `preset-health` / `drift-probe` 必须随每个 DSH 基线重跑。
-- **2026-12 审计遗留（0.28.1 时记录，后续版本未系统复核；动手前先复核）**：
-  - `molbio_restriction_sites` / `molbio_double_digest` / `batch` 仍用只扫顶链的 `digest()`，
-    与 `enzymeCuts()` 对 IIS 酶的分歧可能少报反向切点。
-  - `methylationSites` 在大序列上复杂度偏高；`designPrimers` 没有大模板预算。
-  - TaqMan 反向探针的 `distance_from_primer_3prime` 可能为负；multiplex 与 design 对 3′ 末端错配的口径不一致。
-  - `gcPercentOf`、`escapeXml`、`hamming`、`buildKmerIndex` 等仍有重复实现；`$BROWSER` 带参数会被当成单个可执行文件。
-  - `phylo.mjs` 的 `unaligned: true` 忽略 `nj`；`crispr.mjs` 的 `designGrnas` 不筛歧义碱基；若干导出/别名无人引用。
+- **2026-12 审计遗留（0.30.0 已复核）**：以下问题已在 0.30.0 修复 — `digest()` 双向/环状切点、
+  `methylationSites` 的平方级重扫、`designPrimers` 大模板预算、TaqMan 反向探针距离与反向候选、
+  multiplex/design 的 3′ 末端错配口径；6 条 High 与多数 Medium 亦已修（见 CHANGELOG）。**仍未处理**：
+  `gcPercentOf`/`escapeXml`/`hamming`/`buildKmerIndex` 等重复实现、`$BROWSER` 带参数、
+  `phylo.mjs` 的 `unaligned: true` 忽略 `nj`（工具入口不走它）、若干未引用导出。
+  `crispr.designGrnas` 的歧义碱基只在模块直调可接受，工具入口已拒绝，不属缺陷。
 - **刻意的旧代码重复**：`plot.mjs` 仍保留自己的绘图助手（为了不改旧像素断言）；下次必须改它时再统一到 `svgio.mjs`。
 - **文档与验证现状**：`docs/` 只保留当前文档；删除的历史施工计划与审计原文的结论已并入本文件、
   [history.md](history.md) 或 `CHANGELOG.md`。
