@@ -112,15 +112,18 @@ function tailVariants(tail, maxMismatches, limit = 400) {
   const bases = ['A', 'C', 'G', 'T'];
   const out = [tail];
   if (maxMismatches >= 1) {
-    for (let i = 0; i < tail.length; i++) {
+    // The 3'-TERMINAL base must pair for extension, exactly as the primer
+    // designer's tailVariantKeys already enforces (design.mjs). Mismatches
+    // elsewhere in the tail are candidates; a terminal mismatch is not.
+    for (let i = 0; i < tail.length - 1; i++) {
       for (const base of bases) {
         if (base !== tail[i]) out.push(tail.slice(0, i) + base + tail.slice(i + 1));
       }
     }
   }
   if (maxMismatches >= 2) {
-    for (let i = 0; i < tail.length; i++) {
-      for (let j = i + 1; j < tail.length; j++) {
+    for (let i = 0; i < tail.length - 2; i++) {
+      for (let j = i + 1; j < tail.length - 1; j++) {
         for (const a of bases) {
           if (a === tail[i]) continue;
           for (const b of bases) {
@@ -313,10 +316,18 @@ export function checkMultiplex(rawTargets, rawOptions = {}) {
   }
   const ownTemplateId = (target) => templateIndexBySequence.get(target.template);
   const isOwnSite = (site, target, primer) => {
-    const start = site.position - 1;
-    const window = target.template.slice(start, start + primer.sequence.length);
-    const onStrand = site.strand === 'top' ? window : reverseComplement(window);
-    return onStrand === primer.sequence;
+    const position = site.position - 1;
+    const length = primer.sequence.length;
+    if (site.strand === 'top') {
+      // The top strand holds RC(tail): the primer itself matches RC(window).
+      const window = target.template.slice(position, position + length);
+      return window.length === length && reverseComplement(window) === primer.sequence;
+    }
+    // The top strand holds tail itself: the primer matches the top-strand
+    // window and its tail is the window's last k bases, so step back by
+    // length - k rather than treating the tail hit as the primer start.
+    const start = position - (length - opts.mispriming3PrimeBases);
+    return start >= 0 && target.template.slice(start, start + length) === primer.sequence;
   };
   const mispriming = [];
   for (const primer of primers) {

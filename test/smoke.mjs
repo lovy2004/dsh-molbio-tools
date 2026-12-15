@@ -3253,6 +3253,25 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   assert.ok(distinctTemplates.advice.some((line) => line.includes('another panel template')));
   assert.ok(distinctTemplates.mispriming.find((entry) => entry.scope === 'other_templates').templates[0].positions.length <= 6, 'site lists are capped');
 
+  // The intended forward/reverse binding sites must not be called mispriming.
+  // The old isOwnSite treated the 3'-tail hit position as the primer's start
+  // (and compared the wrong strand), so an ordinary clean pair reported two
+  // own_template sites.
+  const ownOnlySequence = 'ACGTTGCAACGTAGCTAGCA' + 'TTTTTTTTTT' + reverseComplementOf('TTGACCGTAGCTAGGCTAAC');
+  const ownOnly = await run('molbio_multiplex_check', {
+    targets: [{ name: 'own', sequence: ownOnlySequence, forward: 'ACGTTGCAACGTAGCTAGCA', reverse: 'TTGACCGTAGCTAGGCTAAC' }],
+  });
+  assert.deepEqual(ownOnly.mispriming, [], 'intended primer binding sites are not unintended annealing');
+
+  // A mismatch in the 3'-TERMINAL base cannot initiate extension; the
+  // multiplex check must apply the same rule as the primer designer and ignore
+  // this near-tail site (it has 7 of 8 tail bases).
+  const nearTerminal = await run('molbio_multiplex_check', {
+    targets: [{ name: 'near', sequence: 'ACGTTGCAACGTAGCTAGCA' + 'TTTTTTTTTT' + 'AGCTAGCT' + 'AAAAAAAAAA', forward: 'ACGTTGCAACGTAGCTAGCA', reverse: 'ACGTTGCAACGTAGCTAGCA' }],
+    mispriming_max_mismatches: 1,
+  });
+  assert.equal(nearTerminal.mispriming.length, 0, 'a 3\' terminal mismatch is not an annealable tail site');
+
   // Two targets with no amplicon coordinates cannot produce a size conflict.
   const noCoords = await run('molbio_multiplex_check', {
     targets: [
