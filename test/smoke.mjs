@@ -2673,6 +2673,17 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   const uncorrected = await run('molbio_sequence_logo', { alignment: ['A', 'C'], small_sample: false, score_type: 'frequency', output_path: at('freq.svg') });
   assert.equal(uncorrected.score_type, 'frequency');
   assert.ok(memFs.files.get(at('freq.svg')).toString('utf8').includes('frequency'));
+  // The frequency scale is 0-1: these ten rows have bits = 2 - H = 0.154 but
+  // the letter heights must stack to 1.0. With the old fraction*bits heights the
+  // tallest A sat at baseline ~298; on the frequency scale it is at ~170.
+  const mixedFrequency = await run('molbio_sequence_logo', {
+    alignment: ['A', 'A', 'A', 'A', 'C', 'C', 'C', 'G', 'G', 'T'], small_sample: false, score_type: 'frequency', output_path: at('freq-mixed.svg'),
+  });
+  assert.equal(mixedFrequency.columns, 1);
+  const mixedSvg = memFs.files.get(at('freq-mixed.svg')).toString('utf8');
+  const aGlyph = /<text[^>]* y="([\d.]+)"[^>]*>A<\/text>/.exec(mixedSvg);
+  assert.ok(aGlyph !== null, 'the frequency logo has an A glyph');
+  assert.ok(Number(aGlyph[1]) < 260, 'frequency letters stack to 1.0, not to the 0.154-bit information content');
 
   // Gaps: frequencies use residues only, and the gap column is reported.
   const gapped = await run('molbio_sequence_logo', { alignment: ['AC-G', 'AC-G', 'ACGG', 'ACTG'] });

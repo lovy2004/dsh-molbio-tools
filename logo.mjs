@@ -195,10 +195,13 @@ export function renderSequenceLogo(compositions, options = {}) {
     fractions.sort((leftPair, rightPair) => leftPair[1] - rightPair[1] || leftPair[0].localeCompare(rightPair[0]));
     let cursor = 0;
     for (const [base, fraction] of fractions) {
-      const bits = fraction * item.bits;
-      if (bits <= 0.0005) continue;
+      // In frequency mode the y axis is 0-1 and the letters stack to the plain
+      // fraction. Multiplying by information content (up to 2 bits) drew letters
+      // outside the axis and made the heights disagree with the stated scale.
+      const height = scoreType === 'frequency' ? fraction : fraction * item.bits;
+      if (height <= 0.0005) continue;
       const yBottom = yFor(cursor);
-      const yTop = yFor(cursor + bits);
+      const yTop = yFor(cursor + height);
       const glyphHeight = yBottom - yTop;
       // A capital letter's cap top sits roughly one cap-height (≈0.72 em in
       // common sans fonts) above its baseline, so dividing by 0.74 makes the
@@ -208,7 +211,7 @@ export function renderSequenceLogo(compositions, options = {}) {
       // Baseline AT the slot's bottom keeps a capped (narrow-column) glyph
       // resting on the letter below it instead of floating between slots.
       parts.push(`<text x="${round(centerX)}" y="${round(yBottom)}" font-size="${round(fontSize)}" text-anchor="middle" textLength="${round(columnWidth * 0.92)}" lengthAdjust="spacingAndGlyphs" fill="${LOGO_COLORS[base]}">${base}</text>`);
-      cursor += bits;
+      cursor += height;
     }
     if (item.bits > 0.0005) {
       parts.push(`<title>column ${item.column}: ${item.bits.toFixed(2)} bits — A ${item.a}, C ${item.c}, G ${item.g}, T ${item.t}${item.gaps > 0 ? ` (${item.gaps} gap(s))` : ''}</title>`);
