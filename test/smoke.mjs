@@ -908,6 +908,11 @@ function makeTemplate(n, seed = 42) {
   }
   const del = await run('molbio_mutagenesis_primers', { template, mutations: ['123_125del'], tm_min: 60, tm_max: 95 });
   assert.equal(del.mutated_sequence.length, 297);
+  const cloning = await import('../cloning.mjs');
+  const mutSeed = makeTemplate(150, 45);
+  const orderedMutations = cloning.applyMutations(mutSeed, ['10_12del', '100_102del'].map(cloning.parseMutation)).mutated;
+  const reversedMutations = cloning.applyMutations(mutSeed, ['100_102del', '10_12del'].map(cloning.parseMutation)).mutated;
+  assert.equal(reversedMutations, orderedMutations, 'mutations are applied by original-template coordinate, independent of input order');
 }
 
 // ── Sanger verification ─────────────────────────────────────────────────────
@@ -1225,6 +1230,8 @@ function makeTemplate(n, seed = 42) {
   assert.ok(acidic.pi < 4.5, `acidic pI expected < 4.5, got ${acidic.pi}`);
   const trp = await run('molbio_protein_props', { sequence: 'W' });
   assert.equal(trp.extinction_reduced_m1cm1, 5500);
+  assert.ok(Math.abs(trp.absorbance_0_1_percent - 5500 / trp.mw_da) < 0.001, 'A280(0.1%) = extinction / MW (not x10)');
+  assert.ok(trp.absorbance_0_1_percent < 30, 'the old x10 result was 269; a 0.1% solution of W is about 27');
   const hydro = await run('molbio_protein_props', { sequence: 'ILV' });
   assert.ok(hydro.gravy > 3);
   assert.equal(hydro.aliphatic_index, 356.67);
@@ -1252,6 +1259,9 @@ function makeTemplate(n, seed = 42) {
   assert.ok(!avoid.dna_sequence.includes('GAATTC'), 'EcoRI site must be removed');
   assert.equal(avoid.avoided_sites_remaining, 0);
   assert.ok(avoid.notes.length > 0);
+  const avoidIis = await run('molbio_codon_optimize', { sequence: 'ET', host: 'human', avoid_enzymes: ['BsaI'] });
+  assert.equal(avoidIis.avoided_sites_remaining, 0, 'reverse-complement BsaI sites are avoided too');
+  assert.equal(lib.enzymeCuts(avoidIis.dna_sequence, 'BsaI').length, 0, 'GAGACC is a BsaI site even though GGTCTC is absent');
 }
 
 {

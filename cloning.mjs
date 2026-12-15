@@ -703,7 +703,11 @@ export function applyMutations(template, parsed) {
   let seq = template;
   let delta = 0;
   const spans = [];
-  for (const mutation of parsed) {
+  // Coordinates always refer to the ORIGINAL template. Applying them in
+  // caller order and adjusting only by an accumulated delta silently edits the
+  // wrong bases when a later-coordinate deletion/insertion comes first.
+  const ordered = [...parsed].sort((a, b) => a.pos - b.pos);
+  for (const mutation of ordered) {
     if (mutation.kind === 'sub') {
       const p = mutation.pos + delta;
       if (p < 1 || p > seq.length) throw new MolbioInputError(`mutation position ${mutation.pos} is outside the template (length ${template.length})`);
@@ -817,4 +821,3 @@ function dimerScore(p1, p2) {
   }
   return { score: best, maxConsecutive: best };
 }
-

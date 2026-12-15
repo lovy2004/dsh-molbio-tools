@@ -8,7 +8,7 @@
  * hydropathy, Ikai 1980 aliphatic index, monoisotopic residue masses).
  */
 
-import { MolbioInputError, enzymePattern } from './lib.mjs';
+import { MolbioInputError, enzymePattern, reverseComplement } from './lib.mjs';
 
 const AA_SET = new Set('ACDEFGHIKLMNPQRSTVWY');
 
@@ -132,7 +132,9 @@ export function proteinProperties(raw) {
     pi: pi,
     extinction_reduced_m1cm1: extReduced,
     extinction_oxidized_m1cm1: extOxidized,
-    absorbance_0_1_percent: round4((extReduced / mw) * 10),
+    // A280 of a 1 g/L (0.1%) solution at 1 cm = extinction / molecular weight.
+    // The old value multiplied by 10 (W gave 269.31 instead of 26.93).
+    absorbance_0_1_percent: round4(extReduced / mw),
     gravy: round4(gravy),
     aliphatic_index: round2(aliphatic),
   };
@@ -289,7 +291,7 @@ export function codonOptimize(raw, { host = 'e_coli', avoidEnzymes = [] } = {}) 
   const avoidedSites = [];
   for (const name of avoidEnzymes) {
     const site = avoidSitePattern(name);
-    for (const start of findSitePositions(dna, site)) {
+    for (const start of findAvoidSitePositions(dna, site)) {
       avoidedSites.push({ enzyme: name, start: start + 1, sequence: dna.slice(start, start + site.length) });
     }
   }
@@ -306,7 +308,7 @@ export function codonOptimize(raw, { host = 'e_coli', avoidEnzymes = [] } = {}) 
       changed = false;
       for (const name of avoidEnzymes) {
         const site = avoidSitePattern(name);
-        for (const start of findSitePositions(working, site)) {
+        for (const start of findAvoidSitePositions(working, site)) {
           const codonStart = Math.floor(start / 3) * 3;
           const aaIndex = codonStart / 3;
           const aa = seq[aaIndex];
@@ -327,7 +329,7 @@ export function codonOptimize(raw, { host = 'e_coli', avoidEnzymes = [] } = {}) 
 
   let remaining = 0;
   for (const name of avoidEnzymes) {
-    remaining += findSitePositions(working, avoidSitePattern(name)).length;
+    remaining += findAvoidSitePositions(working, avoidSitePattern(name)).length;
   }
 
   const { gc, at } = (() => {
@@ -397,4 +399,17 @@ function findSitePositions(seq, pattern) {
     if (match) out.push(start);
   }
   return out;
+}
+
+/**
+ * Avoided sites on EITHER strand (both orientations of the recognition
+ * pattern on the coding strand). The old optimizer only scanned the pattern
+ * itself, so a non-palindromic enzyme such as BsaI could remain on the reverse
+ * strand while avoided_sites_remaining reported zero.
+ */
+function findAvoidSitePositions(seq, pattern) {
+  const positions = new Set(findSitePositions(seq, pattern));
+  const rc = reverseComplement(pattern);
+  if (rc !== pattern) for (const start of findSitePositions(seq, rc)) positions.add(start);
+  return [...positions].sort((a, b) => a - b);
 }
