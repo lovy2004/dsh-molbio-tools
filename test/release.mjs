@@ -519,12 +519,23 @@ if (process.env.MOLBIO_RELEASE_NETWORK === '1') {
       /steps\.preflight\.outputs\.publish_panel\s*==\s*'true'/,
       'the panel publish must gate on the preflight decision too',
     );
-    // The GitHub Release answers a DIFFERENT question from the publishes. Tying
-    // it to `publish` meant a manual run could never create one — and a manual
-    // run is exactly how a release whose npm versions were bootstrapped by hand
-    // gets its Release. So it must be guarded by `release`, and that output must
-    // be set on BOTH events.
-    assert.match(workflow, /echo "release=true"/, 'the release output must be set regardless of the event');
+    // workflow_dispatch is the documented dry run: only a tag push sets
+    // release=true. A manual run must not create a Release (and `gh release
+    // create` without --verify-tag would create the tag too).
+    assert.match(workflow, /EVENT_NAME: \$\{\{ github\.event_name \}\}/, 'the mode decision reads the event from env, never interpolated code');
+    assert.match(workflow, /REF_NAME: \$\{\{ github\.ref_name \}\}/, 'the tag name travels in env');
+    assert.ok(!workflow.includes('triggered by tag ${{ github.ref_name }}'), 'a tag name must not be interpolated into the shell');
+    assert.match(workflow, /if \[ "\$EVENT_NAME" = "push" \]; then[\s\S]{0,300}echo "release=true"[\s\S]{0,200}else[\s\S]{0,200}echo "release=false"/, 'only a tag push may create a GitHub Release');
+    assert.match(workflow, /gh release create "\$TAG"[\s\S]{0,200}--verify-tag/, 'never create a tag implicitly from a dispatch');
+    assert.match(workflow, /\nconcurrency:\n  group: release\n  cancel-in-progress: false\n/, 'one constant release lock, not one per ref');
+    assert.ok(!/group: release-\$\{\{/.test(workflow), 'per-ref groups let different tags publish in parallel');
+    for (const action of ['actions/checkout', 'actions/setup-node']) {
+      assert.match(workflow, new RegExp(`uses: ${action}@[0-9a-f]{40}(?:\\s|$)`), `${action} must be pinned to a full commit SHA`);
+    }
+    const testWorkflow = readFileSync(join(ROOT, '.github', 'workflows', 'test.yml'), 'utf8');
+    for (const action of ['actions/checkout', 'actions/setup-node']) {
+      assert.match(testWorkflow, new RegExp(`uses: ${action}@[0-9a-f]{40}(?:\\s|$)`), `test.yml: ${action} must be pinned to a full commit SHA`);
+    }
     assert.match(
       workflow,
       /Create the GitHub Release[\s\S]{0,300}steps\.mode\.outputs\.release\s*==\s*'true'/,

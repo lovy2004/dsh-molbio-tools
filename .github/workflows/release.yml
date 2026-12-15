@@ -49,9 +49,12 @@ on:
 
 # One release at a time: two GITHUB RELEASES for one tag is not something a
 # re-run repairs, and two concurrent publishes of the same version end with a
-# confusing "cannot publish over an existing version".
+# confusing "cannot publish over an existing version". A CONSTANT group (not
+# release-<ref>): different tags or a dispatch and a tag would be separate
+# groups and could publish out of order, moving npm's latest back to an older
+# version.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 permissions:
@@ -62,9 +65,12 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Full commit SHA, not a movable major tag: this job has contents:write
+      # and id-token:write, so a changed upstream tag would be a publishing
+      # supply-chain entry point. Refresh the SHA and the comment together.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           # The declared `engines.node` floor and the Node that DSH
           # 0.3.0-rc.2 embeds; the publish job runs on the runtime users get.
@@ -81,25 +87,24 @@ jobs:
       #
       #   `publish` — may this run put NEW versions on npm? Only a tag push says
       #               yes. A manual run must never spend a version number.
-      #   `release` — may this run record the release (GitHub Release from the
-      #               CHANGELOG)? Both a tag push AND a manual run say yes.
-      #
-      # The first version tied the GitHub Release to `publish`, so a manual run
-      # could never create one — which is exactly the run you want after a manual
-      # bootstrap publish, when the npm versions are already out and only the
-      # Release is missing. The publish steps still consult `publish`; the notes
-      # step consults `release`.
+      #   `release` — may this run create a GitHub Release? Only a tag push says
+      #               yes too. workflow_dispatch is the documented dry run:
+      #               read-only checks, no publish and no Release (nor a tag).
       - name: Decide what this run may do
         id: mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
+          if [ "$EVENT_NAME" = "push" ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
-            echo "Publishing: triggered by tag ${{ github.ref_name }}"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "Publishing: triggered by tag $REF_NAME"
           else
             echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "Manual run: no publish, but the GitHub Release is still created"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "Manual dispatch is read-only: no publish and no GitHub Release"
           fi
-          echo "release=true" >> "$GITHUB_OUTPUT"
 
       # Delegated to `tagVersion` rather than written as a shell glob: a glob
       # cannot express "three numeric components", so it would admit `v1.2.3-any`
@@ -217,4 +222,4 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           node build/release-notes.mjs --tag "$TAG" --out release-notes.md
-          gh release create "$TAG" --title "$TAG" --notes-file release-notes.md
+          gh release create "$TAG" --title "$TAG" --notes-file release-notes.md --verify-tag

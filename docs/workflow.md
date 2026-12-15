@@ -635,8 +635,8 @@ note——真正的判据是发布步骤本身，而一次查不到不应该拦�
 - **回滚没有自动路径。** npm 的 `unpublish` 有 72 小时窗口且会破坏已装用户；正确做法是
   **发一个更高版本**修掉问题（`npm deprecate` 可以给坏版本加警告）。GitHub Release 可以直接删或
   改成 prerelease。这一点是刻意的：自动回滚会让人以为发布可以随便试。
-- **并发**：`concurrency: release-<ref>` 且 `cancel-in-progress: false`，所以同一个 tag 的两个运行
-  会排队而不是互相打断。
+- **并发**：`concurrency: release` 是常量组（不是 per-ref）且 `cancel-in-progress: false`，所以同一个
+  tag 或不同 tag 的两个运行都会排队，不会并发发布、把 npm 的 latest 写乱。
 
 #### 干跑（不花版本号）
 
