@@ -3139,6 +3139,18 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   assert.equal(limitedPaths.file_count, 1, 'max_files also bounds an explicit paths list');
   assert.equal(limitedPaths.truncated, true);
 
+  // The 500 MiB total-byte budget applies to explicit paths too (it used to be
+  // checked only by the directory walk). Three 200 MiB files stop after two.
+  const fakeBig = () => ({ length: 200 * 1024 * 1024, toString() { return '>x\nACGT\n'; } });
+  memFs.files.set(at('big-a.fa'), fakeBig());
+  memFs.files.set(at('big-b.fa'), fakeBig());
+  memFs.files.set(at('big-c.fa'), fakeBig());
+  const totalCapped = await run('molbio_batch_analyze', {
+    paths: [at('big-a.fa'), at('big-b.fa'), at('big-c.fa')], max_file_mb: 200, output_path: at('total-capped.csv'),
+  });
+  assert.equal(totalCapped.file_count, 2, 'the 500 MiB budget stops the third 200 MiB path before reading');
+  assert.equal(totalCapped.truncated, true);
+
   await assert.rejects(() => run('molbio_batch_analyze', { directory: 'batch', analysis: 'enzymes' }), /non-empty enzymes array/);
   await assert.rejects(() => run('molbio_batch_analyze', { directory: 'batch', analysis: 'enzymes', enzymes: ['NotAnEnzyme'] }), /unknown enzyme/);
 }

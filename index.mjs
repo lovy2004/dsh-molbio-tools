@@ -6017,24 +6017,37 @@ async function batchFileList(ctx, exec, args, policy, root) {
   const maxBytes = Math.round((args.max_file_mb ?? 50) * 1024 * 1024);
   const files = [];
   let truncated = false;
+  let totalBytes = 0;
   if (Array.isArray(args.paths) && args.paths.length > 0) {
     // The directory walk enforces max_files; the explicit list must too, or the
-    // documented 1-500 bound disappears for the easier input form.
+    // documented 1-500 bound disappears for the easier input form. The total
+    // byte budget applies here as well (it used to be enforced only by walk()).
     const maxFiles = Math.min(args.max_files ?? 50, BATCH_LIMITS.maxFiles);
     for (const supplied of args.paths.slice(0, maxFiles)) {
       const absolute = workspaceFilePath(supplied, exec, root);
       const label = relative(root, absolute).split(sep).join('/');
       try {
         const target = await fs.resolve(absolute);
-        files.push({ target, label });
+        let size;
+        try {
+          const info = await fs.stat(target);
+          if (info !== undefined && typeof info.size === 'number') size = info.size;
+        } catch { /* unknown size; proceed without charging it */ }
+        if (typeof size === 'number' && totalBytes + size > BATCH_LIMITS.maxTotalBytes) {
+          truncated = true;
+          break;
+        }
+        files.push(size === undefined ? { target, label } : { target, label, size });
+        if (typeof size === 'number') totalBytes += size;
       } catch (error) {
         // A bad explicit path is one error ROW, not a failed batch: the same
         // contract the directory walk provides for files it cannot parse.
         files.push({ label, resolveError: error instanceof Error ? error.message : String(error) });
       }
     }
-    return { fs, files, truncated: args.paths.length > files.length, maxBytes };
+    return { fs, files, truncated: truncated || args.paths.length > files.length, maxBytes };
   }
+
   if (typeof fs.listDir !== 'function') {
     throw new MolbioInputError('this harness fs service has no listDir; pass an explicit paths array instead of a directory');
   }
@@ -6047,7 +6060,6 @@ async function batchFileList(ctx, exec, args, policy, root) {
   const pattern = args.pattern ?? '*';
   const recursive = args.recursive === true;
   const maxFiles = Math.min(args.max_files ?? 50, BATCH_LIMITS.maxFiles);
-  let totalBytes = 0;
   const walk = async (target, prefix, depth) => {
     if (files.length >= maxFiles) {
       truncated = true;
@@ -6068,12 +6080,19 @@ async function batchFileList(ctx, exec, args, policy, root) {
       if (entry.type !== 'file') continue;
       const haystack = String(args.pattern ?? '').includes('/') ? label : entry.name;
       if (!globMatches(pattern, haystack)) continue;
-      files.push({ target: entry.target, label, size: entry.size });
-      totalBytes += entry.size ?? 0;
-      if (totalBytes > BATCH_LIMITS.maxTotalBytes) {
+      let size = entry.size;
+      if (typeof size !== 'number') {
+        try {
+          const info = await fs.stat(entry.target);
+          if (info !== undefined && typeof info.size === 'number') size = info.size;
+        } catch { /* unknown size */ }
+      }
+      if (typeof size === 'number' && totalBytes + size > BATCH_LIMITS.maxTotalBytes) {
         truncated = true;
         return;
       }
+      files.push(size === undefined ? { target: entry.target, label } : { target: entry.target, label, size });
+      if (typeof size === 'number') totalBytes += size;
     }
   };
   const directoryLabel = relative(root, directory).split(sep).join('/');
