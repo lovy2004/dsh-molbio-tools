@@ -23,6 +23,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -39,6 +40,7 @@ import {
   npmVersionSupport,
   packageVersionCheck,
   panelArtifactChanged,
+  probeRegistry,
   publishPlan,
   publishedState,
   tagVersion,
@@ -229,6 +231,33 @@ const notes = [];
   // "succeed" and land a version that is not the latest.
   assert.equal(publishedState({ version: '0.20.0' }, '0.19.0').state, 'older');
   assert.equal(publishedState({ error: 'ENOTFOUND' }, '0.19.0').state, 'unknown', 'an unreachable registry must not block a release');
+  // dist-tags.latest is the version npm installs by default. If it is newer,
+  // even a version missing from versions[] must be refused: publishing it
+  // would move latest BACKWARDS. probeRegistry must actually read it.
+  assert.equal(publishedState({ version: '', latest: '0.20.0' }, '0.19.0').state, 'older', 'a missing version is not safe when latest is newer');
+  assert.equal(publishedState({ version: '0.19.0', latest: '0.19.0' }, '0.19.0').state, 'same');
+  assert.equal(publishedState({ version: '', latest: '0.18.0' }, '0.19.0').state, 'newer');
+  const registry = createServer((_request, response) => {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({
+      name: 'dsh-molbio-tools',
+      'dist-tags': { latest: '0.20.0' },
+      versions: { '0.20.0': { dist: { tarball: 'http://127.0.0.1/t.tgz' } } },
+    }));
+  });
+  await new Promise((resolve) => registry.listen(0, '127.0.0.1', resolve));
+  const previousRegistry = process.env.npm_config_registry;
+  try {
+    process.env.npm_config_registry = `http://127.0.0.1:${registry.address().port}`;
+    const probe = await probeRegistry('dsh-molbio-tools', '0.19.0');
+    assert.equal(probe.latest, '0.20.0', 'probeRegistry exposes dist-tags.latest');
+    assert.equal(probe.version, '', 'the declared version is absent from versions[]');
+    assert.equal(publishedState(probe, '0.19.0').state, 'older', 'the real probe→state path refuses a stale version');
+  } finally {
+    if (previousRegistry === undefined) delete process.env.npm_config_registry;
+    else process.env.npm_config_registry = previousRegistry;
+    await new Promise((resolve) => registry.close(resolve));
+  }
   notes.push('first release, no-op re-run and stale-version cases are distinguished');
 }
 

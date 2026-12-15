@@ -357,6 +357,15 @@ export function publishedState(probe, version) {
       message: 'the package does not exist on npm yet — the FIRST publish must be done by hand (see docs/workflow.md section 4)',
     };
   }
+  // dist-tags.latest is the version a plain `npm install` gets. If it is
+  // NEWER than the declared version, publishing this version would move the
+  // latest tag backwards even when the version itself is not yet in versions[]
+  // (the bug: probeRegistry only read versions[version], so this state could
+  // never arise from a real probe).
+  if (typeof probe?.latest === 'string' && /^\d+\.\d+\.\d+/.test(probe.latest)
+    && compareVersions(probe.latest, version) > 0) {
+    return { state: 'older', message: `npm's latest is ${probe.latest}, which is NEWER than ${version}` };
+  }
   if (probe?.version === undefined || probe.version === '') {
     return { state: 'newer', message: 'the package exists but this version has not been published' };
   }
@@ -449,7 +458,7 @@ function readJson(path) {
  * @param {string} version
  * @returns {Promise<{packageExists?: boolean, version?: string, artifact?: string, error?: string}>}
  */
-async function probeRegistry(name, version) {
+export async function probeRegistry(name, version) {
   const base = process.env.npm_config_registry ?? 'https://registry.npmjs.org';
   try {
     const response = await fetch(`${base.replace(/\/$/, '')}/${encodeURIComponent(name)}`, {
@@ -458,10 +467,11 @@ async function probeRegistry(name, version) {
     if (response.status === 404) return { packageExists: false };
     if (!response.ok) return { error: `registry answered HTTP ${response.status}` };
     const document = await response.json();
+    const latest = typeof document?.['dist-tags']?.latest === 'string' ? document['dist-tags'].latest : undefined;
     const published = document?.versions?.[version];
-    if (published === undefined) return { version: '' };
+    if (published === undefined) return { version: '', latest };
     const tarball = published?.dist?.tarball;
-    return { version, artifact: typeof tarball === 'string' ? tarball : undefined };
+    return { version, latest, artifact: typeof tarball === 'string' ? tarball : undefined };
   } catch (error) {
     return { error: `${error?.cause?.code ?? error?.code ?? error.message}`.toString().trim() };
   }
