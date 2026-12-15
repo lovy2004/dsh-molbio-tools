@@ -283,6 +283,9 @@ export function invocationsFor(task) {
     'qpcr-efficiency': () => [
       { tool: 'molbio_qpcr_efficiency', args: { dilution_factors: [1, 10, 100, 1000], ct_values: [15.0, 18.3, 21.6, 24.9] } },
     ],
+    'qpcr-amplification-curve': () => [
+      { tool: 'molbio_qpcr_curve', args: { mode: 'amplification', cycles: Array.from({ length: 40 }, (_, index) => index + 1), fluorescence: Array.from({ length: 40 }, (_, index) => 1000 + 9000 / (1 + Math.exp(-1.5 * (index + 1 - 24)))) } },
+    ],
     plotting: () => [
       { tool: 'molbio_plot', args: { kind: 'bar', labels: ['ctrl', 'kd'], values: [1, 6.65], errors: [0.1, 0.9], output_path: join(puc118Root(), 'fold.svg') } },
       { tool: 'molbio_plot', args: { kind: 'scatter', x: [1, 2, 3, 4], y: [2.1, 3.9, 6.2, 7.8], fit: true, output_path: join(puc118Root(), 'fit.svg') } },

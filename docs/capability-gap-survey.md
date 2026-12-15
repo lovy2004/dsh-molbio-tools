@@ -6,12 +6,12 @@ mainstream bioinformatics landscape offer that this toolset does **not**, and wh
 deterministic algorithms in a few hundred lines of dependency-free JS with **no external data files,
 binaries, network, or reference databases**?
 
-> **Status note (0.29.0).** This survey was written against the 52-tool package. As of 0.29.0,
-> rows 1–14, 21, 23, 27, 30, 31, 34, 40 and the Cas-family half of row 20 have shipped — row 9 as
-> `molbio_duplex_thermo` (0.27.0), rows 10/13/14/21/27/31 in 0.28.0, and the rest earlier; see
-> [history.md](history.md). 0.29.0 added `png_path` (not a survey row). Remaining rows are still
-> candidates unless §3 names a blocker; current priorities live in [roadmap.md](roadmap.md).
-> Rankings are left as written so the original judgement can be audited.
+> **Status note (0.31.0).** This survey was written against the 52-tool package. As of 0.31.0,
+> rows 1–15, 21, 23, 27, 30, 31, 34, 40 and the Cas-family half of row 20 have shipped — row 15 as
+> `molbio_qpcr_curve` (0.31.0), row 9 as `molbio_duplex_thermo` (0.27.0), rows 10/13/14/21/27/31 in
+> 0.28.0, and the rest earlier; see [history.md](history.md). 0.29.0 added `png_path` (not a survey
+> row). Remaining rows are still candidates unless §3 names a blocker; current priorities live in
+> [roadmap.md](roadmap.md). Rankings are left as written so the original judgement can be audited.
 
 **Method.** Surveyed nine source families (commercial plasmid/cloning suites; bench web calculators;
 Biopython/BioPerl/SeqKit/EMBOSS command-line toolkits; standard sequence/statistics analyses;

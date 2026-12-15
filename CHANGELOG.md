@@ -1,5 +1,22 @@
 # 变更日志（Changelog）
 
+## [0.31.0] — 2026-12-15（路线图 #15：qPCR 曲线进阶）
+
+**工具数 72 → 73，benchmark 74 → 75 题；面板包 0.1.19 → 0.1.20（仅 README 工具数同步，浏览器半字节未变）。**
+
+### 新增工具
+
+- 新增 `molbio_qpcr_curve`：amplification 模式从原始荧光做基线校正，给出阈值 Cq、二阶导数 Cq 与 4 参数 logistic 拟合（bottom/top/EC50/slope/R²）；melt 模式从温度-荧光曲线找 −dF/dT 熔解峰与主峰 Tm；plate_setup 模式生成 96 孔板布局，并按 samples × targets × replicates 与 overage 换算 master mix/primer/probe/template/water 体积。
+
+### 修复
+
+- 文档：DSH 0.3.0-rc.1 起“自动电脑操作”是宿主内置、默认关闭的可选能力；开启后标准类（非 PTC）预设的 Agent 使用 `cua_run_code`。roadmap 已将它从“本包明确不做”改为宿主能力说明——本包不注册 provider，也不把它算作 `molbio_*` 工具。
+
+### 验证
+
+- 新增三种模式的 smoke 手算回归（logistic 参数、跨阈值插值、二阶导数峰、熔解峰、板位与试剂体积）及越界/重复/体积校验；新增 benchmark 题 `qpcr-amplification-curve`（74 → 75 题，覆盖 73/73 工具）。
+- `npm test`（DSH 0.3.0-rc.2）与 `npm run check:strict` 全绿。
+
 ## [0.30.0] — 2026-12-15（审计修复：安全边界、双向酶切、环状读段与数值正确性）
 
 **工具数 72 不变，benchmark 74 题不变；面板包 0.1.18 → 0.1.19（共享浏览器模块和 client 产物随修复变化）。**

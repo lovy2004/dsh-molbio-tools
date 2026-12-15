@@ -1,6 +1,6 @@
 # dsh-molbio-tools
 
-**给 AI 助手装上分子生物学的"手"**：一个零依赖的 DeepSeek Harness 插件包，为它提供 **72 个
+**给 AI 助手装上分子生物学的"手"**：一个零依赖的 DeepSeek Harness 插件包，为它提供 **73 个
 `molbio_*` 工具**——序列分析、引物/探针自动设计、克隆模拟、质粒图谱、测序验证、蛋白与 CRISPR
 分析、qPCR 统计、文献与实验记录。装上之后，你可以直接用自然语言让助手完成这些计算，并把结果
 画成图。
@@ -32,7 +32,7 @@
 ## 目录
 
 - [安装](#安装)（3 步）
-- [它会做什么](#它会做什么)（按任务分组的 72 个工具）
+- [它会做什么](#它会做什么)（按任务分组的 73 个工具）
 - [典型用法示例](#典型用法示例)
 - [输出文件、自动打开与浏览器面板](#输出文件自动打开与浏览器面板)
 - [方法学与使用须知](#方法学与使用须知)（各工具的模型、估算范围与边界）
@@ -47,7 +47,7 @@
 
 ### 推荐：在 DSH 插件页安装（3 步）
 
-装完后，预设选择器里会出现 **Molecular Biology Lab** 模式；**72 个工具只在这个模式里出现**，
+装完后，预设选择器里会出现 **Molecular Biology Lab** 模式；**73 个工具只在这个模式里出现**，
 不会污染你其它会话（这点很重要：工具多了会占提示预算）。**右栏的 Molbio / Papers 两个面板也随这个包
 一起装好**，不需要再装 `dsh-molbio-panel`。
 
@@ -107,9 +107,9 @@ dsh plugin --profile web update dsh-molbio-tools
 | 层（同一个 `cordis.patch.yml` 里的两段） | 作用 |
 | --- | --- |
 | `molbio-client` → `./host.mjs` | 只插一行**惰性宿主锚点**，不注册任何工具 |
-| `preset-molbio-lab` → `@deepseek-ai/dsh-agent-preset` | 声明 **Molecular Biology Lab** 模式，72 个工具在这一层里 |
+| `preset-molbio-lab` → `@deepseek-ai/dsh-agent-preset` | 声明 **Molecular Biology Lab** 模式，73 个工具在这一层里 |
 
-所以 72 个工具**只在选中该模式的会话里加载**，其它模式（standard / ptc / minimal / cordis）
+所以 73 个工具**只在选中该模式的会话里加载**，其它模式（standard / ptc / minimal / cordis）
 不带它们，不占提示预算。bundle 安装 ≠ 工具全局可见：bundle 只是把"模式"和"面板"一起装进来。
 
 > **那一行锚点不是多余的。** DSH 的客户端模块扫描只走**宿主 Loader 树**（官方原话：
@@ -125,7 +125,7 @@ dsh plugin --profile web update dsh-molbio-tools
 
 ### 只要浏览器面板
 
-如果只想要图形面板、不想让该 profile 装 72 个工具（连模式都不装），装面板专用包即可
+如果只想要图形面板、不想让该 profile 装 73 个工具（连模式都不装），装面板专用包即可
 （见[浏览器面板](#浏览器面板可选)）。**它和 `dsh-molbio-tools` 二选一**：两者注册同一组右栏 tab
 （`dsh-molbio-tools` / `dsh-molbio-tools/papers`），同时装会重复注册并报
 `tab type id ... is already registered`。同样在 **插件 → 添加插件** 里输入 `dsh-molbio-panel`，
@@ -141,7 +141,7 @@ dsh plugin --profile <profile> add dsh-molbio-panel
 
 ## 它会做什么
 
-72 个工具按任务分为十组。下表是"你想做什么 → 用哪个工具"的索引，参数细节模型会在调用时自己
+73 个工具按任务分为十组。下表是"你想做什么 → 用哪个工具"的索引，参数细节模型会在调用时自己
 填；你只需要把意图说清楚。
 
 ### 1. 序列分析与酶切（11）
@@ -193,13 +193,14 @@ dsh plugin --profile <profile> add dsh-molbio-panel
 | `molbio_silent_site_mutagenesis` | **静默酶切位点突变**：在同义密码子范围内添加/移除限制性位点，保持蛋白序列不变；输出逐碱基变化、可直接喂给 `molbio_mutagenesis_primers` 的 mutation texts、突变后序列；只支持识别序列无简并碱基的酶 |
 | `molbio_extract_region` | 从质粒文件按特征名（如 "AmpR"、"MCS"）或坐标提取子序列，可选反向互补与存 FASTA |
 
-### 5. 测序与实验数据（8）
+### 5. 测序与实验数据（9）
 
 | 工具 | 用途 |
 | --- | --- |
 | `molbio_verify_sanger` | 读 `.ab1`（含碱基质量值）或 `.seq`/`.txt`/`.fasta` → 与参考质粒比对（**环状感知**）→ 错配/缺失/插入报告（含质量标注）、同一性、CDS 内氨基酸后果 |
 | `molbio_qpcr_analysis` | ΔΔCt 法：均值/SD、ΔCt、ΔΔCt、fold change（可设扩增效率） |
 | `molbio_qpcr_efficiency` | 稀释系列 → 标准曲线：斜率/截距/R²、效率 E = 10^(−1/slope) − 1，可出带拟合线的 SVG |
+| `molbio_qpcr_curve` | **进阶 qPCR 曲线**：原始荧光 → 基线校正、阈值/二阶导数 Cq、4 参数 logistic 拟合（bottom/top/EC50/slope/R²）；熔解曲线 −dF/dT 峰识别；96 孔板布局与按 overage 换算的配液体积 |
 | `molbio_lab_math` | 稀释计算、摩尔浓度、DNA 拷贝数 |
 | `molbio_plot` | **实验数据图表（8 种）**：柱状图（均值±SD 误差棒）、散点图（可选拟合线）、折线图（按分组列拆多条序列）、直方图（分箱默认 Freedman-Diaconis）、箱型图（Q1–Q3 箱 + 中位线 + 1.5×IQR 须 + 离群点）、**小提琴图**（高斯核密度轮廓 + 内部箱；看分布形状时用它）、**火山图**（log2FC × 显著性，带虚线阈值；**只画不检验**，p 值必须由表提供）、**热力图**（行×列矩阵，一格一色 + 色标；支持宽表与长表两种版式，`scale: row_zscore\|log2` 是**显式申报的展示变换**）。表类图表直接读工作区 **CSV/TSV**（`data_path` + `columns` 指名列），也可用 `data` 内联表格文本；结果里带回算好的统计量，**报数请引用它而不是照图估读** |
 | `molbio_virtual_gel` | **虚拟琼脂糖凝胶**：给出预期片段大小 → SVG 凝胶图 + 分子量 ladder，和真胶对照 |
@@ -781,7 +782,7 @@ agent 的 shell 子进程继承**，内联参数会出现在对话记录与工�
 
 想评估"模型到底会不会用这些工具"，看 **[benchmark/README.md](benchmark/README.md)**：
 `npm run bench:offline` 零成本校验期望值（在 `npm test` 里），`npm run bench` 用真实模型
-跑 **core 档 14 题**，`npm run bench:full` 跑**全部 74 题（覆盖 72/72 个工具）**。
+跑 **core 档 14 题**，`npm run bench:full` 跑**全部 75 题（覆盖 73/73 个工具）**。
 真实模型评测**按需**：只在新工具或优化/改动已有工具时跑，平时与 CI 都不跑。
 
 > **改动与 benchmark 的关系（硬规则）**：新增或改动任何工具行为，**必须**新增/更新对应的
@@ -789,7 +790,7 @@ agent 的 shell 子进程继承**，内联参数会出现在对话记录与工�
 > `node benchmark/run.mjs --model --changed`——它从你的改动反推出该跑哪几题
 > （先加 `--list` 可零成本看判断结果；`lib.mjs` 这类共享库会自动放大到全量）。
 > 常规门禁只跑两道零成本检查：`test/benchmark-coverage.mjs` 拦住"新工具没有任务"
-> （断言 72/72 覆盖），`bench --offline` 拦住"期望值过期"。完整对照表见
+> （断言 73/73 覆盖），`bench --offline` 拦住"期望值过期"。完整对照表见
 > [docs/workflow.md](docs/workflow.md) 第 2 节。
 
 > **benchmark 已经查出的一个真实缺陷**：`molbio_design_primers` 返回的引物对把
@@ -816,8 +817,9 @@ agent 的 shell 子进程继承**，内联参数会出现在对话记录与工�
 
 ```
 dsh-molbio-tools/
-├── index.mjs        # 插件入口：export { name, inject, apply }，注册 72 个工具
+├── index.mjs        # 插件入口：export { name, inject, apply }，注册 73 个工具
 ├── lib.mjs          # 基础库：IUPAC、翻译、酶表、NN 热力学、qPCR、lab math、甲基化/buffer 参考表
+├── qpcr-curve.mjs   # 进阶 qPCR：荧光 Cq、4PL、熔解峰与 96 孔板配液
 ├── design.mjs       # 引物自动设计（含跨内含子 qPCR）
 ├── taqman.mjs       # TaqMan 水解探针设计（复用 design.mjs 的引物引擎）
 ├── multiplex.mjs    # 多重 PCR 互扰检查

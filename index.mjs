@@ -38,6 +38,7 @@ import {
   selfEndScore,
   translateFrames,
 } from './lib.mjs';
+import { analyzeAmplificationCurve, analyzeMeltCurve, planQpcrPlate } from './qpcr-curve.mjs';
 import { designIntronPrimers, designPrimers } from './design.mjs';
 import { parseGenBank } from './genbank.mjs';
 import { renderPlasmidMap } from './plasmid.mjs';
@@ -4393,6 +4394,173 @@ const qpcrEfficiencyTool = (ctx) => define({
       Object.assign(out, await withPictureOutputs(ctx, exec, args, svg, 'qpcr-standard-curve') ?? {});
     } else Object.assign(out, attachImageWithoutPicture(args, 'this tool only draws when plot_path or png_path names the file to write'));
     return out;
+  },
+});
+
+
+// ── advanced qPCR curves (roadmap #15) ──────────────────────────────────────
+
+const qpcrCurveTool = define({
+  name: 'molbio_qpcr_curve',
+  description: 'Advanced qPCR bench calculator with three modes. amplification: baseline-correct raw fluorescence (cycles + fluorescence, >=8 points), call Cq by a relative threshold and by the second derivative, and fit an increasing 4-parameter logistic (bottom, top, EC50 cycle, slope, R²). melt: call melting-temperature peaks from temperatures + fluorescence (central -dF/dT). plate_setup: lay out a 96-well plate from samples x targets x replicates and scale per-reaction master-mix, primer, probe and template volumes for an overage percentage; water is the remainder of reaction_volume_ul. Pick mode and supply the fields for that mode.',
+  parameters: {
+    type: 'object',
+    required: ['mode'],
+    properties: {
+      mode: { type: 'string', enum: ['amplification', 'melt', 'plate_setup'], description: 'amplification: cycles + fluorescence; melt: temperatures + fluorescence; plate_setup: samples + targets + reaction volumes.' },
+      cycles: { type: 'array', items: { type: 'number' }, description: 'amplification: cycle numbers, strictly increasing, at least 8 points.' },
+      fluorescence: { type: 'array', items: { type: 'number' }, description: 'amplification: fluorescence matched 1:1 with cycles. melt: fluorescence matched 1:1 with temperatures (falls as the duplex melts).' },
+      baseline_cycles: { type: 'integer', description: 'amplification: how many leading cycles set the baseline (median); default min(5, n-3), at least 3 cycles must remain.' },
+      threshold_fraction: { type: 'number', description: 'amplification: call Cq where baseline-subtracted signal first crosses this fraction of its maximum (0 < x < 1, default 0.2).' },
+      temperatures: { type: 'array', items: { type: 'number' }, description: 'melt: at least 5 unique temperatures; ascending or descending is accepted and sorted internally.' },
+      min_peak_fraction: { type: 'number', description: 'melt: keep local -dF/dT maxima at least this fraction of the largest derivative (0 < x <= 1, default 0.1).' },
+      samples: { type: 'array', items: { type: 'string' }, description: 'plate_setup: distinct sample names (1-24).' },
+      targets: { type: 'array', items: { type: 'string' }, description: 'plate_setup: distinct target names (1-24).' },
+      replicates: { type: 'integer', description: 'plate_setup: replicates per sample x target (default 3, 1-24).' },
+      reaction_volume_ul: { type: 'number', description: 'plate_setup: total reaction volume in µL (required, >0 and <=1000).' },
+      overage_percent: { type: 'number', description: 'plate_setup: extra percentage of reactions to prepare (default 10; 0-100); prepared_reactions rounds up.' },
+      master_mix_per_reaction_ul: { type: 'number', description: 'plate_setup: master mix volume per reaction in µL (required).' },
+      primer_per_reaction_ul: { type: 'number', description: 'plate_setup: combined primer volume per reaction in µL (default 0).' },
+      probe_per_reaction_ul: { type: 'number', description: 'plate_setup: probe volume per reaction in µL (default 0).' },
+      template_per_reaction_ul: { type: 'number', description: 'plate_setup: template volume per reaction in µL (default 0). Water fills the rest.' },
+      fill_order: { type: 'string', enum: ['column', 'row'], description: 'plate_setup: well order. column = A1..H1 then A2.. (default); row = A1..A12 then B1...' },
+    },
+  },
+  outputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['mode', 'notes'],
+    properties: {
+      mode: { type: 'string', enum: ['amplification', 'melt', 'plate_setup'] },
+      notes: { type: 'array', items: { type: 'string' } },
+      amp_status: { type: 'string' },
+      baseline: { type: 'number' },
+      baseline_cycles: { type: 'integer' },
+      baseline_sd: { type: 'number' },
+      max_signal: { type: 'number' },
+      threshold_fraction: { type: 'number' },
+      threshold_above_baseline: { type: 'number' },
+      cq_threshold: { type: 'number' },
+      cq_second_derivative: { type: 'number' },
+      fit_4pl: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['bottom', 'top', 'ec50_cycle', 'slope', 'r_squared'],
+        properties: {
+          bottom: { type: 'number' },
+          top: { type: 'number' },
+          ec50_cycle: { type: 'number' },
+          slope: { type: 'number' },
+          r_squared: { type: 'number' },
+        },
+      },
+      peak_count: { type: 'integer' },
+      peaks: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['tm', 'height', 'relative_height'],
+          properties: {
+            tm: { type: 'number' },
+            height: { type: 'number' },
+            relative_height: { type: 'number' },
+          },
+        },
+      },
+      main_peak_tm: { type: 'number' },
+      plate_format: { type: 'string' },
+      fill_order: { type: 'string' },
+      total_reactions: { type: 'integer' },
+      prepared_reactions: { type: 'integer' },
+      overage_percent: { type: 'number' },
+      reaction_volume_ul: { type: 'number' },
+      water_per_reaction_ul: { type: 'number' },
+      components: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['name', 'per_reaction_ul', 'total_ul'],
+          properties: {
+            name: { type: 'string' },
+            per_reaction_ul: { type: 'number' },
+            total_ul: { type: 'number' },
+          },
+        },
+      },
+      wells: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['well', 'sample', 'target', 'replicate'],
+          properties: {
+            well: { type: 'string' },
+            sample: { type: 'string' },
+            target: { type: 'string' },
+            replicate: { type: 'integer' },
+          },
+        },
+      },
+    },
+  },
+  render(value) {
+    if (value.mode === 'amplification') {
+      if (value.amp_status === 'no_amplification') {
+        return 'amplification: fluorescence never rose above the baseline; no Cq was called. baseline ' + value.baseline + ' (first ' + value.baseline_cycles + ' cycles, SD ' + value.baseline_sd + ').';
+      }
+      const lines = [
+        'Cq by threshold (' + Math.round(value.threshold_fraction * 10000) / 100 + '% of max): ' + value.cq_threshold + '; Cq by second derivative: ' + value.cq_second_derivative,
+        'baseline ' + value.baseline + ' (first ' + value.baseline_cycles + ' cycles, SD ' + value.baseline_sd + '); max signal ' + value.max_signal + '; threshold ' + value.threshold_above_baseline + ' above baseline',
+      ];
+      if (value.fit_4pl !== undefined) {
+        lines.push('4PL: bottom ' + value.fit_4pl.bottom + ', top ' + value.fit_4pl.top + ', EC50 cycle ' + value.fit_4pl.ec50_cycle + ', slope ' + value.fit_4pl.slope + ', R² ' + value.fit_4pl.r_squared);
+      }
+      return lines.join('\n');
+    }
+    if (value.mode === 'melt') {
+      if (value.peak_count === 0) return 'melt: no peak passed min_peak_fraction; peak_count 0.';
+      return 'melt: ' + value.peak_count + ' peak(s); main Tm ' + value.main_peak_tm + '°C — ' + value.peaks.map((peak) => peak.tm + '°C (' + peak.relative_height + ' relative height)').join(', ');
+    }
+    const lines = [
+      'plate setup: ' + value.total_reactions + ' reactions -> ' + value.prepared_reactions + ' prepared (' + value.overage_percent + '% overage); ' + value.reaction_volume_ul + ' µL each; water ' + value.water_per_reaction_ul + ' µL per reaction',
+      value.components.map((item) => item.name + ' ' + item.per_reaction_ul + ' µL/reaction = ' + item.total_ul + ' µL').join('; '),
+      'wells: ' + value.wells.map((well) => well.well + '=' + well.sample + '/' + well.target + '#' + well.replicate).join(', '),
+    ];
+    return lines.join('\n');
+  },
+  execute(args) {
+    if (args.mode === 'amplification') {
+      return analyzeAmplificationCurve({
+        cycles: args.cycles,
+        fluorescence: args.fluorescence,
+        baselineCycles: args.baseline_cycles,
+        thresholdFraction: args.threshold_fraction,
+      });
+    }
+    if (args.mode === 'melt') {
+      return analyzeMeltCurve({
+        temperatures: args.temperatures,
+        fluorescence: args.fluorescence,
+        minPeakFraction: args.min_peak_fraction,
+      });
+    }
+    if (args.mode === 'plate_setup') {
+      return planQpcrPlate({
+        samples: args.samples,
+        targets: args.targets,
+        replicates: args.replicates,
+        reactionVolumeUl: args.reaction_volume_ul,
+        overagePercent: args.overage_percent,
+        masterMixPerReactionUl: args.master_mix_per_reaction_ul,
+        primerPerReactionUl: args.primer_per_reaction_ul,
+        probePerReactionUl: args.probe_per_reaction_ul,
+        templatePerReactionUl: args.template_per_reaction_ul,
+        fillOrder: args.fill_order,
+      });
+    }
+    throw new MolbioInputError('mode must be amplification, melt or plate_setup');
   },
 });
 
@@ -9112,7 +9280,7 @@ const PROMPT_SECTION = [
   '- primers — automatic pair design, a qPCR pair across an exon junction, Tm, red-flag screen: molbio_design_primers, molbio_design_intron_primers, molbio_primer_tm, molbio_primer_check.',
   '- probe assays and multiplexing — hydrolysis probe with an ordering CSV, several pairs in one tube: molbio_design_taqman, molbio_multiplex_check.',
   '- thermodynamics of one exact duplex: molbio_duplex_thermo.',
-  '- qPCR numbers and bench math — Ct to fold change, standard curve, dilutions and molarity: molbio_qpcr_analysis, molbio_qpcr_efficiency, molbio_lab_math.',
+  '- qPCR numbers and bench math — Ct to fold change, standard curve, fluorescence curves/melt peaks/plate setup, dilutions and molarity: molbio_qpcr_analysis, molbio_qpcr_efficiency, molbio_qpcr_curve, molbio_lab_math.',
   '- plasmids — open a GenBank text or a SnapGene .dna file, draw and annotate the map: molbio_parse_genbank, molbio_parse_snapgene, molbio_plasmid_map_file, molbio_plasmid_map.',
   '- cloning — unique cutters, restriction or Gibson simulation, Golden Gate, tails on primers: molbio_unique_cutters, molbio_clone_simulate, molbio_golden_gate, molbio_clone_primers.',
   '- mutagenesis — QuickChange-style primers, add or drop a site without changing the protein: molbio_mutagenesis_primers, molbio_silent_site_mutagenesis.',
@@ -9161,6 +9329,7 @@ export function apply(ctx) {
     primerCheckTool,
     duplexThermoTool,
     qpcrTool,
+    qpcrCurveTool,
     labMathTool,
     designPrimersTool,
     intronPrimersTool(ctx),

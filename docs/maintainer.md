@@ -24,13 +24,13 @@
 
 ## 60 秒速览
 
-- **包**：`dsh-molbio-tools`，零依赖 DSH 插件包，**72 个 `molbio_*` 工具**（其中
+- **包**：`dsh-molbio-tools`，零依赖 DSH 插件包，**73 个 `molbio_*` 工具**（其中
   `molbio_plot` 一个工具承载 8 种图表）。
-- **版本与基线**：根包 0.30.0；DSH 基线 **0.3.0-rc.2**（桌面运行时内嵌 Node 24.22.3 / Electron 44.11.5）；
-  面板包 `dsh-molbio-panel` 独立版本线 0.1.19。
+- **版本与基线**：根包 0.31.0；DSH 基线 **0.3.0-rc.2**（桌面运行时内嵌 Node 24.22.3 / Electron 44.11.5）；
+  面板包 `dsh-molbio-panel` 独立版本线 0.1.20。
 - **两条分发渠道**：根包（工具 + 面板）与 `packages/molbio-panel`（只面板），两条独立的 npm 版本线。
 - **工具只在专属模式里出现**：bundle 的 `cordis.patch.yml` 只插一行惰性宿主锚点（`molbio-client` →
-  `./host.mjs`）；72 个工具由同文件的 preset insert 承载，只在 “Molecular Biology Lab” 模式挂载。
+  `./host.mjs`）；73 个工具由同文件的 preset insert 承载，只在 “Molecular Biology Lab” 模式挂载。
 - **图像输出**：18 个画图工具支持 `attach_image`（交给模型看）与 `png_path`（经 `ctx.fs.writeBytes`
   写工作区 PNG，携带会话 `sandboxPolicy`）；详见 [rules.md](rules.md) 第 5 节。
 - **测试**：`npm test` 依次跑 `build/check.mjs`、插件与渲染套件、客户端套件、`prompt`、`contract`、
@@ -39,7 +39,7 @@
 - **CD**：`.github/workflows/release.yml`——推 `v*` tag 后在被打 tag 的提交上重跑全套、过发布前置检查，
   再用 **OIDC Trusted Publishing** 分开发布两个 npm 条目，并用 `CHANGELOG` 的 `### 新增工具` / `### 修复`
   生成 GitHub Release 正文。**首次发布必须手动做一次**，步骤见 [workflow.md](workflow.md) 第 4 节。
-- **benchmark**：`npm run bench` 用真实模型跑 core 档 14 题（`bench:full` 全部 74 题），分
+- **benchmark**：`npm run bench` 用真实模型跑 core 档 14 题（`bench:full` 全部 75 题），分
   `tools_ok` / `args_ok` / `answer_ok` 三项判分；`npm run bench:offline` 零成本校验期望值。
   真实模型评测按需（新增/优化工具时），常规门禁与 CI 只跑离线校验。
 

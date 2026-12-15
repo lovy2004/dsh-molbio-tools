@@ -1344,6 +1344,77 @@ function makeTemplate(n, seed = 42) {
   assert.ok(memFs.files.get(out.plot_path).toString('utf8').includes('<svg'));
 }
 
+
+{
+  // v0.31.0: advanced qPCR curves, melt peaks and plate setup (#15).
+  const cycles = Array.from({ length: 40 }, (_, index) => index + 1);
+  const logistic = cycles.map((cycle) => 1000 + 9000 / (1 + Math.exp(-1.5 * (cycle - 24))));
+  const amp = await run('molbio_qpcr_curve', { mode: 'amplification', cycles, fluorescence: logistic });
+  assert.equal(amp.amp_status, 'amplified');
+  assert.equal(amp.baseline, 1000);
+  assert.equal(amp.baseline_cycles, 5);
+  assert.equal(amp.max_signal, 9000);
+  assert.equal(amp.threshold_above_baseline, 1800);
+  assert.ok(Math.abs(amp.cq_threshold - 23.055) < 0.01, 'threshold Cq interpolates the crossing: ' + amp.cq_threshold);
+  assert.equal(amp.cq_second_derivative, 23);
+  assert.equal(amp.fit_4pl.bottom, 1000);
+  assert.equal(amp.fit_4pl.top, 10000);
+  assert.equal(amp.fit_4pl.ec50_cycle, 24);
+  assert.equal(amp.fit_4pl.slope, 1.5);
+  assert.equal(amp.fit_4pl.r_squared, 1);
+  assert.ok(amp.notes.length > 0);
+
+  const flat = await run('molbio_qpcr_curve', { mode: 'amplification', cycles, fluorescence: cycles.map(() => 5) });
+  assert.equal(flat.amp_status, 'no_amplification');
+  assert.equal(flat.cq_threshold, undefined);
+  await assert.rejects(() => run('molbio_qpcr_curve', { mode: 'amplification', cycles, fluorescence: logistic, threshold_fraction: 1 }), /threshold_fraction/);
+  await assert.rejects(() => run('molbio_qpcr_curve', { mode: 'amplification', cycles: cycles.concat(41), fluorescence: logistic }), /same length/);
+  await assert.rejects(() => run('molbio_qpcr_curve', { mode: 'amplification', cycles: cycles.slice(0, 7), fluorescence: logistic.slice(0, 7) }), /at least 8/);
+
+  const temperatures = Array.from({ length: 71 }, (_, index) => 60 + index * 0.5);
+  const meltFluorescence = temperatures.map((temperature) => 100 / (1 + Math.exp(0.5 * (temperature - 85))));
+  const melt = await run('molbio_qpcr_curve', { mode: 'melt', temperatures, fluorescence: meltFluorescence });
+  assert.equal(melt.peak_count, 1);
+  assert.equal(melt.main_peak_tm, 85);
+  assert.equal(melt.peaks[0].tm, 85);
+  assert.equal(melt.peaks[0].relative_height, 1);
+  const meltDescending = await run('molbio_qpcr_curve', { mode: 'melt', temperatures: [...temperatures].reverse(), fluorescence: [...meltFluorescence].reverse() });
+  assert.equal(meltDescending.main_peak_tm, 85, 'a descending temperature axis is sorted and gives the same Tm');
+  await assert.rejects(() => run('molbio_qpcr_curve', { mode: 'melt', temperatures: [60, 60, 61, 62, 63], fluorescence: [9, 8, 7, 6, 5] }), /unique/);
+  await assert.rejects(() => run('molbio_qpcr_curve', { mode: 'melt', temperatures, fluorescence: temperatures.map((_, index) => index) }), /no melt peak/);
+
+  const plate = await run('molbio_qpcr_curve', {
+    mode: 'plate_setup', samples: ['S1', 'S2'], targets: ['GAPDH', 'IL6'], replicates: 3,
+    reaction_volume_ul: 20, overage_percent: 10, master_mix_per_reaction_ul: 10,
+    primer_per_reaction_ul: 2, template_per_reaction_ul: 2,
+  });
+  assert.equal(plate.total_reactions, 12);
+  assert.equal(plate.prepared_reactions, 14);
+  assert.equal(plate.water_per_reaction_ul, 6);
+  assert.equal(plate.wells.length, 12);
+  assert.deepEqual(plate.wells[0], { well: 'A1', sample: 'S1', target: 'GAPDH', replicate: 1 });
+  assert.deepEqual(plate.wells[11], { well: 'D2', sample: 'S2', target: 'IL6', replicate: 3 });
+  assert.equal(plate.components.find((item) => item.name === 'master_mix').total_ul, 140);
+  assert.equal(plate.components.find((item) => item.name === 'water').total_ul, 84);
+  const rowOrder = await run('molbio_qpcr_curve', {
+    mode: 'plate_setup', samples: ['S1', 'S2'], targets: ['GAPDH', 'IL6'], replicates: 4,
+    reaction_volume_ul: 20, master_mix_per_reaction_ul: 10, fill_order: 'row',
+  });
+  assert.equal(rowOrder.wells[11].well, 'A12');
+  assert.equal(rowOrder.wells[12].well, 'B1');
+  await assert.rejects(() => run('molbio_qpcr_curve', {
+    mode: 'plate_setup', samples: Array.from({ length: 10 }, (_, index) => 'S' + index),
+    targets: Array.from({ length: 10 }, (_, index) => 'T' + index), replicates: 1,
+    reaction_volume_ul: 20, master_mix_per_reaction_ul: 10,
+  }), /96-well/);
+  await assert.rejects(() => run('molbio_qpcr_curve', {
+    mode: 'plate_setup', samples: ['S1'], targets: ['G1'], reaction_volume_ul: 5, master_mix_per_reaction_ul: 10,
+  }), /more than/);
+  await assert.rejects(() => run('molbio_qpcr_curve', {
+    mode: 'plate_setup', samples: ['S1', 'S1'], targets: ['G1'], reaction_volume_ul: 20, master_mix_per_reaction_ul: 10,
+  }), /duplicate/);
+}
+
 {
   // generic plots
   const bar = await run('molbio_plot', { kind: 'bar', output_path: at('bar.svg'), labels: ['A', 'B'], values: [1, 2], errors: [0.2, 0.3], title: 'test' });
@@ -5317,7 +5388,7 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
 }
 // ── plugin surface ──────────────────────────────────────────────────────────
 
-assert.equal(registered.length, 72, 'the registry carries the 65 shipped tools plus the 7 v0.28.0 tools');
+assert.equal(registered.length, 73, 'the registry carries the 72 prior tools plus the v0.31.0 qPCR curve tool');
 assert.equal(plugin.name, 'dsh-molbio-tools');
 assert.deepEqual(plugin.inject, ['tools', 'systemPrompt']);
 

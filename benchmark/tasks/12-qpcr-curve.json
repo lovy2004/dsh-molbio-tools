@@ -1,0 +1,48 @@
+{
+  "$comment": [
+    "v0.31.0: roadmap #15 advanced qPCR amplification curves.",
+    "The model must use the new three-mode molbio_qpcr_curve tool for Cq calling and the 4PL fit."
+  ],
+  "tasks": [
+    {
+      "id": "qpcr-amplification-curve",
+      "category": "qpcr",
+      "tier": "full",
+      "covers": [
+        "molbio_qpcr_curve"
+      ],
+      "instruction": "I modeled a perfect qPCR amplification curve with fluorescence y = 1000 + 9000 / (1 + exp(-1.5 * (cycle - 24))) for cycles 1 through 40. Treat the first 5 cycles as the baseline. Use a relative threshold of 20% of the maximum baseline-subtracted signal and tell me both the threshold Cq and the second-derivative Cq. Also fit a 4-parameter logistic curve and give the bottom, top, EC50 cycle, slope and R². Does the curve look amplified?",
+      "timeout_ms": 240000,
+      "expect_tools": [
+        "molbio_qpcr_curve"
+      ],
+      "assertions": [
+        {
+          "where": "tool",
+          "pattern": "Cq by threshold \\(20% of max\\): 23\\.055; Cq by second derivative: 23",
+          "note": "both Cq calls from the same run"
+        },
+        {
+          "where": "tool",
+          "pattern": "4PL: bottom 1000, top 10000, EC50 cycle 24, slope 1\\.5, R² 1",
+          "note": "the 4PL fit recovered the generating parameters"
+        },
+        {
+          "where": "answer",
+          "pattern": "23\\.0[56]?\\d?",
+          "note": "reports a threshold Cq"
+        },
+        {
+          "where": "answer",
+          "pattern": "10000|10,000",
+          "note": "reports the 4PL top"
+        },
+        {
+          "where": "answer",
+          "pattern": "R²|R2|R\\^2",
+          "note": "reports the fit quality"
+        }
+      ]
+    }
+  ]
+}

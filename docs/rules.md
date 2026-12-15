@@ -161,7 +161,7 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 
 这条规则有两道**机器守卫**，它们让"忘了"变成"红"：
 
-- `test/benchmark-coverage.mjs` 断言 **72/72 个已注册工具都被至少一个任务覆盖**。
+- `test/benchmark-coverage.mjs` 断言 **73/73 个已注册工具都被至少一个任务覆盖**。
   新增工具而没加任务 = **直接 FAIL**。它同时守住 fixture 的前提（Golden Gate 的载体必须
   无 BsaI 位点、诱变模板必须仍能设计出引物）与 tier/占位符的健全性。
 - `test/benchmark-score.mjs` 用**真实模型响应的冻结副本**（`test/fixtures/benchmark-traces.json`）
@@ -232,11 +232,11 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 
 ## 10. 提示面是受测产物（预算 / 覆盖 / 去重）
 
-`ctx.systemPrompt.section` 那一段，加上 72 条工具 `description`，随**每个请求**发送；
+`ctx.systemPrompt.section` 那一段，加上 73 条工具 `description`，随**每个请求**发送；
 模型决定“调哪个工具”时读到的就是它们。它们和产物一样有预算、也会腐坏，所以由
 `test/prompt.mjs` 看守五条不变量：
 
-1. **预算**：段落 ≤ 6000 字符（0.28.0 实测 11,185，0.28.1 重排后 5,813；0.29.0 为 5,924）；
+1. **预算**：段落 ≤ 6000 字符（0.28.0 实测 11,185，0.28.1 重排后 5,813；0.29.0 为 5,924，0.31.0 为 5,987）；
 2. **行宽**：单行 ≤ 400 字符（旧段落最长 1,408，禁令埋在千字符单行里没人读得到）；
 3. **无版本标记**：模型可见文本不写 `(v19)` / `(v0.28)`——版本史属于 CHANGELOG；
 4. **覆盖**：每个已注册工具都必须在这段里被点名，反向也查：不许点名不存在的工具；
