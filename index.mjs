@@ -737,7 +737,7 @@ const translateTool = define({
 
 const restrictionTool = define({
   name: 'molbio_restriction_sites',
-  description: 'Find restriction enzyme recognition sites in a sequence and compute the expected digestion fragments (linear or circular). Pass the enzyme names you care about, or ["common"] to scan every enzyme in the built-in table. Cut positions use the standard cut notation of each site (e.g. EcoRI G^AATTC). With ["common"] only the enzymes that actually cut are listed — pass only_cutting: false for the full table, or name the enzymes you care about.',
+  description: 'Find restriction enzyme recognition sites in a sequence and compute the expected digestion fragments (linear or circular). Both strands are searched: a reverse-complement site is reported with its orientation and top-strand cut, and a circular sequence also finds sites that cross the origin. Pass the enzyme names you care about, or ["common"] to scan every enzyme in the built-in table. Cut positions use the standard cut notation of each site (e.g. EcoRI G^AATTC). With ["common"] only the enzymes that actually cut are listed — pass only_cutting: false for the full table, or name the enzymes you care about.',
   parameters: {
     type: 'object',
     required: ['sequence', 'enzymes'],
@@ -770,11 +770,13 @@ const restrictionTool = define({
               items: {
                 type: 'object',
                 additionalProperties: false,
-                required: ['start', 'end', 'sequence'],
+                required: ['start', 'end', 'sequence', 'orientation', 'cut_position'],
                 properties: {
                   start: { type: 'integer' },
                   end: { type: 'integer' },
                   sequence: { type: 'string' },
+                  orientation: { type: 'string', enum: ['forward', 'reverse'], description: 'forward = the recognition site itself is on the top strand; reverse = its reverse complement is (the enzyme binds the bottom strand).' },
+                  cut_position: { type: 'integer', description: '0-based offset of this event\'s top-strand cut (add 1 for the 1-based cut position).' },
                 },
               },
             },
@@ -792,7 +794,7 @@ const restrictionTool = define({
       if (enzyme.matches.length === 0) {
         lines.push('    no sites; uncut: 1 fragment');
       } else {
-        for (const m of enzyme.matches) lines.push(`    site at ${m.start + 1}-${m.end + 1} (${m.sequence}), cut at ${m.start + 1 + enzyme.site.indexOf('^')}`);
+        for (const m of enzyme.matches) lines.push(`    site at ${m.start + 1}-${m.end + 1} (${m.sequence}), cut at ${m.cut_position + 1}${m.orientation === 'reverse' ? ' (reverse strand)' : ''}`);
         lines.push(`    ${enzyme.fragments.length} fragment(s): ${enzyme.fragments.join(', ')} bp`);
       }
     }
@@ -849,7 +851,7 @@ const ENZYME_LOOKUP_SCHEMA = {
 
 const enzymeLookupTool = define({
   name: 'molbio_enzyme_lookup',
-  description: 'Look up restriction enzymes in the built-in table (90+ entries including type IIS): recognition site, cut geometry, overhang length, and — when a sequence is given — every cut event with fragment sizes. Both strand orientations are reported: a type IIS enzyme such as BsaI also cuts at REVERSE-COMPLEMENTED recognition sites (e.g. GAGACC on the top strand), which molbio_restriction_sites does not report. Use this to check whether an enzyme cuts an insert/vector before cloning.',
+  description: 'Look up restriction enzymes in the built-in table (90+ entries including type IIS): recognition site, cut geometry, overhang length, and — when a sequence is given — every cut event with fragment sizes. Both strand orientations are reported: a type IIS enzyme such as BsaI also cuts at REVERSE-COMPLEMENTED recognition sites (e.g. GAGACC on the top strand); molbio_restriction_sites uses the same complete cut set. Use this to check whether an enzyme cuts an insert/vector before cloning.',
   parameters: {
     type: 'object',
     properties: {

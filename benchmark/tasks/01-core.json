@@ -40,7 +40,7 @@
       "expect_tools": ["molbio_unique_cutters"],
       "fixtures": { "pUC118.dna": "test/fixtures/pUC118.dna" },
       "assertions": [
-        { "where": "tool", "pattern": "ideal single cutters[^:]*: 33", "note": "pUC118 has 33 unique cutters in the catalogue" },
+        { "where": "tool", "pattern": "ideal single cutters[^:]*: 36", "note": "pUC118 has 36 unique cutters in the catalogue after digest covers both strands (was 33 while reverse IIS sites were missed)" },
         { "where": "tool", "pattern": "EcoRI \\(G\\^AATTC\\) at 927", "note": "EcoRI cuts once, at position 927" },
         { "where": "tool", "pattern": "HindIII \\(A\\^AGCTT\\) at 876" },
         { "where": "answer", "pattern": "EcoRI|HindIII|BamHI|KpnI|Acc65I" }

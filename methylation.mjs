@@ -86,7 +86,7 @@ export function analyzeMethylation(rawSequence, rawOptions = {}) {
   const blockedMap = new Map(impact.blocked.map((entry) => [entry.enzyme, entry.marks]));
   const impairedMap = new Map(impact.impaired.map((entry) => [entry.enzyme, entry.marks]));
   const perEnzyme = enabled.map((name) => {
-    const cuts = enzymeCuts(sequence, name);
+    const cuts = enzymeCuts(sequence, name, circular);
     const blocked = blockedMap.get(name);
     const impaired = impairedMap.get(name);
     const status = blocked !== undefined ? 'blocked' : impaired !== undefined ? 'impaired' : cuts.length === 0 ? 'no_site' : 'cuts';
@@ -152,7 +152,7 @@ export function analyzeMethylation(rawSequence, rawOptions = {}) {
 
 /** Fragment sizes for one enzyme's cut set (linear or circular topology). */
 function enzymeFragmentSizes(sequence, name, circular) {
-  const positions = [...new Set(enzymeCuts(sequence, name).map((cut) => cut.cut_position))].sort((a, b) => a - b);
+  const positions = [...new Set(enzymeCuts(sequence, name, circular).map((cut) => cut.cut_position))].sort((a, b) => a - b);
   const length = sequence.length;
   if (positions.length === 0) return [length];
   if (circular) {

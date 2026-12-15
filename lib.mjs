@@ -415,9 +415,10 @@ export function isIisEnzyme(name) {
  * enzyme cuts downstream of the site); reverse = its reverse complement
  * appears on the top strand (the enzyme binds the bottom strand and cuts
  * upstream of the site in top-strand coordinates). Palindromic patterns are
- * scanned once. Unlike digest(), which reports only the top-strand cut of
- * forward matches, this is the enzyme's complete cut set — a type IIS enzyme
- * such as BsaI also cuts at reverse-complemented recognition sites.
+ * scanned once. This is the enzyme's complete cut set — a type IIS enzyme
+ * such as BsaI also cuts at reverse-complemented recognition sites — and
+ * digest() now derives its cuts from the same events. With `circular` true,
+ * recognition sites that cross the origin are found and cut positions wrap.
  * `cut_position` is always the TOP-strand cut so fragment arithmetic stays on
  * one strand: for a type IIS enzyme the reverse-site top cut sits `bottom`
  * (N₂) bases 5' of the site start (the overhang plus the filler lie between
@@ -425,30 +426,45 @@ export function isIisEnzyme(name) {
  * site (start + L − cutOffset).
  * @returns {Array<{start, orientation, cut_position}>} 0-based positions.
  */
-export function enzymeCuts(seq, name) {
+export function enzymeCuts(seq, name, circular = false) {
+  return enzymeRecognitionEvents(seq, name, circular).events.map((event) => ({
+    start: event.start,
+    orientation: event.orientation,
+    cut_position: event.cut_position,
+  }));
+}
+
+/**
+ * Recognition events on both strands, with the top-strand cut of each. Linear
+ * search uses seq; circular search also finds sites crossing the origin, and
+ * wraps cut positions modulo the sequence length. Shared by enzymeCuts and
+ * digest so the two can no longer disagree about the cut set.
+ */
+function enzymeRecognitionEvents(seq, name, circular) {
   const resolved = enzymePattern(name);
   if (resolved === undefined) throw new MolbioInputError(`unknown enzyme ${JSON.stringify(name)}; available: ${ENZYME_NAMES.join(', ')}`);
   const { pattern, cutOffset, bottom, iis } = resolved;
+  const length = seq.length;
   const out = [];
-  for (const match of findAllMatches(seq, pattern)) {
-    out.push({
-      start: match.start,
-      orientation: 'forward',
-      cut_position: Math.min(seq.length, Math.max(0, match.start + cutOffset)),
-    });
+  const search = (site) => circular ? findAllMatchesCircular(seq, site) : findAllMatches(seq, site);
+  const topCut = (start, orientation) => {
+    const raw = orientation === 'forward'
+      ? start + cutOffset
+      : start - (iis ? bottom : cutOffset - pattern.length);
+    if (circular) return length === 0 ? 0 : ((raw % length) + length) % length;
+    return Math.min(length, Math.max(0, raw));
+  };
+  for (const match of search(pattern)) {
+    out.push({ ...match, orientation: 'forward', cut_position: topCut(match.start, 'forward') });
   }
   const rcPattern = reverseComplement(pattern);
   if (rcPattern !== pattern) {
-    for (const match of findAllMatches(seq, rcPattern)) {
-      out.push({
-        start: match.start,
-        orientation: 'reverse',
-        cut_position: Math.min(seq.length, Math.max(0, match.start - (iis ? bottom : cutOffset - pattern.length))),
-      });
+    for (const match of search(rcPattern)) {
+      out.push({ ...match, orientation: 'reverse', cut_position: topCut(match.start, 'reverse') });
     }
   }
   out.sort((a, b) => a.cut_position - b.cut_position || a.start - b.start || (a.orientation === 'forward' ? -1 : 1));
-  return out;
+  return { resolved, events: out };
 }
 
 /** Fragment sizes from 0-based top-strand cut positions (digest semantics). */
@@ -492,14 +508,14 @@ export function enzymeCatalog(name, sequence, circular) {
     entry.overhang_length = resolved.pattern.length + resolved.bottom - resolved.cutOffset;
   }
   if (sequence !== undefined) {
-    const cuts = enzymeCuts(sequence, name);
+    const cuts = enzymeCuts(sequence, name, circular === true);
     entry.cuts = cuts.length;
     entry.cut_events = cuts.map((cut) => ({
       start: cut.start + 1,
       orientation: cut.orientation,
       cut_position: cut.cut_position + 1,
     }));
-    entry.fragments = fragmentSizes(sequence.length, cuts.map((cut) => cut.cut_position), circular === true);
+    entry.fragments = fragmentSizes(sequence.length, [...new Set(cuts.map((cut) => cut.cut_position))].sort((a, b) => a - b), circular === true);
   }
   return entry;
 }
@@ -526,48 +542,49 @@ function findAllMatches(seq, pattern) {
 }
 
 /**
+ * Circular recognition: every start in [0, length) is tested against a
+ * wrap-around window, so a site that runs off the 3' end is still found.
+ * `end` is the unwrapped inclusive endpoint (it can be >= length for a site
+ * crossing the origin); start stays a normal 0-based coordinate in the input.
+ */
+function findAllMatchesCircular(seq, pattern) {
+  const found = [];
+  const length = seq.length;
+  if (length === 0) return found;
+  for (let start = 0; start < length; start++) {
+    let sequence = '';
+    let ok = true;
+    for (let i = 0; i < pattern.length; i++) {
+      const base = seq[(start + i) % length];
+      if (!DNA_BASES.has(base) || !IUPAC_EXPAND[pattern[i]].includes(base)) {
+        ok = false;
+        break;
+      }
+      sequence += base;
+    }
+    if (ok) found.push({ start, end: start + pattern.length - 1, sequence });
+  }
+  return found;
+}
+
+/**
  * Digest one sequence with one or more enzymes.
  * @returns {Array<{name, site, matches, cut_positions, fragments}>}
  */
 export function digest(seq, enzymeNames, circular) {
   const out = [];
   for (const name of enzymeNames) {
-    const resolved = enzymePattern(name);
-    if (resolved === undefined) throw new MolbioInputError(`unknown enzyme ${JSON.stringify(name)}; available: ${ENZYME_NAMES.join(', ')}`);
-    const { pattern, cutOffset, display } = resolved;
-    const matches = findAllMatches(seq, pattern);
-    const cutPositions = matches.map((m) => Math.min(seq.length, Math.max(0, m.start + cutOffset)));
-    let fragments;
-    if (circular) {
-      if (matches.length === 0) {
-        fragments = [seq.length];
-      } else if (matches.length === 1) {
-        fragments = [seq.length];
-      } else {
-        fragments = [];
-        for (let i = 0; i < cutPositions.length; i++) {
-          const a = cutPositions[i];
-          const b = cutPositions[(i + 1) % cutPositions.length];
-          const span = (i === cutPositions.length - 1 ? seq.length - a + b : b - a);
-          fragments.push(span);
-        }
-      }
-    } else {
-      if (matches.length === 0) {
-        fragments = [seq.length];
-      } else {
-        fragments = [cutPositions[0]];
-        for (let i = 1; i < cutPositions.length; i++) fragments.push(cutPositions[i] - cutPositions[i - 1]);
-        fragments.push(seq.length - cutPositions[cutPositions.length - 1]);
-        fragments = fragments.filter((f) => f > 0);
-      }
-    }
+    const { resolved, events } = enzymeRecognitionEvents(seq, name, circular === true);
+    const cutPositions = [...new Set(events.map((event) => event.cut_position))].sort((a, b) => a - b);
+    const matches = events.map(({ start, end, sequence, orientation, cut_position }) => ({
+      start, end, sequence, orientation, cut_position,
+    }));
     out.push({
       name,
-      site: display,
+      site: resolved.display,
       matches,
       cut_positions: cutPositions,
-      fragments: fragments.sort((a, b) => b - a),
+      fragments: fragmentSizes(seq.length, cutPositions, circular === true),
     });
   }
   return out;
@@ -1493,7 +1510,7 @@ export function methylationImpact(seq, names, { marks = ['dam', 'dcm'] } = {}) {
 export function doubleDigest(seq, first, second, circular) {
   if (first === second) throw new MolbioInputError('a double digest needs two different enzymes; use molbio_restriction_sites for a single enzyme');
   const single = (name) => {
-    const cuts = enzymeCuts(seq, name);
+    const cuts = enzymeCuts(seq, name, circular === true);
     return {
       name,
       cut_positions: cuts.map((cut) => cut.cut_position + 1),

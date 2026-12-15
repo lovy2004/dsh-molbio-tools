@@ -1722,6 +1722,27 @@ function makeTemplate(n, seed = 42) {
   assert.deepEqual(out.enzymes[0].fragments, [26, 26]);
   assert.equal(out.enzymes[0].site, 'GGTCTC(1/5)');
 
+  // Both strand orientations: the reverse complement of the BsaI site on the
+  // top strand is cut too. digest() used to search only the forward pattern.
+  const twoWay = 'GGTCTC' + 'A'.repeat(10) + 'GAGACC' + 'C'.repeat(10);
+  const both = await run('molbio_restriction_sites', { sequence: twoWay, enzymes: ['BsaI'] });
+  assert.deepEqual(both.enzymes[0].cut_positions, [7, 11]);
+  assert.deepEqual(both.enzymes[0].matches.map((match) => match.orientation), ['forward', 'reverse']);
+  assert.equal(both.enzymes[0].matches[1].cut_position, 11, 'each event reports its own top-strand cut');
+  assert.deepEqual(both.enzymes[0].fragments, [21, 7, 4]);
+
+  // A circular molecule includes sites that cross the origin: GAATTC spans
+  // positions 17-18 then 1-4 of this 18 bp circle.
+  const originSpanning = 'ATTC' + 'G'.repeat(12) + 'GA';
+  const circularSite = await run('molbio_restriction_sites', { sequence: originSpanning, enzymes: ['EcoRI'], circular: true });
+  assert.deepEqual(circularSite.enzymes[0].cut_positions, [17]);
+  assert.equal(circularSite.enzymes[0].matches.length, 1);
+  assert.equal(circularSite.enzymes[0].matches[0].start, 16);
+  assert.equal(circularSite.enzymes[0].matches[0].sequence, 'GAATTC');
+  assert.deepEqual(circularSite.enzymes[0].fragments, [18]);
+  const linearSite = await run('molbio_restriction_sites', { sequence: originSpanning, enzymes: ['EcoRI'] });
+  assert.deepEqual(linearSite.enzymes[0].cut_positions, [], 'the same site is not present on the linear molecule');
+
   // unique cutters recognize IIS enzymes with cuts outside the site
   const cutters = await run('molbio_unique_cutters', { vector: 'GGTCTC' + makeTemplate(200, 7) });
   const bsaI = cutters.ideal.find((entry) => entry.name === 'BsaI');
