@@ -3879,7 +3879,7 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
 
   // 3. Q30/Q20 fractions and the quality tail.
   assert.equal(qc.quality_tail_below_30, 1, 'position 1 already averages 25 < 30');
-  assert.equal(qc.quality_tail_below_20, 0, 'the worst position mean is 22.5, still above Q20');
+  assert.equal(qc.quality_tail_below_20, 13, 'position 13 is the first mean below Q20 when all 24 bases are scanned (r8 has a Q12 tail); the old plot-capped array hid it');
   const allQualities = fixture.flatMap((entry) => entry.qualities);
   const q20 = allQualities.filter((value) => value >= 20).length;
   const q30 = allQualities.filter((value) => value >= 30).length;
@@ -3991,6 +3991,14 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   assert.equal(fromFile.quality_mean, qc.quality_mean);
   assert.equal(fromFile.bases, qc.bases);
   assert.ok(fromFile.report_path.includes('qc'), 'the default report name follows the input file');
+
+  // A 200 bp read with Q40 for the first 150 bases and Q2 afterwards: the
+  // plot cap is 150 but the quality-tail statistic must scan the whole read.
+  const longFastq = `@long\n${'A'.repeat(200)}\n+\n${'I'.repeat(150)}${'#'.repeat(50)}\n`;
+  const longQc = await run('molbio_fastq_qc', { fastq: longFastq, max_plot_bases: 150, output_path: at('long.qc.svg') });
+  assert.equal(longQc.per_base.length, 150, 'the per-position plot still honours max_plot_bases');
+  assert.equal(longQc.quality_tail_below_30, 151, 'the tail scan sees past the plot cap');
+  assert.equal(longQc.quality_tail_below_20, 151);
 }
 
 // ── v19: codon usage (CAI / RSCU / Nc) ──────────────────────────────────────

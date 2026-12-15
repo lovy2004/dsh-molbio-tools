@@ -384,12 +384,32 @@ function reverseComplementText(sequence) {
   return out;
 }
 
-/** The first position whose mean quality drops below `threshold`, else 0. */
-function tailPosition(perBase, threshold) {
-  for (const row of perBase) {
-    if (row.mean < threshold) return row.position;
+/**
+ * First position whose mean quality is below 30 / below 20, scanning EVERY
+ * base of the selected reads. tailPosition used the plot-capped perBase array,
+ * so a 2x250 run with max_plot_bases=150 reported "never below Q30" despite a
+ * Q2 tail.
+ */
+function qualityTailPositions(entries) {
+  let longest = 0;
+  for (const entry of entries) longest = Math.max(longest, entry.sequence.length);
+  let below30 = 0;
+  let below20 = 0;
+  for (let position = 0; position < longest && (below30 === 0 || below20 === 0); position++) {
+    let sum = 0;
+    let count = 0;
+    for (const entry of entries) {
+      if (entry.sequence.length > position) {
+        sum += phredOf(entry.quality[position]);
+        count++;
+      }
+    }
+    if (count === 0) break;
+    const mean = Math.round((sum / count) * 100) / 100;
+    if (below30 === 0 && mean < 30) below30 = position + 1;
+    if (below20 === 0 && mean < 20) below20 = position + 1;
   }
-  return 0;
+  return { below30, below20 };
 }
 
 /**
@@ -414,6 +434,7 @@ export function fastqQcReport(entries, options = {}) {
   }
 
   const perBase = perPosition(selected, settings.max_plot_bases);
+  const qualityTails = qualityTailPositions(selected);
   // One streaming pass over the qualities. The previous version materialised
   // every Phred score of every sampled read in one array (200k reads x 150 bp
   // is 30 million numbers) and then filtered it twice; the counters need none
@@ -462,8 +483,8 @@ export function fastqQcReport(entries, options = {}) {
     quality_mean: Math.round((qualitySum / qualityCount) * 100) / 100,
     quality_q20_percent: Math.round((q20 / qualityCount) * 10000) / 100,
     quality_q30_percent: Math.round((q30 / qualityCount) * 10000) / 100,
-    quality_tail_below_30: tailPosition(perBase, 30),
-    quality_tail_below_20: tailPosition(perBase, 20),
+    quality_tail_below_30: qualityTails.below30,
+    quality_tail_below_20: qualityTails.below20,
     per_base: perBase,
     per_sequence_quality: perSequenceQuality(selected),
     gc_distribution: {
@@ -746,5 +767,4 @@ function positionAxis(plot, count) {
 function legend(plot, entries) {
   return legendRow({ x: plot.x, y: plot.y + plot.height + 38, entries: entries.map(([color, label]) => ({ fill: color, label })), gap: 74 });
 }
-
 
