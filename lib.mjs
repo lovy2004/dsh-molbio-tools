@@ -1314,10 +1314,10 @@ const BUFFER_ORDER = Object.keys(BUFFERS);
  * never make a double digest incompatible, so they are omitted from the table
  * and treated as universally compatible.
  */
-export const ANY_BUFFER_ENZYMES = ['BamHI', 'BglII', 'EcoRI', 'HindIII', 'NdeI', 'NheI', 'PstI', 'SacI', 'SalI', 'ScaI', 'SpeI', 'XbaI', 'XhoI'];
+const ANY_BUFFER_ENZYMES = ['BamHI', 'BglII', 'EcoRI', 'HindIII', 'NdeI', 'NheI', 'PstI', 'SacI', 'SalI', 'ScaI', 'SpeI', 'XbaI', 'XhoI'];
 
 /** Enzymes whose activity the table covers (plus {@link ANY_BUFFER_ENZYMES}). */
-export const ENZYME_BUFFERS = {
+const ENZYME_BUFFERS = {
   AgeI: ['r1.1', 'cutsmart'],
   ApaI: ['cutsmart'],
   AscI: ['r3.1', 'cutsmart'],
@@ -1411,7 +1411,7 @@ export const ENZYME_BUFFERS = {
 };
 
 /** Buffers one enzyme is active in, or undefined when the table does not cover it. */
-export function enzymeBuffers(name) {
+function enzymeBuffers(name) {
   if (!Object.hasOwn(ENZYMES, name)) {
     throw new MolbioInputError(`unknown enzyme ${JSON.stringify(name)}; available: ${ENZYME_NAMES.join(', ')}`);
   }
@@ -1606,4 +1606,94 @@ export function labMath(operation, inputs) {
     return { result: Math.round(copies * 100) / 100, unit: 'copies', detail: `copies = mass(g)·N_A / (bp·660)` };
   }
   throw new MolbioInputError(`unknown operation ${JSON.stringify(operation)}`);
+}
+
+
+// ── shared small helpers ─────────────────────────────────────────────────────
+// These used to be copied into several analysis modules. They live here so the
+// copies cannot drift; callers import this one definition instead.
+
+/** Hamming distance over the common prefix (callers pass equal-length windows). */
+export function hamming(a, b) {
+  let distance = 0;
+  for (let index = 0; index < a.length; index++) {
+    if (a[index] !== b[index]) distance++;
+  }
+  return distance;
+}
+
+/** GC percentage of unambiguous A/C/G/T bases (unrounded; 0 for an empty sample). */
+export function gcPercentOf(sequence) {
+  let gc = 0;
+  let at = 0;
+  for (const base of sequence) {
+    if (base === 'G' || base === 'C') gc++;
+    else if (base === 'A' || base === 'T') at++;
+  }
+  return gc + at === 0 ? 0 : (gc / (gc + at)) * 100;
+}
+
+/** Linear-interpolation percentile over an ALREADY SORTED array. */
+export function percentile(sortedValues, fraction) {
+  if (sortedValues.length === 0) return 0;
+  if (sortedValues.length === 1) return sortedValues[0];
+  const position = (sortedValues.length - 1) * fraction;
+  const lower = Math.floor(position);
+  const upper = Math.ceil(position);
+  if (lower === upper) return sortedValues[lower];
+  return sortedValues[lower] + (sortedValues[upper] - sortedValues[lower]) * (position - lower);
+}
+
+/**
+ * Index of every canonical k-mer of seq (a window with an IUPAC-ambiguous base
+ * is skipped: it may or may not pair). Map value is the list of 0-based starts.
+ */
+export function buildKmerIndex(seq, k) {
+  const index = new Map();
+  for (let start = 0; start + k <= seq.length; start++) {
+    const key = seq.slice(start, start + k);
+    if (![...key].every((base) => DNA_BASES.has(base))) continue;
+    const list = index.get(key);
+    if (list === undefined) index.set(key, [start]);
+    else list.push(start);
+  }
+  return index;
+}
+
+/** Round to one decimal place. */
+export function round1(value) {
+  return Math.round(value * 10) / 10;
+}
+
+/** Round to two decimal places. */
+export function round2(value) {
+  return Math.round(value * 100) / 100;
+}
+
+/** selfAnyScore for structurally unsafe input: 0 rather than throwing. */
+export function safeSelfAny(seq) {
+  try {
+    return selfAnyScore(seq);
+  } catch {
+    return 0;
+  }
+}
+
+/** selfEndScore for structurally unsafe input: 0 rather than throwing. */
+export function safeSelfEnd(seq) {
+  try {
+    return selfEndScore(seq);
+  } catch {
+    return 0;
+  }
+}
+
+/** Most stable hairpin Tm, or 0 when the sequence cannot be folded. */
+export function safeHairpinTm(seq, ctMolar) {
+  try {
+    const hairpins = hairpinThermo(seq, ctMolar);
+    return hairpins.length === 0 ? 0 : hairpins[0].tm;
+  } catch {
+    return 0;
+  }
 }

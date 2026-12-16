@@ -82,7 +82,7 @@ function sliceSequence(sequence, start, length) {
  * @param {{mismatches: number, three_prime_exact: number, circular: boolean}} options
  * @returns {Array<object>} sites, in ascending start order
  */
-export function findBindingSites(template, primer, strand, options = {}) {
+function findBindingSites(template, primer, strand, options = {}) {
   const allowed = options.mismatches ?? PCR_DEFAULTS.mismatches;
   const anchor = options.three_prime_exact ?? PCR_DEFAULTS.three_prime_exact;
   const circular = options.circular === true;
@@ -152,7 +152,7 @@ export function findBindingSites(template, primer, strand, options = {}) {
  *   reverse_sites: Array<object>, amplicons: Array<object>, out_of_range: number,
  *   verdict: string, best_amplicon: object|undefined}}
  */
-export function simulatePair(template, pair, options = {}) {
+function simulatePair(template, pair, options = {}) {
   const settings = { ...PCR_DEFAULTS, ...options };
   const circular = options.circular === true;
   const name = pair.name ?? 'pair';

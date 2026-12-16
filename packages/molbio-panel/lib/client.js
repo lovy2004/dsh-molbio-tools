@@ -1629,6 +1629,96 @@ window.__ModuleLoader__.load({
 			  throw new MolbioInputError(`unknown operation ${JSON.stringify(operation)}`);
 			}
 
+
+			// ── shared small helpers ─────────────────────────────────────────────────────
+			// These used to be copied into several analysis modules. They live here so the
+			// copies cannot drift; callers import this one definition instead.
+
+			/** Hamming distance over the common prefix (callers pass equal-length windows). */
+			function hamming(a, b) {
+			  let distance = 0;
+			  for (let index = 0; index < a.length; index++) {
+			    if (a[index] !== b[index]) distance++;
+			  }
+			  return distance;
+			}
+
+			/** GC percentage of unambiguous A/C/G/T bases (unrounded; 0 for an empty sample). */
+			function gcPercentOf(sequence) {
+			  let gc = 0;
+			  let at = 0;
+			  for (const base of sequence) {
+			    if (base === 'G' || base === 'C') gc++;
+			    else if (base === 'A' || base === 'T') at++;
+			  }
+			  return gc + at === 0 ? 0 : (gc / (gc + at)) * 100;
+			}
+
+			/** Linear-interpolation percentile over an ALREADY SORTED array. */
+			function percentile(sortedValues, fraction) {
+			  if (sortedValues.length === 0) return 0;
+			  if (sortedValues.length === 1) return sortedValues[0];
+			  const position = (sortedValues.length - 1) * fraction;
+			  const lower = Math.floor(position);
+			  const upper = Math.ceil(position);
+			  if (lower === upper) return sortedValues[lower];
+			  return sortedValues[lower] + (sortedValues[upper] - sortedValues[lower]) * (position - lower);
+			}
+
+			/**
+			 * Index of every canonical k-mer of seq (a window with an IUPAC-ambiguous base
+			 * is skipped: it may or may not pair). Map value is the list of 0-based starts.
+			 */
+			function buildKmerIndex(seq, k) {
+			  const index = new Map();
+			  for (let start = 0; start + k <= seq.length; start++) {
+			    const key = seq.slice(start, start + k);
+			    if (![...key].every((base) => DNA_BASES.has(base))) continue;
+			    const list = index.get(key);
+			    if (list === undefined) index.set(key, [start]);
+			    else list.push(start);
+			  }
+			  return index;
+			}
+
+			/** Round to one decimal place. */
+			function round1(value) {
+			  return Math.round(value * 10) / 10;
+			}
+
+			/** Round to two decimal places. */
+			function round2(value) {
+			  return Math.round(value * 100) / 100;
+			}
+
+			/** selfAnyScore for structurally unsafe input: 0 rather than throwing. */
+			function safeSelfAny(seq) {
+			  try {
+			    return selfAnyScore(seq);
+			  } catch {
+			    return 0;
+			  }
+			}
+
+			/** selfEndScore for structurally unsafe input: 0 rather than throwing. */
+			function safeSelfEnd(seq) {
+			  try {
+			    return selfEndScore(seq);
+			  } catch {
+			    return 0;
+			  }
+			}
+
+			/** Most stable hairpin Tm, or 0 when the sequence cannot be folded. */
+			function safeHairpinTm(seq, ctMolar) {
+			  try {
+			    const hairpins = hairpinThermo(seq, ctMolar);
+			    return hairpins.length === 0 ? 0 : hairpins[0].tm;
+			  } catch {
+			    return 0;
+			  }
+			}
+
 			exports.DNA_BASES = DNA_BASES;
 			exports.BASE_ORDER = BASE_ORDER;
 			exports.BASE_INDEX = BASE_INDEX;
@@ -1670,15 +1760,21 @@ window.__ModuleLoader__.load({
 			exports.METHYLATION_SITES = METHYLATION_SITES;
 			exports.METHYLATION_SENSITIVITY = METHYLATION_SENSITIVITY;
 			exports.BUFFERS = BUFFERS;
-			exports.ANY_BUFFER_ENZYMES = ANY_BUFFER_ENZYMES;
-			exports.ENZYME_BUFFERS = ENZYME_BUFFERS;
-			exports.enzymeBuffers = enzymeBuffers;
 			exports.sharedBuffers = sharedBuffers;
 			exports.enzymesMissingBufferData = enzymesMissingBufferData;
 			exports.methylationSites = methylationSites;
 			exports.methylationImpact = methylationImpact;
 			exports.doubleDigest = doubleDigest;
 			exports.labMath = labMath;
+			exports.hamming = hamming;
+			exports.gcPercentOf = gcPercentOf;
+			exports.percentile = percentile;
+			exports.buildKmerIndex = buildKmerIndex;
+			exports.round1 = round1;
+			exports.round2 = round2;
+			exports.safeSelfAny = safeSelfAny;
+			exports.safeSelfEnd = safeSelfEnd;
+			exports.safeHairpinTm = safeHairpinTm;
 			return exports;
 		};
 		__molbio_modules["genbank.mjs"] = () => {
@@ -2298,11 +2394,8 @@ window.__ModuleLoader__.load({
 			}
 
 			exports.parseXml = parseXml;
-			exports.stripHtml = stripHtml;
 			exports.parseSnapGeneBytes = parseSnapGeneBytes;
 			exports.parseFeaturesXml = parseFeaturesXml;
-			exports.parsePrimersXml = parsePrimersXml;
-			exports.parseNotesXml = parseNotesXml;
 			return exports;
 		};
 		__molbio_modules["font-metrics.mjs"] = () => {
@@ -2487,8 +2580,6 @@ window.__ModuleLoader__.load({
 			exports.FONT_UNITS_PER_EM = FONT_UNITS_PER_EM;
 			exports.characterAdvance = characterAdvance;
 			exports.textWidth = textWidth;
-			exports.CAP_HEIGHT_RATIO = CAP_HEIGHT_RATIO;
-			exports.capHeight = capHeight;
 			exports.rotatedDepth = rotatedDepth;
 			exports.wrapText = wrapText;
 			return exports;
@@ -3026,7 +3117,7 @@ window.__ModuleLoader__.load({
 			 */
 
 			const { MolbioInputError } = __molbio_require("lib.mjs");
-			const { FIGURE_FONT } = __molbio_require("svgio.mjs");
+			const { FIGURE_FONT, escapeXml } = __molbio_require("svgio.mjs");
 			const DEG = Math.PI / 180;
 
 			/** Canvas of the linear track (the circular map is a 840x840 square). */
@@ -3054,14 +3145,6 @@ window.__ModuleLoader__.load({
 			  return TYPE_COLORS[type] ?? '#57606a';
 			}
 
-			function escapeXml(text) {
-			  return String(text)
-			    .replaceAll('&', '&amp;')
-			    .replaceAll('<', '&lt;')
-			    .replaceAll('>', '&gt;')
-			    .replaceAll('"', '&quot;')
-			    .replaceAll("'", '&apos;');
-			}
 
 			function point(cx, cy, r, thetaDeg) {
 			  const rad = thetaDeg * DEG;
@@ -3888,7 +3971,6 @@ window.__ModuleLoader__.load({
 			}
 
 			exports.MSA_SCORING = MSA_SCORING;
-			exports.MSA_LIMITS = MSA_LIMITS;
 			exports.normalizeMsaSequence = normalizeMsaSequence;
 			exports.normalizeAlignedRow = normalizeAlignedRow;
 			exports.progressiveAlign = progressiveAlign;
@@ -3929,7 +4011,7 @@ window.__ModuleLoader__.load({
 			 */
 
 			const { IUPAC_MASKS, MolbioInputError } = __molbio_require("lib.mjs");
-			const { FIGURE_FONT } = __molbio_require("svgio.mjs");
+			const { FIGURE_FONT, escapeXml } = __molbio_require("svgio.mjs");
 			/** Classic sequence-logo letter colours. */
 			const LOGO_COLORS = {
 			  A: '#2e9b4f',
@@ -4138,16 +4220,6 @@ window.__ModuleLoader__.load({
 			  return Math.round(value * 100) / 100;
 			}
 
-			function escapeXml(text) {
-			  return String(text)
-			    .replace(/&/g, '&amp;')
-			    .replace(/</g, '&lt;')
-			    .replace(/>/g, '&gt;')
-			    .replace(/"/g, '&quot;');
-			}
-
-			exports.LOGO_COLORS = LOGO_COLORS;
-			exports.LOGO_MAX_COLUMNS = LOGO_MAX_COLUMNS;
 			exports.columnComposition = columnComposition;
 			exports.renderSequenceLogo = renderSequenceLogo;
 			return exports;
@@ -4183,7 +4255,7 @@ window.__ModuleLoader__.load({
 			 * validated prediction of cutting efficiency or of true off-target activity.
 			 */
 
-			const { DNA_BASES, IUPAC_MASKS, MolbioInputError, findRuns, hairpinThermo, normalizeSequence, primerTm, reverseComplement, selfAnyScore } = __molbio_require("lib.mjs");
+			const { DNA_BASES, IUPAC_MASKS, MolbioInputError, findRuns, hairpinThermo, normalizeSequence, primerTm, reverseComplement, selfAnyScore, round2 } = __molbio_require("lib.mjs");
 			/** Default SpCas9 PAM. */
 			const DEFAULT_PAM = 'NGG';
 
@@ -5048,24 +5120,14 @@ window.__ModuleLoader__.load({
 			  return positions;
 			}
 
-			function round2(value) {
-			  return Math.round(value * 100) / 100;
-			}
-
 			exports.DEFAULT_PAM = DEFAULT_PAM;
 			exports.CAS_FAMILIES = CAS_FAMILIES;
 			exports.CAS_FAMILY_NAMES = CAS_FAMILY_NAMES;
 			exports.resolveCasFamily = resolveCasFamily;
 			exports.CRISPR_LIMITS = CRISPR_LIMITS;
-			exports.assertPamPattern = assertPamPattern;
 			exports.findProtospacers = findProtospacers;
-			exports.gcFraction = gcFraction;
-			exports.longestTRun = longestTRun;
 			exports.evaluateGuide = evaluateGuide;
-			exports.buildOffTargetIndex = buildOffTargetIndex;
 			exports.mismatchVariants = mismatchVariants;
-			exports.offTargetSites = offTargetSites;
-			exports.pamMatches = pamMatches;
 			exports.designGrnas = designGrnas;
 			return exports;
 		};
@@ -5297,7 +5359,7 @@ window.__ModuleLoader__.load({
 			 * reported reverse was the reverse complement of the molecule to order.
 			 */
 
-			const { DNA_BASES, MolbioInputError, baseCounts, complement, dimerThermo, endGcCount5, endStability5, findRuns, hairpinThermo, normalizeSequence, primerTm, reverseComplement, selfAnyScore, selfEndScore } = __molbio_require("lib.mjs");
+			const { DNA_BASES, MolbioInputError, baseCounts, complement, dimerThermo, endGcCount5, endStability5, findRuns, hairpinThermo, normalizeSequence, primerTm, reverseComplement, selfAnyScore, selfEndScore, hamming, buildKmerIndex, round1 } = __molbio_require("lib.mjs");
 			/** Largest primer-design window (bp) one call may scan; narrow with region_start/region_end. */
 			const MAX_PRIMER_SCAN_BP = 5000;
 
@@ -5311,9 +5373,6 @@ window.__ModuleLoader__.load({
 			/** Molar primer concentration used for the hairpin/dimer folding Tm. */
 			const DEFAULT_CT_MOLAR = DEFAULT_TM_OPTS.primerNm * 1e-9;
 
-			function round1(value) {
-			  return Math.round(value * 10) / 10;
-			}
 
 			/**
 			 * Upper bound on how many mismatch variants are tried per window per mismatch count.
@@ -5610,27 +5669,6 @@ window.__ModuleLoader__.load({
 			// ── mispriming check (non-specific 3' annealing on the template) ────────────
 
 			/** Index of every canonical k-mer of `seq` (IUPAC-ambiguous k-mers are skipped). */
-			function buildKmerIndex(seq, k) {
-			  const index = new Map();
-			  for (let i = 0; i + k <= seq.length; i++) {
-			    const key = seq.slice(i, i + k);
-			    let canonical = true;
-			    for (const base of key) {
-			      if (!DNA_BASES.has(base)) {
-			        canonical = false;
-			        break;
-			      }
-			    }
-			    if (!canonical) continue;
-			    let list = index.get(key);
-			    if (list === undefined) {
-			      list = [];
-			      index.set(key, list);
-			    }
-			    list.push(i);
-			  }
-			  return index;
-			}
 
 			/**
 			 * All tail keys that bind a template position with at most `maxMismatches`
@@ -5699,13 +5737,6 @@ window.__ModuleLoader__.load({
 			}
 
 			/** Hamming distance between two equal-length strings (canonical bases only). */
-			function hamming(a, b) {
-			  let d = 0;
-			  for (let i = 0; i < a.length; i++) {
-			    if (a[i] !== b[i]) d++;
-			  }
-			  return d;
-			}
 
 			/**
 			 * Design primer pairs flanking an amplicon inside `template`.
@@ -6236,16 +6267,13 @@ window.__ModuleLoader__.load({
 			  return { pairs, opts };
 			}
 
-			exports.MAX_PRIMER_SCAN_BP = MAX_PRIMER_SCAN_BP;
 			exports.evaluateSeq = evaluateSeq;
 			exports.mismatchVariants = mismatchVariants;
-			exports.scanCandidates = scanCandidates;
 			exports.mismatchPenalty = mismatchPenalty;
 			exports.designPrimerPairs = designPrimerPairs;
 			exports.DESIGN_DEFAULTS = DESIGN_DEFAULTS;
 			exports.resolveDesignOptions = resolveDesignOptions;
 			exports.designPrimers = designPrimers;
-			exports.designIntronSpanningPrimers = designIntronSpanningPrimers;
 			exports.designIntronPrimers = designIntronPrimers;
 			return exports;
 		};
@@ -6279,7 +6307,7 @@ window.__ModuleLoader__.load({
 			 * model the primer tools use; none of it predicts assay efficiency.
 			 */
 
-			const { MolbioInputError, dimerThermo, findRepeats, findRuns, hairpinThermo, normalizeSequence, primerTm, reverseComplement, selfAnyScore, selfEndScore } = __molbio_require("lib.mjs");
+			const { MolbioInputError, dimerThermo, findRepeats, findRuns, hairpinThermo, normalizeSequence, primerTm, reverseComplement, selfAnyScore, selfEndScore, safeSelfAny, safeSelfEnd, safeHairpinTm, round2 } = __molbio_require("lib.mjs");
 			const { designPrimers, resolveDesignOptions } = __molbio_require("design.mjs");
 			/** Probe-design bounds (primer bounds live in DESIGN_DEFAULTS). */
 			const PROBE_DEFAULTS = {
@@ -6331,7 +6359,6 @@ window.__ModuleLoader__.load({
 			  },
 			};
 
-			const round2 = (value) => Math.round(value * 100) / 100;
 
 			function pairTm(pair) {
 			  return Math.max(pair.forward.tm, pair.reverse.tm);
@@ -6346,30 +6373,8 @@ window.__ModuleLoader__.load({
 			  return seq.length === 0 ? 0 : round2((gc / seq.length) * 100);
 			}
 
-			function safeSelfAny(seq) {
-			  try {
-			    return selfAnyScore(seq);
-			  } catch {
-			    return 0;
-			  }
-			}
 
-			function safeSelfEnd(seq) {
-			  try {
-			    return selfEndScore(seq);
-			  } catch {
-			    return 0;
-			  }
-			}
 
-			function safeHairpinTm(seq, ctMolar) {
-			  try {
-			    const hairpins = hairpinThermo(seq, ctMolar); // sorted by Tm, highest first
-			    return hairpins.length === 0 ? 0 : hairpins[0].tm;
-			  } catch {
-			    return 0;
-			  }
-			}
 
 			function safeDimerAnyTm(a, b, ctMolar) {
 			  try {
@@ -6880,7 +6885,6 @@ window.__ModuleLoader__.load({
 			exports.evaluateProbe = evaluateProbe;
 			exports.probeCandidates = probeCandidates;
 			exports.designTaqmanProbes = designTaqmanProbes;
-			exports.primerEngineOptions = primerEngineOptions;
 			exports.resolveProbeOptions = resolveProbeOptions;
 			exports.taqmanOrderRows = taqmanOrderRows;
 			exports.taqmanOrderCsv = taqmanOrderCsv;
@@ -6905,7 +6909,7 @@ window.__ModuleLoader__.load({
 			 * be optimized at the bench.
 			 */
 
-			const { MolbioInputError, DNA_BASES, dimerThermo, findRuns, hairpinThermo, normalizeSequence, primerTm, reverseComplement, selfAnyScore, selfEndScore } = __molbio_require("lib.mjs");
+			const { MolbioInputError, DNA_BASES, dimerThermo, findRuns, hairpinThermo, normalizeSequence, primerTm, reverseComplement, selfAnyScore, selfEndScore, safeSelfAny, safeSelfEnd, safeHairpinTm, buildKmerIndex, hamming, round2 } = __molbio_require("lib.mjs");
 			/** Bounds for the multiplex checker. */
 			const MULTIPLEX_DEFAULTS = {
 			  maxTargets: 30,
@@ -6933,32 +6937,9 @@ window.__ModuleLoader__.load({
 			  primerConcentrationNm: 200,
 			};
 
-			const round2 = (value) => Math.round(value * 100) / 100;
 
-			function safeSelfAny(seq) {
-			  try {
-			    return selfAnyScore(seq);
-			  } catch {
-			    return 0;
-			  }
-			}
 
-			function safeSelfEnd(seq) {
-			  try {
-			    return selfEndScore(seq);
-			  } catch {
-			    return 0;
-			  }
-			}
 
-			function safeHairpinTm(seq, ctMolar) {
-			  try {
-			    const hairpins = hairpinThermo(seq, ctMolar);
-			    return hairpins.length === 0 ? 0 : hairpins[0].tm;
-			  } catch {
-			    return 0;
-			  }
-			}
 
 			function safeDimerThermo(a, b, ctMolar) {
 			  try {
@@ -6973,17 +6954,6 @@ window.__ModuleLoader__.load({
 			 * Canonical k-mers only (an ambiguous template base disqualifies its windows,
 			 * which is the honest reading: an ambiguous base may or may not pair).
 			 */
-			function buildKmerIndex(seq, k) {
-			  const index = new Map();
-			  for (let start = 0; start + k <= seq.length; start++) {
-			    const key = seq.slice(start, start + k);
-			    if (![...key].every((base) => DNA_BASES.has(base))) continue;
-			    const list = index.get(key);
-			    if (list === undefined) index.set(key, [start]);
-			    else list.push(start);
-			  }
-			  return index;
-			}
 
 			/** Every spelling of `tail` within `maxMismatches` substitutions (tail <= 10). */
 			function tailVariants(tail, maxMismatches, limit = 400) {
@@ -7016,13 +6986,6 @@ window.__ModuleLoader__.load({
 			}
 
 			/** Hamming distance between equal-length canonical strings. */
-			function hamming(a, b) {
-			  let distance = 0;
-			  for (let i = 0; i < a.length; i++) {
-			    if (a[i] !== b[i]) distance++;
-			  }
-			  return distance;
-			}
 
 			/**
 			 * Sites where `tail` (a primer's 3' end) can anneal on either strand of
@@ -7807,9 +7770,9 @@ window.__ModuleLoader__.load({
 			 * Eisenberg et al. 1984). They describe sequence propensity, not structure.
 			 */
 
-			const { MolbioInputError } = __molbio_require("lib.mjs");
+			const { MolbioInputError, round2 } = __molbio_require("lib.mjs");
 			const { normalizeProtein } = __molbio_require("protein.mjs");
-			const { FIGURE_FONT } = __molbio_require("svgio.mjs");
+			const { FIGURE_FONT, escapeXml } = __molbio_require("svgio.mjs");
 			/** Kyte-Doolittle hydropathy scale (same numbers protein.mjs uses for GRAVY). */
 			const KYTE_DOOLITTLE = {
 			  A: 1.8, R: -4.5, N: -3.5, D: -3.5, C: 2.5, Q: -3.5, E: -3.5, G: -0.4,
@@ -7840,17 +7803,8 @@ window.__ModuleLoader__.load({
 			  K: 'basic', R: 'basic', H: 'basic',
 			};
 
-			const round2 = (value) => Math.round(value * 100) / 100;
 			const round3 = (value) => Math.round(value * 1000) / 1000;
 
-			function escapeXml(text) {
-			  return String(text)
-			    .replaceAll('&', '&amp;')
-			    .replaceAll('<', '&lt;')
-			    .replaceAll('>', '&gt;')
-			    .replaceAll('"', '&quot;')
-			    .replaceAll("'", '&apos;');
-			}
 
 			/** Residue class of one one-letter code, defaulting to polar for anything odd. */
 			function residueClass(aminoAcid) {
@@ -8146,10 +8100,6 @@ window.__ModuleLoader__.load({
 			  return parts.join('\n');
 			}
 
-			exports.KYTE_DOOLITTLE = KYTE_DOOLITTLE;
-			exports.EISENBERG = EISENBERG;
-			exports.RESIDUE_CLASSES = RESIDUE_CLASSES;
-			exports.residueClass = residueClass;
 			exports.helicalWheel = helicalWheel;
 			exports.renderHelicalWheel = renderHelicalWheel;
 			exports.HYDROPATHY_DEFAULTS = HYDROPATHY_DEFAULTS;
@@ -8556,12 +8506,8 @@ window.__ModuleLoader__.load({
 
 			exports.STRUCTURE_EXTENSIONS = STRUCTURE_EXTENSIONS;
 			exports.MAX_STRUCTURE_ATOMS = MAX_STRUCTURE_ATOMS;
-			exports.MAX_STRUCTURE_BONDS = MAX_STRUCTURE_BONDS;
 			exports.structureFormatOf = structureFormatOf;
 			exports.parseStructureText = parseStructureText;
-			exports.parsePdb = parsePdb;
-			exports.parseMmcif = parseMmcif;
-			exports.parseSdf = parseSdf;
 			return exports;
 		};
 		__molbio_modules["structure-render.mjs"] = () => {
@@ -9210,7 +9156,6 @@ window.__ModuleLoader__.load({
 			  };
 			}
 
-			exports.METHYLATION_ENZYMES = METHYLATION_ENZYMES;
 			exports.resolveEnzymeSelection = resolveEnzymeSelection;
 			exports.analyzeMethylation = analyzeMethylation;
 			exports.bufferReport = bufferReport;

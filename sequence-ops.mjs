@@ -198,6 +198,3 @@ export function editSequence({ sequence: rawSequence, operation, position, start
   notes.push(overlap > 0 ? `joined with a verified ${overlap} bp exact overlap` : 'joined end to end (no overlap)');
   return { operation, input_length: sequence.length, output_length: result.length, sequences: [result], notes };
 }
-
-export const SEQUENCE_OPS_FORMATS = FORMATS;
-export const SEQUENCE_OPS_OPERATIONS = OPERATIONS;

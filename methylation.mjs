@@ -38,7 +38,7 @@ import {
  * BstNI), and reporting those as "0 sites" would be a lie of omission — they are
  * simply out of scope until they are added to the digest table.
  */
-export const METHYLATION_ENZYMES = Object.keys(METHYLATION_SENSITIVITY)
+const METHYLATION_ENZYMES = Object.keys(METHYLATION_SENSITIVITY)
   .filter((name) => ENZYME_NAMES.includes(name))
   .sort();
 

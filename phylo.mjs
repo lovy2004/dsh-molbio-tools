@@ -387,7 +387,7 @@ export function coverageShortfall(rows, entries) {
 }
 
 /** Every leaf of a tree, in left-to-right order. */
-export function leavesOf(tree) {
+function leavesOf(tree) {
   const out = [];
   const walk = (node) => {
     if (node.children.length === 0) {
@@ -401,7 +401,7 @@ export function leavesOf(tree) {
 }
 
 /** Every node of a tree (pre-order). */
-export function nodesOf(tree) {
+function nodesOf(tree) {
   const out = [];
   const walk = (node) => {
     out.push(node);
@@ -667,7 +667,10 @@ export function buildTree(rows, { method = 'nj', model = 'jukes-cantor', unalign
   const names = rows.map((row) => row.id);
   if (unaligned) {
     const dist = kmerDistanceMatrix(rows);
-    return upgmaTree(dist, names);
+    if (method === 'upgma') return upgmaTree(dist, names);
+    const n = rows.length;
+    const matrix = Array.from({ length: n }, (_, i) => Array.from(dist.subarray(i * n, (i + 1) * n)));
+    return neighbourJoiningTree(matrix, names);
   }
   const { matrix, compared, saturated } = distanceMatrix(rows, { model });
   const tree = method === 'upgma'

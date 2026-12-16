@@ -27,7 +27,7 @@
  * validated prediction of cutting efficiency or of true off-target activity.
  */
 
-import { DNA_BASES, IUPAC_MASKS, MolbioInputError, findRuns, hairpinThermo, normalizeSequence, primerTm, reverseComplement, selfAnyScore } from './lib.mjs';
+import { DNA_BASES, IUPAC_MASKS, MolbioInputError, findRuns, hairpinThermo, normalizeSequence, primerTm, reverseComplement, selfAnyScore, round2 } from './lib.mjs';
 
 /** Default SpCas9 PAM. */
 export const DEFAULT_PAM = 'NGG';
@@ -195,7 +195,7 @@ function isDegenerateSymbol(symbol) {
  * base next to the protospacer. Requiring "N first" for Cas12a would reject the
  * real PAM, so the side is an explicit argument rather than an assumption.
  */
-export function assertPamPattern(raw, side = '3prime') {
+function assertPamPattern(raw, side = '3prime') {
   if (typeof raw !== 'string') throw new MolbioInputError('pam must be a string');
   const pam = normalizeSequence(raw, 'pam');
   if (pam.length < 2 || pam.length > 6) {
@@ -354,14 +354,14 @@ export function findProtospacers(seq, options = {}) {
 /** IUPAC symbol → the DNA bases it matches (from `lib.mjs`'s single table). */
 
 /** Fraction of G+C over the guide (0-1). */
-export function gcFraction(seq) {
+function gcFraction(seq) {
   let gc = 0;
   for (const base of seq) if (base === 'G' || base === 'C') gc++;
   return seq.length === 0 ? 0 : gc / seq.length;
 }
 
 /** Longest consecutive T run — a Pol III terminator signal in U6 cassettes. */
-export function longestTRun(seq) {
+function longestTRun(seq) {
   let best = 0;
   let run = 0;
   for (const base of seq) {
@@ -537,7 +537,7 @@ function scoreGuide(metrics, options) {
  * @returns {{forward: Map<string, number[]>, reverse: Map<string, number[]>}}
  *   values are 0-based start positions in top-strand coordinates.
  */
-export function buildOffTargetIndex(sequence, k) {
+function buildOffTargetIndex(sequence, k) {
   const forward = new Map();
   const reverse = new Map();
   for (let i = 0; i + k <= sequence.length; i++) {
@@ -582,7 +582,7 @@ export function mismatchVariants(sequence, maxMismatches, maxVariants = CRISPR_L
  * constraint, and the reason the shortest useful search key is 3 nt).
  * @returns {{sites: Array, count: number, truncated: boolean}}
  */
-export function offTargetSites(guide, index, options = {}) {
+function offTargetSites(guide, index, options = {}) {
   const maxMismatches = options.maxMismatches ?? 2;
   const pamSide = options.pamSide ?? '3prime';
   const requirePam = pamSide !== 'none' && options.requirePam !== false;
@@ -689,7 +689,7 @@ function finalizeSites(entries, options, requirePam, guideSequence) {
 }
 
 /** Whether a concrete PAM triple satisfies an IUPAC PAM pattern. */
-export function pamMatches(triple, pattern) {
+function pamMatches(triple, pattern) {
   if (triple.length !== pattern.length) return false;
   for (let i = 0; i < pattern.length; i++) {
     const allowed = IUPAC_MASKS[pattern[i]];
@@ -891,8 +891,4 @@ function mismatchPositions(siteSequence, guideSequence) {
     if (siteSequence[i] !== guideSequence[i]) positions.push(i + 1);
   }
   return positions;
-}
-
-function round2(value) {
-  return Math.round(value * 100) / 100;
 }

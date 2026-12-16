@@ -24,7 +24,7 @@ import { MolbioInputError } from './lib.mjs';
  * `msa.mjs`, `phylo.mjs` and `align-post.mjs` each carry a budget of their own;
  * this covers the pairwise path, which had none.
  */
-export const ALIGN_LIMITS = {
+const ALIGN_LIMITS = {
   /** DP cells (length(a) * length(b)) one local alignment may allocate. */
   maxCells: 50_000_000,
 };
@@ -191,9 +191,6 @@ function anchorWindows(trace, reference, { k = 21, window = 600, limit = 48 } = 
  * window around it; falls back to the whole reference. Keeps alignment fast
  * for kb-scale references.
  */
-export function anchorWindow(trace, reference, { k = 21, window = 600 } = {}) {
-  return anchorWindows(trace, reference, { k, window })[0];
-}
 
 /**
  * Align a short read against a possibly circular reference. The reference is

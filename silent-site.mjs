@@ -27,7 +27,7 @@ import {
 } from './lib.mjs';
 import { CODON_USAGE, CODON_HOSTS } from './protein.mjs';
 
-export const SILENT_LIMITS = {
+const SILENT_LIMITS = {
   maxSequenceLength: 100_000,
   maxSolutions: 20,
   maxCodonCombinations: 100_000,
@@ -37,7 +37,7 @@ export const SILENT_LIMITS = {
 const BASES = new Set(['A', 'C', 'G', 'T']);
 
 /** All codons that translate to the same amino acid as \`codon\`. */
-export function synonymousCodons(codon, code = 'standard') {
+function synonymousCodons(codon, code = 'standard') {
   const table = CODON_TABLE[code];
   if (table === undefined) throw new MolbioInputError('unknown codon table ' + JSON.stringify(code));
   const aa = table[codon];
@@ -46,7 +46,7 @@ export function synonymousCodons(codon, code = 'standard') {
 }
 
 /** Unambiguous recognition site for an enzyme, or a clear refusal. */
-export function silentSitePattern(enzyme) {
+function silentSitePattern(enzyme) {
   const spec = enzymePattern(enzyme);
   if (spec === undefined) throw new MolbioInputError('unknown enzyme ' + JSON.stringify(enzyme));
   if (![...spec.pattern].every((base) => BASES.has(base))) {

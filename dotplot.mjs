@@ -14,7 +14,7 @@ import { MolbioInputError, normalizeSequence } from './lib.mjs';
 import { axis, linearScale, niceTicks, panel, rect, svgDocument, textRun } from './svgio.mjs';
 
 /** Accepted ranges and work caps. */
-export const DOTPLOT_LIMITS = {
+const DOTPLOT_LIMITS = {
   minWord: 4,
   maxWord: 12,
   maxLength: 20_000,

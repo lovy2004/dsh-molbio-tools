@@ -14,7 +14,7 @@ import { PK_SETS, countAminoAcids, isoelectricPoint, netCharge, normalizeProtein
 import { axis, linearScale, niceTicks, panel, rect, series, svgDocument, textRun } from './svgio.mjs';
 
 /** Accepted ranges; the schema checks types and the module checks values. */
-export const CHARGE_LIMITS = {
+const CHARGE_LIMITS = {
   maxLength: 20_000,
   minPh: 0,
   maxPh: 14,

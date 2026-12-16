@@ -69,14 +69,14 @@ export async function saveLibrary(fs, path, library, sandboxPolicy) {
 }
 
 /** Stable identity for dedupe: pmid, else url, else title (+year). */
-export function paperKey(paper) {
+function paperKey(paper) {
   if (typeof paper.pmid === 'string' && paper.pmid !== '') return `pmid:${paper.pmid}`;
   if (typeof paper.url === 'string' && paper.url !== '') return `url:${paper.url}`;
   return `title:${paper.title}:${paper.year ?? ''}`;
 }
 
 /** Canonicalize one incoming paper entry. */
-export function canonicalPaper(entry) {
+function canonicalPaper(entry) {
   if (typeof entry !== 'object' || entry === null) throw new MolbioInputError('each paper must be an object');
   const title = typeof entry.title === 'string' ? entry.title.trim() : '';
   if (title === '') throw new MolbioInputError('each paper needs at least a non-empty "title"');
@@ -153,7 +153,7 @@ export function pmidFromUrl(url) {
 // existing sandbox/consent rules still apply.
 
 /** The E-utilities endpoint prefix. */
-export const EUTILS_BASE = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
+const EUTILS_BASE = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 
 /**
  * The NCBI API key for this call: an explicit tool argument first, then the two

@@ -72,7 +72,7 @@ export function textWidth(text, fontSize) {
  * PERPENDICULAR to its baseline as well, and that depth is this number times
  * the font size, not zero.
  */
-export const CAP_HEIGHT_RATIO = 7 / FONT_UNITS_PER_EM;
+const CAP_HEIGHT_RATIO = 7 / FONT_UNITS_PER_EM;
 
 /**
  * How deep a text run reaches perpendicular to its baseline: the cap height,
@@ -84,7 +84,7 @@ export const CAP_HEIGHT_RATIO = 7 / FONT_UNITS_PER_EM;
  * @param {number} fontSize
  * @returns {number} pixels.
  */
-export function capHeight(fontSize) {
+function capHeight(fontSize) {
   return CAP_HEIGHT_RATIO * fontSize;
 }
 

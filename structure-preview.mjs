@@ -31,7 +31,7 @@ export const STRUCTURE_EXTENSIONS = {
 export const MAX_STRUCTURE_ATOMS = 20000;
 
 /** Upper bound on bonds read from one file. */
-export const MAX_STRUCTURE_BONDS = 40000;
+const MAX_STRUCTURE_BONDS = 40000;
 
 /** The format label for a filename, or undefined when it is not a structure. */
 export function structureFormatOf(name) {
@@ -117,7 +117,7 @@ function withSummary(record) {
 // ── PDB ─────────────────────────────────────────────────────────────────────
 
 /** Parse PDB ATOM/HETATM records from the first model. */
-export function parsePdb(text, name = 'structure') {
+function parsePdb(text, name = 'structure') {
   const atoms = [];
   const serials = new Map();
   const conect = [];
@@ -245,7 +245,7 @@ function firstTagIndex(tags, candidates) {
 }
 
 /** Parse the _atom_site loop of an mmCIF document. */
-export function parseMmcif(text, name = 'structure') {
+function parseMmcif(text, name = 'structure') {
   const tokens = cifTokens(text);
   let atoms = [];
   for (let index = 0; index < tokens.length; index++) {
@@ -331,7 +331,7 @@ export function parseMmcif(text, name = 'structure') {
 // ── SDF / MOL V2000 ─────────────────────────────────────────────────────────
 
 /** Parse the first molecule of an SDF/MOL V2000 file. */
-export function parseSdf(text, name = 'structure') {
+function parseSdf(text, name = 'structure') {
   // The first record ends at $$$$; later records are deliberately ignored.
   const first = String(text).split(/^\$\$\$\$/m)[0];
   const lines = first.split(/\r?\n/);

@@ -22,13 +22,11 @@ import {
   reverseComplement,
   selfComplementarity,
   translateFrames,
+  round1,
 } from './lib.mjs';
 
 const PCR_TM_OPTS = { naMm: 50, mgMm: 1.5, dntpMm: 0.8, primerNm: 200 };
 
-function round1(value) {
-  return Math.round(value * 10) / 10;
-}
 
 /** Recommended 5' protection bases (published recommendations; approximate). */
 const PROTECTION_BASES = {
@@ -157,7 +155,7 @@ function digestComparison(finalSeq, vectorSeq, circular, enzymeNames, max = 5) {
 }
 
 /** Simulate restriction-ligation cloning. */
-export function simulateRestrictionClone(vectorSeq, vectorFeatures, insert, enzymes, circular, orientation = 'auto', addFlanks = false) {
+function simulateRestrictionClone(vectorSeq, vectorFeatures, insert, enzymes, circular, orientation = 'auto', addFlanks = false) {
   const notes = [];
   const cuts = [];
   for (const name of enzymes) {
@@ -286,7 +284,7 @@ export function simulateRestrictionClone(vectorSeq, vectorFeatures, insert, enzy
 }
 
 /** Simulate Gibson assembly. */
-export function simulateGibsonClone(vectorSeq, vectorFeatures, insert, region, overhang, circular) {
+function simulateGibsonClone(vectorSeq, vectorFeatures, insert, region, overhang, circular) {
   const rs0 = region.start - 1;
   const re0 = region.end - 1;
   if (rs0 < 0 || re0 >= vectorSeq.length || rs0 > re0) {

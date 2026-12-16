@@ -29,10 +29,11 @@ import {
   hairpinThermo,
   normalizeSequence,
   reverseComplement,
+  round2,
 } from './lib.mjs';
 
 /** Defaults shared by the tool and its tests. */
-export const DUPLEX_THERMO_DEFAULTS = Object.freeze({
+const DUPLEX_THERMO_DEFAULTS = Object.freeze({
   naMm: 50,
   mgMm: 1.5,
   dntpMm: 0.8,
@@ -43,9 +44,6 @@ export const DUPLEX_THERMO_DEFAULTS = Object.freeze({
 /** Longest oligo this model is offered for (structure enumeration is quadratic). */
 const MAX_OLIGO_LENGTH = 200;
 
-function round2(value) {
-  return Math.round(value * 100) / 100;
-}
 
 function finiteOrUndefined(value, field) {
   if (value === undefined) return undefined;
@@ -59,7 +57,7 @@ function finiteOrUndefined(value, field) {
  * so a mistyped concentration fails loudly instead of producing a Tm that looks
  * plausible and is not.
  */
-export function resolveThermoOptions(raw = {}) {
+function resolveThermoOptions(raw = {}) {
   const na_mm = finiteOrUndefined(raw.na_mm, 'na_mm') ?? DUPLEX_THERMO_DEFAULTS.naMm;
   const mg_mm = finiteOrUndefined(raw.mg_mm, 'mg_mm') ?? DUPLEX_THERMO_DEFAULTS.mgMm;
   const dntp_mm = finiteOrUndefined(raw.dntp_mm, 'dntp_mm') ?? DUPLEX_THERMO_DEFAULTS.dntpMm;
@@ -79,7 +77,7 @@ export function resolveThermoOptions(raw = {}) {
  * Normalize one oligo and refuse anything the nearest-neighbour model cannot
  * represent (ambiguity codes, too short, too long).
  */
-export function canonicalOligo(raw, label = 'sequence') {
+function canonicalOligo(raw, label = 'sequence') {
   const seq = normalizeSequence(raw, label);
   if (seq.length < 4) {
     throw new MolbioInputError(`${label} must be at least 4 bases for a nearest-neighbour estimate (got ${seq.length})`);

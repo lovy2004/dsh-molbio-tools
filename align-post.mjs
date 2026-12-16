@@ -265,8 +265,3 @@ export function alignmentPostprocess(rows, {
  * Render one aligned row for the text report, eliding the middle of a long
  * alignment the same way `showMsaSlice` elides a long sequence.
  */
-export function showAlignedSlice(row, budget = ALIGN_POST_LIMITS.maxConsensusShown) {
-  if (row.length <= budget) return row;
-  const half = Math.floor((budget - 12) / 2);
-  return `${row.slice(0, half)} …[${row.length - half * 2} cols]… ${row.slice(row.length - half)}`;
-}

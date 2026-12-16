@@ -14,7 +14,7 @@
  * other 59.
  */
 
-import { MolbioInputError, baseCounts, digest, normalizeSequence, translateFrames } from './lib.mjs';
+import { MolbioInputError, baseCounts, digest, normalizeSequence, translateFrames, round2 } from './lib.mjs';
 import { parseGenBank } from './genbank.mjs';
 import { parseSnapGeneBytes } from './snapgene.mjs';
 import { entryStats, parseFasta, parseFastq } from './seqio.mjs';
@@ -26,7 +26,6 @@ export const BATCH_LIMITS = {
   maxEnzymes: 20,
 };
 
-const round2 = (value) => Math.round(value * 100) / 100;
 
 /** Detect the format from the extension, then from the content. */
 export function detectBatchFormat(path, text) {

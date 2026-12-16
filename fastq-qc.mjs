@@ -27,7 +27,7 @@
  *   without naming the threshold that made it so.
  */
 
-import { MolbioInputError } from './lib.mjs';
+import { MolbioInputError, percentile } from './lib.mjs';
 import { ADAPTERS } from './contamination.mjs';
 
 // Re-exported for callers that used this module's adapter table directly. The
@@ -50,7 +50,7 @@ import {
 } from './svgio.mjs';
 
 /** Defaults and hard bounds, exported so tools/tests/docs share one source. */
-export const FASTQ_QC_DEFAULTS = {
+const FASTQ_QC_DEFAULTS = {
   /** Cap on reads used for the report; 0 means "all", up to MAX_READS. */
   max_reads: 0,
   max_reads_hard: 200000,
@@ -75,15 +75,6 @@ function phredOf(character) {
   return character.charCodeAt(0) - 33;
 }
 
-function percentile(sortedValues, fraction) {
-  if (sortedValues.length === 0) return 0;
-  if (sortedValues.length === 1) return sortedValues[0];
-  const position = (sortedValues.length - 1) * fraction;
-  const lower = Math.floor(position);
-  const upper = Math.ceil(position);
-  if (lower === upper) return sortedValues[lower];
-  return sortedValues[lower] + (sortedValues[upper] - sortedValues[lower]) * (position - lower);
-}
 
 function mean(values) {
   if (values.length === 0) return 0;

@@ -117,6 +117,46 @@ async function openWslPath(path, internals) {
 }
 
 /**
+ * Split $BROWSER into argv without a shell. The variable is conventionally a
+ * command line (for example `firefox --new-window`), not a bare executable
+ * name, so whitespace separates arguments and single/double quotes group
+ * values. Backslash escapes the next character outside single quotes.
+ * Returns undefined for an unterminated quote.
+ */
+function parseBrowserCommand(value) {
+  const tokens = [];
+  let token = '';
+  let quote = null;
+  let escaped = false;
+  for (let index = 0; index < value.length; index++) {
+    const ch = value[index];
+    if (escaped) {
+      token += ch;
+      escaped = false;
+    } else if (quote !== null) {
+      if (ch === '\\' && quote === '"') escaped = true;
+      else if (ch === quote) quote = null;
+      else token += ch;
+    } else if (ch === '\\') {
+      escaped = true;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (/\s/.test(ch)) {
+      if (token !== '') {
+        tokens.push(token);
+        token = '';
+      }
+    } else {
+      token += ch;
+    }
+  }
+  if (quote !== null) return undefined;
+  if (escaped) token += '\\';
+  if (token !== '') tokens.push(token);
+  return tokens;
+}
+
+/**
  * Open a browser-renderable document with the default browser when this
  * platform can name one: desktop Linux honors $BROWSER. Windows names no
  * browser without registry digging (its .svg association is the browser in
@@ -128,7 +168,11 @@ async function openInBrowser(path, internals) {
   if ((internals.platform ?? process.platform) !== 'linux') return false;
   const browser = env.BROWSER;
   if (!present(browser)) return false;
-  await runCommand(browser, [path], internals);
+  const argv = parseBrowserCommand(browser);
+  if (argv === undefined || argv.length === 0) return false;
+  const [command, ...args] = argv;
+  // The path stays a separate argv item; BROWSER never goes through a shell.
+  await runCommand(command, [...args, path], internals);
   return true;
 }
 

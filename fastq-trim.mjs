@@ -13,7 +13,7 @@
 import { MolbioInputError, normalizeSequence } from './lib.mjs';
 
 /** Defaults and hard bounds shared by the tool, tests and docs. */
-export const FASTQ_TRIM_DEFAULTS = {
+const FASTQ_TRIM_DEFAULTS = {
   minQuality: 20,
   qualityWindow: 4,
   polyMin: 8,
@@ -41,7 +41,7 @@ function numberIn(value, name, min, max) {
 }
 
 /** Validate and normalize the options once per call. */
-export function resolveTrimOptions(options = {}) {
+function resolveTrimOptions(options = {}) {
   const minQuality = integerIn(options.minQuality ?? FASTQ_TRIM_DEFAULTS.minQuality, 'min_quality', 0, 60);
   const qualityWindow = integerIn(options.qualityWindow ?? FASTQ_TRIM_DEFAULTS.qualityWindow, 'quality_window', 1, 100);
   const polyMin = integerIn(options.polyMin ?? FASTQ_TRIM_DEFAULTS.polyMin, 'poly_min', 2, 100);
@@ -111,7 +111,7 @@ function ambiguousCount(sequence) {
  * @param {ReturnType<typeof resolveTrimOptions>} options
  * @returns {{entry?: object, dropped?: 'length'|'n', trims: {quality:boolean, adapter:boolean, poly_g:boolean, poly_a:boolean, primer:boolean}}}
  */
-export function trimRead(entry, options) {
+function trimRead(entry, options) {
   if (typeof entry?.sequence !== 'string' || typeof entry?.quality !== 'string') throw new MolbioInputError('each read needs a sequence and a quality string');
   if (entry.sequence.length !== entry.quality.length) throw new MolbioInputError('read ' + entry.id + ': sequence and quality lengths differ');
   let sequence = entry.sequence;

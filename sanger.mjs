@@ -16,7 +16,7 @@ import { alignToReference } from './align.mjs';
  * quality values. Prefers PBAS2 (edited calls) over PBAS1, PCON2 over PCON1.
  * @param {Uint8Array} bytes
  */
-export function parseAbif(bytes) {
+function parseAbif(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length < 28) {
     throw new MolbioInputError('not an ABIF file (too short)');
   }

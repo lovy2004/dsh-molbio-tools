@@ -22,38 +22,37 @@
  *     flexibility (20 values each): Biopython 1.88 ProtParamData.py.
  */
 
-import { MolbioInputError } from './lib.mjs';
+import { MolbioInputError, round2 } from './lib.mjs';
 import { normalizeProtein } from './protein.mjs';
 import { HYDROPATHY_DEFAULTS, hydropathyProfile } from './protein-structure.mjs';
 import { circle, line, polyline, round, svgDocument, textRun } from './svgio.mjs';
 
 const AA20 = [...'ACDEFGHIKLMNPQRSTVWY'];
-const round2 = (x) => Math.round(x * 100) / 100;
 const round3 = (x) => Math.round(x * 1000) / 1000;
 
 /** Shared input ceiling for the annotation tools (same as the hydropathy plot). */
-export const PROTEIN_ANNOTATE_LIMITS = { maxSequenceLength: 20000 };
+const PROTEIN_ANNOTATE_LIMITS = { maxSequenceLength: 20000 };
 
 // ── transcribed parameter tables ────────────────────────────────────────────
 
 /** Kolaskar & Tongaonkar 1990 antigenic propensity A(p) (EMBOSS Eantigenic.dat). */
-export const ANTIGENIC_PROPENSITY = {
+const ANTIGENIC_PROPENSITY = {
   A: 1.064, C: 1.412, D: 0.866, E: 0.851, F: 1.091, G: 0.874, H: 1.105, I: 1.152, K: 0.93, L: 1.25, M: 0.826, N: 0.776, P: 1.064, Q: 1.015, R: 0.873, S: 1.012, T: 0.909, V: 1.383, W: 0.893, Y: 1.161
 };
 
 /** Parker 1986 hydrophilicity (higher = more hydrophilic). */
-export const PARKER_HYDROPHILICITY = {
+const PARKER_HYDROPHILICITY = {
   A: 2.1, R: 4.2, N: 7, D: 10, C: 1.4, Q: 6, E: 7.8, G: 5.7, H: 2.1, I: -8, L: -9.2, K: 5.7, M: -4.2, F: -9.2, P: 2.1, S: 6.5, T: 5.2, W: -10, Y: -1.9, V: -3.7
 };
 
 /** Emini surface fractional probability (higher = more accessible; as transcribed
  * by Biopython, which attributes the table to Vergoten & Theophanides 1997). */
-export const EMINI_ACCESSIBILITY = {
+const EMINI_ACCESSIBILITY = {
   A: 0.815, R: 1.475, N: 1.296, D: 1.283, C: 0.394, Q: 1.348, E: 1.445, G: 0.714, H: 1.18, I: 0.603, L: 0.603, K: 1.545, M: 0.714, F: 0.695, P: 1.236, S: 1.115, T: 1.184, W: 0.808, Y: 1.089, V: 0.606
 };
 
 /** Vihinen 1994 normalized flexibility (higher = more flexible). */
-export const VIHINEN_FLEXIBILITY = {
+const VIHINEN_FLEXIBILITY = {
   A: 0.984, C: 0.906, E: 1.094, D: 1.068, G: 1.031, F: 0.915, I: 0.927, H: 0.95, K: 1.102, M: 0.952, L: 0.935, N: 1.048, Q: 1.037, P: 1.049, S: 1.046, R: 1.008, T: 0.997, W: 0.904, V: 0.931, Y: 0.929
 };
 
@@ -82,7 +81,7 @@ const DIWV = {
 };
 
 /** von Heijne 1986 aligned counts: 15 positions (-13..-1, +1, +2) plus Expect. */
-export const SIGNAL_PEPTIDE_COUNTS = {
+const SIGNAL_PEPTIDE_COUNTS = {
   eukaryote: {
     A: [16, 13, 14, 15, 20, 18, 18, 17, 25, 15, 47, 6, 80, 18, 6, 14.5],
     C: [3, 6, 9, 7, 9, 14, 6, 8, 5, 6, 19, 3, 9, 8, 3, 4.5],
@@ -295,7 +294,7 @@ export function scanProteinFeatures(rawSequence, options = {}) {
 
 // ── signal peptide + transmembrane segments (#21) ───────────────────────────
 
-export const SIGNAL_PEPTIDE_DEFAULTS = {
+const SIGNAL_PEPTIDE_DEFAULTS = {
   organism: 'eukaryote',
   threshold: 3.5,
   tmWindow: 19,
@@ -439,7 +438,7 @@ export function renderSignalPeptideProfile(analysis, { title } = {}) {
 
 // ── antigenic propensity (#14) ──────────────────────────────────────────────
 
-export const ANTIGENICITY_DEFAULTS = { window: 7, minRegionLength: 6, maxRegions: 20 };
+const ANTIGENICITY_DEFAULTS = { window: 7, minRegionLength: 6, maxRegions: 20 };
 
 function meanScale(sequence, scale) {
   let total = 0;

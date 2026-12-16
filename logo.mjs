@@ -29,10 +29,10 @@
  */
 
 import { IUPAC_MASKS, MolbioInputError } from './lib.mjs';
-import { FIGURE_FONT } from './svgio.mjs';
+import { FIGURE_FONT, escapeXml } from './svgio.mjs';
 
 /** Classic sequence-logo letter colours. */
-export const LOGO_COLORS = {
+const LOGO_COLORS = {
   A: '#2e9b4f',
   C: '#2f6fd0',
   G: '#d99a17',
@@ -40,7 +40,7 @@ export const LOGO_COLORS = {
 };
 
 /** Hard cap on rendered columns — an SVG with 100k glyphs is not a picture. */
-export const LOGO_MAX_COLUMNS = 2000;
+const LOGO_MAX_COLUMNS = 2000;
 
 const LN2 = Math.log(2);
 
@@ -237,12 +237,4 @@ function formatTick(value) {
 
 function round(value) {
   return Math.round(value * 100) / 100;
-}
-
-function escapeXml(text) {
-  return String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

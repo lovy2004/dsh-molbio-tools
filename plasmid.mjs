@@ -8,7 +8,7 @@
  */
 
 import { MolbioInputError } from './lib.mjs';
-import { FIGURE_FONT } from './svgio.mjs';
+import { FIGURE_FONT, escapeXml } from './svgio.mjs';
 
 const DEG = Math.PI / 180;
 
@@ -37,14 +37,6 @@ function colorFor(type) {
   return TYPE_COLORS[type] ?? '#57606a';
 }
 
-function escapeXml(text) {
-  return String(text)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;');
-}
 
 function point(cx, cy, r, thetaDeg) {
   const rad = thetaDeg * DEG;

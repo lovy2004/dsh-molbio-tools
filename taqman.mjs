@@ -37,6 +37,10 @@ import {
   reverseComplement,
   selfAnyScore,
   selfEndScore,
+  safeSelfAny,
+  safeSelfEnd,
+  safeHairpinTm,
+  round2,
 } from './lib.mjs';
 import { designPrimers, resolveDesignOptions } from './design.mjs';
 
@@ -90,7 +94,6 @@ export const PROBE_CHEMISTRY = {
   },
 };
 
-const round2 = (value) => Math.round(value * 100) / 100;
 
 function pairTm(pair) {
   return Math.max(pair.forward.tm, pair.reverse.tm);
@@ -105,30 +108,8 @@ function gcPercent(seq) {
   return seq.length === 0 ? 0 : round2((gc / seq.length) * 100);
 }
 
-function safeSelfAny(seq) {
-  try {
-    return selfAnyScore(seq);
-  } catch {
-    return 0;
-  }
-}
 
-function safeSelfEnd(seq) {
-  try {
-    return selfEndScore(seq);
-  } catch {
-    return 0;
-  }
-}
 
-function safeHairpinTm(seq, ctMolar) {
-  try {
-    const hairpins = hairpinThermo(seq, ctMolar); // sorted by Tm, highest first
-    return hairpins.length === 0 ? 0 : hairpins[0].tm;
-  } catch {
-    return 0;
-  }
-}
 
 function safeDimerAnyTm(a, b, ctMolar) {
   try {
@@ -501,7 +482,7 @@ const PRIMER_OPTION_KEYS = {
 };
 
 /** Translate snake_case `primer_options` into the engine's camelCase options. */
-export function primerEngineOptions(raw = {}) {
+function primerEngineOptions(raw = {}) {
   const translated = {};
   for (const [key, value] of Object.entries(raw)) {
     if (value === undefined || value === null) continue;

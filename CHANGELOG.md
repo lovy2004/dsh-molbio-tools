@@ -1,5 +1,22 @@
 # 变更日志（Changelog）
 
+## [0.31.1] — 2026-12-16（2026-12 审计遗留技术债）
+
+**工具数 73 不变，benchmark 75 题不变；面板 0.1.20 → 0.1.21（共享浏览器模块和 client 产物随修复变化）。**
+
+### 修复
+
+- 修复 `$BROWSER` 带参数（含引号或空格）时无法启动浏览器的问题：现在按命令行拆为 argv，不经过 shell。
+- 修复 `phylo.buildTree()` 的 `unaligned: true` 分支忽略 `method: 'nj'`、退回 UPGMA 的模块 API 缺陷。
+- 修复 sequence logo 的 XML 转义漏掉单引号的问题（与其它绘图模块共用 `svgio.mjs` 的实现）。
+
+### 内部（不计入 GitHub Release 说明）
+
+- 重复 helper 收敛：`escapeXml`（5 份）归 `svgio.mjs`；`gcPercentOf`、`hamming`、`buildKmerIndex`、`round1`、`round2`、`percentile`、`safeSelfAny`、`safeSelfEnd`、`safeHairpinTm` 归 `lib.mjs` 的一份实现。
+- 清理无引用导出：删除 `anchorWindow`、`showAlignedSlice` 与 `SEQUENCE_OPS_FORMATS`/`SEQUENCE_OPS_OPERATIONS` 死导出，并收紧只被内部使用的导出面。
+- 回归：先写会红的 smoke 用例再修复 — `$BROWSER` 的引号/空格 argv 测试、`buildTree` 的 unaligned NJ 与 UPGMA 拓扑分离测试；改动后重建 `lib/client.js` 与面板产物（21 个模块）。
+- 版本：根包 0.31.0 → 0.31.1，面板 0.1.20 → 0.1.21。工具数/benchmark 题数不变，无新参数、无真实模型评测。
+
 ## [0.31.0] — 2026-12-15（路线图 #15：qPCR 曲线进阶）
 
 **工具数 72 → 73，benchmark 74 → 75 题；面板包 0.1.19 → 0.1.20（仅 README 工具数同步，浏览器半字节未变）。**

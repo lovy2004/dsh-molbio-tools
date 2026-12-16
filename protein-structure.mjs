@@ -13,26 +13,26 @@
  * Eisenberg et al. 1984). They describe sequence propensity, not structure.
  */
 
-import { MolbioInputError } from './lib.mjs';
+import { MolbioInputError, round2 } from './lib.mjs';
 import { normalizeProtein } from './protein.mjs';
-import { FIGURE_FONT } from './svgio.mjs';
+import { FIGURE_FONT, escapeXml } from './svgio.mjs';
 
 /** Kyte-Doolittle hydropathy scale (same numbers protein.mjs uses for GRAVY). */
-export const KYTE_DOOLITTLE = {
+const KYTE_DOOLITTLE = {
   A: 1.8, R: -4.5, N: -3.5, D: -3.5, C: 2.5, Q: -3.5, E: -3.5, G: -0.4,
   H: -3.2, I: 4.5, L: 3.8, K: -3.9, M: 1.9, F: 2.8, P: -1.6, S: -0.8,
   T: -0.7, W: -0.9, Y: -1.3, V: 4.2,
 };
 
 /** Eisenberg consensus hydrophobicity scale (used for the hydrophobic moment). */
-export const EISENBERG = {
+const EISENBERG = {
   A: 0.62, R: -2.53, N: -0.78, D: -0.90, C: 0.29, Q: -0.85, E: -0.74, G: 0.48,
   H: -0.40, I: 1.38, L: 1.06, K: -1.50, M: 0.64, F: 1.19, P: 0.12, S: -0.18,
   T: -0.05, W: 0.81, Y: 0.26, V: 1.08,
 };
 
 /** Residue classes used for the wheel's colouring and the legend. */
-export const RESIDUE_CLASSES = {
+const RESIDUE_CLASSES = {
   hydrophobic: { label: 'hydrophobic (A V I L M F W Y P G)', color: '#f2c14e' },
   polar: { label: 'polar (S T N Q C)', color: '#7fb3d5' },
   acidic: { label: 'acidic (D E)', color: '#e07a5f' },
@@ -47,20 +47,11 @@ const CLASS_OF = {
   K: 'basic', R: 'basic', H: 'basic',
 };
 
-const round2 = (value) => Math.round(value * 100) / 100;
 const round3 = (value) => Math.round(value * 1000) / 1000;
 
-function escapeXml(text) {
-  return String(text)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;');
-}
 
 /** Residue class of one one-letter code, defaulting to polar for anything odd. */
-export function residueClass(aminoAcid) {
+function residueClass(aminoAcid) {
   return CLASS_OF[aminoAcid] ?? 'polar';
 }
 

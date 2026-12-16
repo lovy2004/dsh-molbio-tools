@@ -16,7 +16,7 @@
  * unmatchable. Normalizing U→T at the source fixes the screen for both the
  * standalone tool and fastq-qc's adapter panel.
  */
-import { MolbioInputError, normalizeSequence, reverseComplement } from './lib.mjs';
+import { MolbioInputError, normalizeSequence, reverseComplement, hamming } from './lib.mjs';
 
 /** One signature in the embedded table. */
 export const ADAPTERS = [
@@ -34,7 +34,7 @@ export const ADAPTERS = [
  * a full vector sequence would turn this table into a reference database (and
  * raise licensing questions). Names say which element matched.
  */
-export const VECTORS = [
+const VECTORS = [
   { name: 'pUC/pBR322 origin', kind: 'vector', category: 'origin', sequence: 'GTTTGCCGGATCAAGAGCTACCAACTCTTT' },
   { name: 'pUC19 lacZ/M13 region', kind: 'vector', category: 'backbone', sequence: 'GTTTTCCCAGTCACGACGTTGTAAAACGACGGCCAGT' },
   { name: 'pUC/pBR322 bla (AmpR) start', kind: 'vector', category: 'selection', sequence: 'ATGAGTATTCAACATTTCCGTGTCGCCCTT' },
@@ -47,10 +47,10 @@ export const VECTORS = [
 ];
 
 /** Every embedded signature, adapters first (the table order is stable). */
-export const SIGNATURES = [...ADAPTERS, ...VECTORS];
+const SIGNATURES = [...ADAPTERS, ...VECTORS];
 
 /** Defaults and hard bounds shared by the tool, tests and docs. */
-export const CONTAMINATION_DEFAULTS = {
+const CONTAMINATION_DEFAULTS = {
   maxMismatches: 0,
   maxMismatchesHard: 2,
   maxReads: 0,
@@ -61,13 +61,6 @@ export const CONTAMINATION_DEFAULTS = {
 const round = (value, digits = 1) => Math.round(value * 10 ** digits) / 10 ** digits;
 
 /** Hamming distance over equal-length strings (non-ACGT positions count as mismatches). */
-function hamming(a, b) {
-  let distance = 0;
-  for (let index = 0; index < a.length; index++) {
-    if (a[index] !== b[index]) distance++;
-  }
-  return distance;
-}
 
 /** The seed chunks used by the mismatch path; one chunk when maxMismatches is 0. */
 function seedChunks(signature, maxMismatches) {
@@ -130,7 +123,7 @@ function bestOnStrand(sequence, needle, maxMismatches, strand) {
 }
 
 /** Best hit of a signature against a sequence on either strand. */
-export function findSignatureHit(sequence, signature, maxMismatches = 0) {
+function findSignatureHit(sequence, signature, maxMismatches = 0) {
   const forward = bestOnStrand(sequence, signature, maxMismatches, '+');
   const reverse = bestOnStrand(sequence, reverseComplement(signature), maxMismatches, '-');
   if (forward === undefined) return reverse;

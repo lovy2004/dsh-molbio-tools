@@ -7,6 +7,7 @@
  */
 
 import { MolbioInputError } from './lib.mjs';
+import { escapeXml } from './svgio.mjs';
 
 /** Least-squares linear fit: y = intercept + slope·x. */
 export function linearFit(xs, ys) {
@@ -44,14 +45,6 @@ const MARGIN = { top: 64, right: 30, bottom: 62, left: 72 };
  */
 const FIGURE_FONT = "'Times New Roman', 'Liberation Serif', 'Nimbus Roman', Times, serif";
 
-function escapeXml(text) {
-  return String(text)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;');
-}
 
 function niceStep(range, targetTicks = 5) {
   const raw = range / targetTicks;

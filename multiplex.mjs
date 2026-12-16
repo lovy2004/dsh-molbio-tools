@@ -26,6 +26,12 @@ import {
   reverseComplement,
   selfAnyScore,
   selfEndScore,
+  safeSelfAny,
+  safeSelfEnd,
+  safeHairpinTm,
+  buildKmerIndex,
+  hamming,
+  round2,
 } from './lib.mjs';
 
 /** Bounds for the multiplex checker. */
@@ -55,32 +61,9 @@ export const MULTIPLEX_DEFAULTS = {
   primerConcentrationNm: 200,
 };
 
-const round2 = (value) => Math.round(value * 100) / 100;
 
-function safeSelfAny(seq) {
-  try {
-    return selfAnyScore(seq);
-  } catch {
-    return 0;
-  }
-}
 
-function safeSelfEnd(seq) {
-  try {
-    return selfEndScore(seq);
-  } catch {
-    return 0;
-  }
-}
 
-function safeHairpinTm(seq, ctMolar) {
-  try {
-    const hairpins = hairpinThermo(seq, ctMolar);
-    return hairpins.length === 0 ? 0 : hairpins[0].tm;
-  } catch {
-    return 0;
-  }
-}
 
 function safeDimerThermo(a, b, ctMolar) {
   try {
@@ -95,17 +78,6 @@ function safeDimerThermo(a, b, ctMolar) {
  * Canonical k-mers only (an ambiguous template base disqualifies its windows,
  * which is the honest reading: an ambiguous base may or may not pair).
  */
-function buildKmerIndex(seq, k) {
-  const index = new Map();
-  for (let start = 0; start + k <= seq.length; start++) {
-    const key = seq.slice(start, start + k);
-    if (![...key].every((base) => DNA_BASES.has(base))) continue;
-    const list = index.get(key);
-    if (list === undefined) index.set(key, [start]);
-    else list.push(start);
-  }
-  return index;
-}
 
 /** Every spelling of `tail` within `maxMismatches` substitutions (tail <= 10). */
 function tailVariants(tail, maxMismatches, limit = 400) {
@@ -138,13 +110,6 @@ function tailVariants(tail, maxMismatches, limit = 400) {
 }
 
 /** Hamming distance between equal-length canonical strings. */
-function hamming(a, b) {
-  let distance = 0;
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) distance++;
-  }
-  return distance;
-}
 
 /**
  * Sites where `tail` (a primer's 3' end) can anneal on either strand of

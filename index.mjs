@@ -37,6 +37,8 @@ import {
   selfComplementarity,
   selfEndScore,
   translateFrames,
+  gcPercentOf,
+  round1,
 } from './lib.mjs';
 import { analyzeAmplificationCurve, analyzeMeltCurve, planQpcrPlate } from './qpcr-curve.mjs';
 import { designIntronPrimers, designPrimers } from './design.mjs';
@@ -6107,7 +6109,7 @@ const fastaFastqTool = (ctx) => define({
       const outEntries = matches.map((entry) => ({
         id: entry.id,
         length: entry.sequence.length,
-        gc_percent: gcPercentOf(entry.sequence),
+        gc_percent: round1(gcPercentOf(entry.sequence)),
         sequence: entry.sequence,
       }));
       if (args.output_path !== undefined && args.output_path !== '') {
@@ -6133,7 +6135,7 @@ const fastaFastqTool = (ctx) => define({
         entries: parsed.slice(0, 100).map((entry) => ({
           id: entry.id,
           length: entry.sequence.length,
-          gc_percent: gcPercentOf(entry.sequence),
+          gc_percent: round1(gcPercentOf(entry.sequence)),
         })),
         stats: entryStats(parsed),
         saved_to: file,
@@ -6145,7 +6147,7 @@ const fastaFastqTool = (ctx) => define({
       entries: parsed.slice(0, 100).map((entry) => ({
         id: entry.id,
         length: entry.sequence.length,
-        gc_percent: gcPercentOf(entry.sequence),
+        gc_percent: round1(gcPercentOf(entry.sequence)),
       })),
       stats: entryStats(parsed, action === 'qc'),
       saved_to: '',
@@ -6153,15 +6155,6 @@ const fastaFastqTool = (ctx) => define({
   },
 });
 
-function gcPercentOf(sequence) {
-  let gc = 0;
-  let at = 0;
-  for (const base of sequence) {
-    if (base === 'G' || base === 'C') gc++;
-    else if (base === 'A' || base === 'T') at++;
-  }
-  return gc + at === 0 ? 0 : Math.round((gc / (gc + at)) * 1000) / 10;
-}
 
 /** One error row; a bad file must not abort the batch. */
 function batchErrorRow(path, format, error) {

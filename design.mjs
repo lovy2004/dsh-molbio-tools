@@ -64,10 +64,13 @@ import {
   reverseComplement,
   selfAnyScore,
   selfEndScore,
+  hamming,
+  buildKmerIndex,
+  round1,
 } from './lib.mjs';
 
 /** Largest primer-design window (bp) one call may scan; narrow with region_start/region_end. */
-export const MAX_PRIMER_SCAN_BP = 5000;
+const MAX_PRIMER_SCAN_BP = 5000;
 
 // Design-time PCR conditions for the NN Tm model. v13: these are the DEFAULT
 // salt/concentration knobs; resolveDesignOptions validates user overrides and
@@ -79,9 +82,6 @@ const DEFAULT_TM_OPTS = { naMm: 50, mgMm: 1.5, dntpMm: 0.8, primerNm: 200 };
 /** Molar primer concentration used for the hairpin/dimer folding Tm. */
 const DEFAULT_CT_MOLAR = DEFAULT_TM_OPTS.primerNm * 1e-9;
 
-function round1(value) {
-  return Math.round(value * 10) / 10;
-}
 
 /**
  * Upper bound on how many mismatch variants are tried per window per mismatch count.
@@ -274,7 +274,7 @@ export function mismatchVariants(seed, k, opts, failure) {
 }
 
 /** One passing primer candidate on the scanned strand (forward: template, reverse: reverse complement). */
-export function scanCandidates(strand, from, to, opts, clampFrom) {
+function scanCandidates(strand, from, to, opts, clampFrom) {
   const { lenMin, lenMax, maxCandidates } = opts;
   const allowedMismatches = opts.maxMismatches ?? DESIGN_DEFAULTS.maxMismatches;
   const candidates = [];
@@ -378,27 +378,6 @@ export function mismatchPenalty(offsets, zone) {
 // ── mispriming check (non-specific 3' annealing on the template) ────────────
 
 /** Index of every canonical k-mer of `seq` (IUPAC-ambiguous k-mers are skipped). */
-function buildKmerIndex(seq, k) {
-  const index = new Map();
-  for (let i = 0; i + k <= seq.length; i++) {
-    const key = seq.slice(i, i + k);
-    let canonical = true;
-    for (const base of key) {
-      if (!DNA_BASES.has(base)) {
-        canonical = false;
-        break;
-      }
-    }
-    if (!canonical) continue;
-    let list = index.get(key);
-    if (list === undefined) {
-      list = [];
-      index.set(key, list);
-    }
-    list.push(i);
-  }
-  return index;
-}
 
 /**
  * All tail keys that bind a template position with at most `maxMismatches`
@@ -467,13 +446,6 @@ function misprimingForCandidate(candidate, tail, templateIndex, opts, intendedPo
 }
 
 /** Hamming distance between two equal-length strings (canonical bases only). */
-function hamming(a, b) {
-  let d = 0;
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) d++;
-  }
-  return d;
-}
 
 /**
  * Design primer pairs flanking an amplicon inside `template`.
@@ -796,7 +768,7 @@ function intronMismatchPenalty(report, zone) {
  * spliced transcript, so every 3'-end constraint (GC clamp, end stability, end
  * GC, self-end, hairpin) applies to the molecule that is ordered.
  */
-export function designIntronSpanningPrimers(genomic, exons, opts) {
+function designIntronSpanningPrimers(genomic, exons, opts) {
   if (!Array.isArray(exons) || exons.length < 2) throw new MolbioInputError('exons must be an array of at least two {start, end} spans');
   const sorted = [...exons].sort((a, b) => a.start - b.start);
   for (const exon of sorted) {

@@ -19,7 +19,7 @@
  *   a base.
  */
 
-import { MolbioInputError, normalizeSequence } from './lib.mjs';
+import { MolbioInputError, normalizeSequence, gcPercentOf } from './lib.mjs';
 import {
   axis,
   indexScale,
@@ -35,7 +35,7 @@ import {
 } from './svgio.mjs';
 
 /** Published CpG island criteria, with their source named. */
-export const CPG_CRITERIA = {
+const CPG_CRITERIA = {
   gardiner: {
     name: 'gardiner',
     window: 100,
@@ -62,15 +62,6 @@ export const COMPOSITION_DEFAULTS = {
 };
 
 /** GC percent of a stretch, ignoring anything that is not A/C/G/T. */
-function gcPercentOf(sequence) {
-  let gc = 0;
-  let at = 0;
-  for (const base of sequence) {
-    if (base === 'G' || base === 'C') gc++;
-    else if (base === 'A' || base === 'T') at++;
-  }
-  return gc + at === 0 ? 0 : (gc / (gc + at)) * 100;
-}
 
 /** Observed/expected CpG for a stretch (Gardiner-Garden's ratio). */
 function cpgObservedExpected(sequence) {

@@ -14,7 +14,7 @@
 
 import { MolbioInputError } from './lib.mjs';
 
-export const QPCR_CURVE_LIMITS = {
+const QPCR_CURVE_LIMITS = {
   maxCycles: 500,
   maxMeltPoints: 2000,
   maxPlateWells: 96,
@@ -67,7 +67,7 @@ function logistic(z) {
  * candidate the two asymptotes are solved by linear least squares. No random
  * starts, no dependency on an optimiser package.
  */
-export function fitFourParameterLogistic(xs, ys) {
+function fitFourParameterLogistic(xs, ys) {
   const n = xs.length;
   let minY = Infinity;
   let maxY = -Infinity;

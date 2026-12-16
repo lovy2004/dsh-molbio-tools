@@ -310,6 +310,14 @@ function makeTemplate(n, seed = 42) {
   assert.equal(calls[0].cmd, 'firefox');
   assert.deepEqual(calls[0].args, ['/tmp/map.svg']);
   calls.length = 0;
+  // $BROWSER is a command line, not a single executable name: browsers need
+  // switches (--new-window) and a path may contain spaces. Split it shell-like
+  // into argv and append the document path as a data argument.
+  await view.openDefaultViewer('/tmp/map.svg', { platform: 'linux', env: { BROWSER: 'firefox --new-window --profile "/tmp/my profile"', DISPLAY: ':0' }, run: fakeRun });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].cmd, 'firefox');
+  assert.deepEqual(calls[0].args, ['--new-window', '--profile', '/tmp/my profile', '/tmp/map.svg']);
+  calls.length = 0;
   assert.equal(await view.openDefaultViewer('/tmp/map.svg', { platform: 'linux', env: {}, run: fakeRun }), false, 'headless Linux never spawns a viewer');
   assert.equal(calls.length, 0);
   // Only a rendered document may reach the OS opener. `output_path: "x.cmd"` used
@@ -4298,7 +4306,7 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
 
 // ── v19: phylogenetic tree ──────────────────────────────────────────────────
 {
-  const { distanceMatrix, parseNewick, toNewick, kmerDistanceMatrix, coverageShortfall } = await import('../phylo.mjs');
+  const { distanceMatrix, parseNewick, toNewick, kmerDistanceMatrix, coverageShortfall, buildTree, neighbourJoiningTree } = await import('../phylo.mjs');
 
   // A four-taxon fixture with hand-checkable differences:
   //   A and B identical; C is A plus one C->T transition; D is C plus one
@@ -4530,6 +4538,22 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
     svg_path: at('kmer.svg'),
   });
   assert.ok(unalignedTree.newick.includes('A') && unalignedTree.newick.includes('B'));
+
+  // unaligned:true must honor the requested tree method. The unaligned branch
+  // used to call UPGMA unconditionally, so method:'nj' returned the UPGMA
+  // topology while claiming (or being assumed) to be neighbour-joining.
+  const unalignedMethodRows = [
+    ['A', 'GGTACTGGGTTTGTGGCCTCCAGGAGAAGGATTCAACAGGGACGCCATACATAAGGACGTGGTTGACTCAGCCTCGCCCG'],
+    ['B', 'GTTAGCGGGTGTCTGGCATCATGGAGTAGGAGTCAACTGAAACGCCCCACATAAAGACGTGCTTGACTCAGCCTAGTCCG'],
+    ['C', 'ATTAGTGGGTTGGTGGCCTCAAGGAGAAGGATTAAACAGGAACACCATACGTATAGACCTGCTTCAATCAGCGTCGACCT'],
+    ['D', 'ATTAGTGGGTTTGTGGCCTTAAGAAGAAAGATTGCCCACGGACGACTCACCTAAAGACGTGCCTGACCCAGCTTCTCCGG'],
+  ].map(([id, sequence]) => ({ id, sequence }));
+  const unalignedMethodIds = unalignedMethodRows.map((row) => row.id);
+  const unalignedFlat = kmerDistanceMatrix(unalignedMethodRows);
+  const unalignedMatrix = Array.from({ length: 4 }, (_, i) => Array.from(unalignedFlat.subarray(i * 4, (i + 1) * 4)));
+  const expectedNj = toNewick(neighbourJoiningTree(unalignedMatrix, unalignedMethodIds));
+  assert.equal(toNewick(buildTree(unalignedMethodRows, { method: 'nj', unaligned: true })), expectedNj, 'unaligned:true must use NJ when method is nj');
+  assert.notEqual(expectedNj, toNewick(buildTree(unalignedMethodRows, { method: 'upgma', unaligned: true })), 'this fixture separates NJ from UPGMA');
 
   // 10. FASTA input, duplicate names, and the argument errors.
   const fromFasta = await run('molbio_phylogenetic_tree', {

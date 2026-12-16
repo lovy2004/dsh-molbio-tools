@@ -16,7 +16,7 @@
 import { CODON_TABLE, MolbioInputError, normalizeSequence, reverseComplement } from './lib.mjs';
 import { alignToReference } from './align.mjs';
 
-export const SEQUENCING_LIMITS = {
+const SEQUENCING_LIMITS = {
   maxReads: 24,
   maxReadLength: 5000,
   minReadLength: 15,

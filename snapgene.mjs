@@ -116,7 +116,7 @@ function childrenOf(node, tag) {
 }
 
 /** Strip SnapGene's embedded HTML (values wrap text in <html><body>…) and decode leftovers. */
-export function stripHtml(value) {
+function stripHtml(value) {
   return decodeEntities(String(value)
     .replace(/<[^>]*>/g, ' '))
     .replace(/\s+/g, ' ')
@@ -297,7 +297,7 @@ export function parseFeaturesXml(xml, stats = undefined) {
 }
 
 /** Parse the 0x05 primers packet (XML). */
-export function parsePrimersXml(xml) {
+function parsePrimersXml(xml) {
   const doc = parseXml(xml);
   const root = childrenOf(doc, 'Primers')[0];
   if (root === undefined) return [];
@@ -318,7 +318,7 @@ export function parsePrimersXml(xml) {
 }
 
 /** Parse the 0x06 notes packet (XML): map label, description, accession, organism. */
-export function parseNotesXml(xml) {
+function parseNotesXml(xml) {
   const doc = parseXml(xml);
   const root = childrenOf(doc, 'Notes')[0];
   if (root === undefined) return {};

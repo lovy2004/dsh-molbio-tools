@@ -49,7 +49,7 @@ export const MSA_SCORING = {
   kmerK: 5,
 };
 
-export const MSA_LIMITS = {
+const MSA_LIMITS = {
   maxSequences: 50,
   maxLength: 3000,
   maxTotalBases: 30000,

@@ -41,7 +41,7 @@
  * Host side only: this module is not part of the client bundle.
  */
 
-import { MolbioInputError } from './lib.mjs';
+import { MolbioInputError, percentile } from './lib.mjs';
 import {
   COLOR_RAMPS,
   axis,
@@ -81,8 +81,8 @@ function maxData(values) {
 
 // ── canvas ──────────────────────────────────────────────────────────────────
 
-export const CHART_WIDTH = 720;
-export const CHART_HEIGHT = 440;
+const CHART_WIDTH = 720;
+const CHART_HEIGHT = 440;
 
 /** Series palette; index 0 is the package's usual chart blue. */
 export const SERIES_COLORS = ['#4a7dd8', '#c73a3a', '#1f883d', '#8250df', '#e8b400', '#0aa2c0', '#d1568b', '#57606a'];
@@ -93,19 +93,9 @@ const GRID_COLOR = '#eef0f2';
 
 // ── statistics ──────────────────────────────────────────────────────────────
 
-/**
- * Linear-interpolation percentile over an ALREADY SORTED array — byte-for-byte
- * the rule `fastq-qc.mjs` uses, so the two agree on every quartile.
- */
-export function percentile(sortedValues, fraction) {
-  if (sortedValues.length === 0) return 0;
-  if (sortedValues.length === 1) return sortedValues[0];
-  const position = (sortedValues.length - 1) * fraction;
-  const lower = Math.floor(position);
-  const upper = Math.ceil(position);
-  if (lower === upper) return sortedValues[lower];
-  return sortedValues[lower] + (sortedValues[upper] - sortedValues[lower]) * (position - lower);
-}
+// percentile is imported from lib.mjs and re-exported: fastq-qc.mjs uses the
+// same implementation, so their quartiles cannot drift.
+export { percentile };
 
 /** Five-number summary plus the 1.5·IQR outlier partition. */
 export function boxStats(values) {
@@ -966,7 +956,7 @@ export function renderVolcanoPlot({ title, x_label, y_label, points, fold_change
 // ── heatmap ─────────────────────────────────────────────────────────────────
 
 /** Cap on cells, so a large matrix fails in the tool rather than in the rasterizer. */
-export const MAX_HEATMAP_CELLS = 4000;
+const MAX_HEATMAP_CELLS = 4000;
 
 /**
  * Heatmap of a row × column matrix, one `<rect>` per cell.
