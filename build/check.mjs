@@ -62,6 +62,16 @@ const selfTestOnly = process.argv.includes('--self-test');
 const read = (relative) => readFileSync(join(ROOT, relative), 'utf8');
 const normalize = (text) => text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 
+/** Every file that can declare a molbio_* tool: the entry plus tools/*.mjs. */
+export function pluginSourceFiles() {
+  return ['index.mjs', ...readdirSync(join(ROOT, 'tools')).filter((file) => file.endsWith('.mjs')).sort().map((file) => `tools/${file}`)];
+}
+
+/** The aggregate plugin source the source-scanning guards read. */
+export function pluginSourceText() {
+  return pluginSourceFiles().map(read).join('\n');
+}
+
 // ── pure helpers (exported so the mutation cases can drive them) ────────────
 
 /** Every `name: 'molbio_*'` in the entry, deduplicated. */
@@ -69,6 +79,29 @@ export function toolNamesOf(indexText) {
   const names = new Set();
   for (const match of indexText.matchAll(/\bname: '(molbio_[a-z0-9_]+)'/g)) names.add(match[1]);
   return [...names].sort();
+}
+
+/**
+ * The split's structural invariant: every molbio_* tool is declared exactly once,
+ * in a tools/*.mjs module (never back in the thin entry).
+ * @param {string} indexText the entry source.
+ * @param {string[]} toolTexts the tools/*.mjs sources.
+ * @returns {string[]} problems; empty means the placement is sound.
+ */
+export function toolDefinitionProblems(indexText, toolTexts) {
+  const problems = [];
+  if (/\bname:\s*'molbio_[a-z0-9_]+'/.test(indexText)) {
+    problems.push('index.mjs declares a molbio_* tool; definitions belong in tools/*.mjs');
+  }
+  const counts = new Map();
+  for (const match of toolTexts.join('\n').matchAll(/\bname:\s*'(molbio_[a-z0-9_]+)'/g)) {
+    counts.set(match[1], (counts.get(match[1]) ?? 0) + 1);
+  }
+  for (const [name, count] of counts) {
+    if (count !== 1) problems.push(`${name} is defined ${count} times under tools/`);
+  }
+  if (counts.size === 0) problems.push('no molbio_* tool definition was found under tools/');
+  return problems;
 }
 
 /**
@@ -175,8 +208,7 @@ const taskClaims = [
 
 export async function runCoreChecks() {
   results.length = 0;
-  const indexText = read('index.mjs');
-  const tools = toolNamesOf(indexText);
+  const tools = toolNamesOf(pluginSourceText());
 
   // 1. tool count vs every document that states it
   const toolProblems = countMismatches(toolClaims, read, tools.length);
@@ -184,6 +216,13 @@ export async function runCoreChecks() {
     toolProblems.length === 0 ? `${tools.length} tools; ${toolClaims.length} claims match`
       : toolProblems.map((p) => `${p.file} ${p.label}: ${p.found.join('/')} (expected ${p.expected})`).join('; '),
     'docs 里的数字必须与 index.mjs 注册的工具数一致；改工具数就同步这 9 处。');
+
+  // 1b. the split's structural invariant: one definition per tool, all under tools/
+  const placementProblems = toolDefinitionProblems(read('index.mjs'), pluginSourceFiles().filter((file) => file.startsWith('tools/')).map(read));
+  record('工具定义归属', placementProblems.length === 0 ? 'ok' : 'fail',
+    placementProblems.length === 0 ? 'every molbio_* tool is declared exactly once in tools/*.mjs; index.mjs declares none'
+      : placementProblems.join('; '),
+    'index.mjs 只做装配；工具定义只能在 tools/*.mjs 里各出现一次。');
 
   // 2. benchmark tasks: count claims + coverage of real tool names
   const taskDir = join(ROOT, 'benchmark', 'tasks');
@@ -388,6 +427,10 @@ export function runMutationCases() {
     bench: 'node benchmark/run.mjs --model',
   });
   check('benchmark 策略守卫', modelLeak.length === 2, 'a routine script that calls the model is caught; bench:offline and the opt-in bench script are not');
+
+
+  const misplaced = toolDefinitionProblems("const t = define({ name: 'molbio_x' });", ["name: 'molbio_a'", "name: 'molbio_a'"]);
+  check('工具定义归属守卫', misplaced.length === 2, 'a tool back in index and a duplicate definition are both caught');
 
   return cases;
 }

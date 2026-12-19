@@ -43,6 +43,12 @@ import { findHarnessRoot } from '../benchmark/harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(here, '..');
+
+/** The aggregate plugin source: the thin entry plus every tools/*.mjs definition file. */
+function pluginSourceText() {
+  return ['index.mjs', ...readdirSync(join(packageRoot, 'tools')).filter((file) => file.endsWith('.mjs')).sort().map((file) => 'tools/' + file)]
+    .map((file) => readFileSync(join(packageRoot, file), 'utf8')).join('\n');
+}
 const argv = process.argv.slice(2);
 const dshFlag = argv.indexOf('--dsh');
 const explicitHarness = dshFlag === -1 ? undefined : argv[dshFlag + 1];
@@ -527,7 +533,7 @@ check('the published tarball carries the client half and exactly one plugin mani
   // bundle from the installed package, so a missing lib/, preset/ or
   // cordis.patch.yml makes the panel silently absent for every npm user — and no
   // other test would notice.
-  for (const entry of ['index.mjs', 'lib', 'build', 'preset', 'cordis.patch.yml']) {
+  for (const entry of ['index.mjs', 'prompt.mjs', 'tools', 'lib', 'build', 'preset', 'cordis.patch.yml']) {
     assert.ok(files.includes(entry), `the files allowlist carries ${entry}`);
     assert.ok(existsSync(join(packageRoot, entry)), `and ${entry} exists on disk`);
   }
@@ -605,7 +611,7 @@ check('the toolview card contract still holds (meta path + keyed seat)', () => {
   // key list and the seat, not a literal registration). Both counts are DERIVED
   // from the bundle's own key list — a literal 2 would not notice a third card
   // key whose tool forgot `presentationMeta`.
-  const source = readFileSync(join(packageRoot, 'index.mjs'), 'utf8');
+  const source = pluginSourceText();
   const bundle = readFileSync(join(packageRoot, 'lib', 'client.js'), 'utf8');
   const keyList = (name) => {
     const match = new RegExp('const ' + name + ' = \\[([^\\]]*)\\]').exec(bundle);
@@ -830,7 +836,7 @@ check('a tool may show the model a picture the way read_image does', () => {
   // Our own side: every picture tool carries the opt-in parameter and the field.
   // The count is deliberate: it is what catches a NEW picture tool that forgets
   // the hand-off (or a report tool that quietly grows it).
-  const index = readFileSync(join(packageRoot, 'index.mjs'), 'utf8');
+  const index = pluginSourceText();
   assert.equal((index.match(/image: ATTACHED_IMAGE_SCHEMA/g) ?? []).length, 18, 'all 18 picture tools declare the image output field');
   assert.equal((index.match(/png_path: \{ type: 'string' \}/g) ?? []).length, 18, 'and the PNG output field');
   assert.equal((index.match(/\.\.\.PICTURE_OUTPUT_PARAMS/g) ?? []).length, 18, 'and offer the shared attach_image + png_path parameters');

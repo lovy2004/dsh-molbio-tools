@@ -503,9 +503,10 @@ async function main() {
   // this file.
   // repoRoot, not two directories above the (usually root) composition: the
   // old default resolved to D:\index.mjs (missing) so the guard was skipped.
-  const countSource = join(repoRoot, 'index.mjs');
-  if (existsSync(countSource)) {
-    const registered = (await readFile(countSource, 'utf8')).match(/name:\s*'molbio_[a-z0-9_]+'/g)?.length ?? 0;
+  const countSources = [join(repoRoot, 'index.mjs'), ...(await readdir(join(repoRoot, 'tools'))).filter((f) => f.endsWith('.mjs')).map((f) => join(repoRoot, 'tools', f))];
+  if (existsSync(countSources[0])) {
+    let registered = 0;
+    for (const countSource of countSources) registered += (await readFile(countSource, 'utf8')).match(/name:\s*'molbio_[a-z0-9_]+'/g)?.length ?? 0;
     countDrift.push(...toolCountDrift(description, registered));
   }
   if (countDrift.length > 0) {

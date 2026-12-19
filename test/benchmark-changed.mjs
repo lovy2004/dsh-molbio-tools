@@ -29,8 +29,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import { changedFiles, readModuleGraph, readPluginMap, dependents, resolveChanged } from '../benchmark/changed.mjs';
 import { loadTasks } from '../benchmark/score.mjs';
@@ -40,7 +40,8 @@ const { tasks } = await loadTasks();
 
 const plugin = readPluginMap();
 assert.ok(plugin !== undefined, 'the plugin map must be readable from index.mjs');
-const sourceText = readFileSync(join(REPO_ROOT, 'index.mjs'), 'utf8');
+const pluginFiles = ['index.mjs', ...readdirSync(join(REPO_ROOT, 'tools')).filter((file) => file.endsWith('.mjs')).sort().map((file) => 'tools/' + file)];
+const sourceText = pluginFiles.map((file) => readFileSync(join(REPO_ROOT, file), 'utf8')).join('\n');
 // The expected count is DERIVED, not hardcoded. What matters is "every tool the
 // source declares is attributed to a module"; a literal 57 has to be hand-bumped
 // on every added tool and, when it trips, says nothing about which tool the
@@ -63,18 +64,20 @@ for (const [tool, modules] of plugin.toolModules) {
 // ── (2) the map agrees with the plugin's own import list ────────────────────
 
 const declaredModules = new Set([...plugin.toolModules.values()].flat());
-const source = sourceText;
-for (const match of source.matchAll(/from\s*'(\.\/[^']+)'/g)) {
-  const module = match[1].replace('./', '');
-  // A module `index.mjs` imports is either used by a tool's execute() or it is a
-  // helper the plugin uses outside any single tool. The former must be in the
-  // map; the latter is the case `readModuleGraph` covers via dependents.
-  if (declaredModules.has(module)) continue;
-  const graph = readModuleGraph([...declaredModules, 'index.mjs']);
-  assert.ok(
-    [...graph.values()].some((deps) => deps.includes(module)),
-    `index.mjs imports ${module}, but no tool uses it and no module depends on it — the map would not see a change there`,
-  );
+const pluginGraph = readModuleGraph([...new Set([...declaredModules, ...pluginFiles])]);
+for (const file of pluginFiles) {
+  const fileSource = readFileSync(join(REPO_ROOT, file), 'utf8');
+  for (const match of fileSource.matchAll(/from\s*'(\.\.?\/[^']+)'/g)) {
+    const module = relative(REPO_ROOT, resolve(dirname(join(REPO_ROOT, file)), match[1])).split(sep).join('/');
+    // A module the plugin imports is either used by a tool's execute() or it is a
+    // helper the plugin uses outside any single tool. The former must be in the
+    // map; the latter is what `readModuleGraph` covers via dependents.
+    if (declaredModules.has(module)) continue;
+    assert.ok(
+      [...pluginGraph.values()].some((deps) => deps.includes(module)),
+      `${file} imports ${module}, but no tool uses it and no module depends on it — the map would not see a change there`,
+    );
+  }
 }
 
 // ── (3) a dependency-only module is still reachable ─────────────────────────
@@ -82,7 +85,7 @@ for (const match of source.matchAll(/from\s*'(\.\/[^']+)'/g)) {
 {
   // `svgio.mjs` reaches no tool's execute() directly. It must still select the
   // tasks of the modules that import it, or editing it would run nothing.
-  const graph = readModuleGraph([...declaredModules, 'index.mjs']);
+  const graph = pluginGraph;
   const importers = [...graph.entries()].filter(([, deps]) => deps.includes('svgio.mjs')).map(([module]) => module);
   assert.ok(importers.length > 0, 'svgio.mjs must be imported by feature modules');
   const decision = resolveChanged({ tasks, files: ['svgio.mjs'] });
@@ -99,7 +102,11 @@ for (const match of source.matchAll(/from\s*'(\.\/[^']+)'/g)) {
 {
   const narrow = resolveChanged({ tasks, files: ['methylation.mjs'] });
   assert.equal(narrow.mode, 'partial');
-  assert.deepEqual(narrow.tasks.map((task) => task.id).sort(), ['double-digest-buffer', 'methylation-block']);
+  // After the index split the attribution granularity is the DOMAIN module:
+  // a change to methylation.mjs affects tools/sequence.mjs and therefore every
+  // task covering one of the 11 sequence-domain tools. That is the intended
+  // trade for a thin entry: `--changed` selects a domain, not the whole suite.
+  assert.deepEqual(narrow.tasks.map((task) => task.id).sort(), ["contamination-screen", "dotplot", "double-digest-buffer", "enzyme-catalog", "feature-export", "methylation-block", "orientation", "plasmid-digest", "reading-frames", "sequence-edit", "translate-orf"]);
 
   const broad = resolveChanged({ tasks, files: ['lib.mjs'] });
   assert.equal(broad.mode, 'partial', 'lib.mjs is a dependency of nearly everything, which is still a subset');

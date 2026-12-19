@@ -107,44 +107,56 @@ function toolBlocks(source) {
  * @returns {{moduleOf: Map<string, string>, toolModules: Map<string, string[]>, toolBindings: Map<string, string[]>}|undefined}
  */
 export function readPluginMap(path = resolve(REPO_ROOT, 'index.mjs')) {
-  let source;
-  try {
-    source = readFileSync(path, 'utf8');
-  } catch {
-    return undefined;
-  }
+  let entrySource;
+  try { entrySource = readFileSync(path, 'utf8'); } catch { return undefined; }
+  if (entrySource.length === 0) return undefined;
 
-  // Local import bindings: `import { a, b } from './c.mjs'` — multi-line safe.
-  const bindings = new Map();
-  const importRe = /import\s*\{([\s\S]*?)\}\s*from\s*'(\.\/[^']+)'/g;
-  let match;
-  while ((match = importRe.exec(source))) {
-    const module = match[2].replace('./', '');
-    for (const name of bindingsOf(match[1])) bindings.set(name, module);
-  }
-  if (bindings.size === 0) return undefined;
+  // The split layout: the entry is thin and each domain module declares its own
+  // tools. Read the entry (`path`), then every module beside it under tools/.
+  const sources = [path];
+  const toolsDir = resolve(dirname(path), 'tools');
+  try {
+    for (const entry of readdirSync(toolsDir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith('.mjs')) sources.push(resolve(toolsDir, entry.name));
+    }
+  } catch { /* no tools directory: the pre-split layout */ }
 
   const moduleOf = new Map();
   const toolModules = new Map();
   const toolBindings = new Map();
-  for (const { name, body } of toolBlocks(source)) {
-    // Only what `execute` calls. `execute` is the tool's whole behaviour; the
-    // rest of the block is description strings and schema, whose prose contains
-    // words like `sequence (` that would otherwise look like calls.
-    const execute = /execute\s*\([^)]*\)\s*\{/.exec(body);
-    const called = [];
-    if (execute !== undefined) {
-      const after = body.slice(execute.index + execute[0].length);
-      const callRe = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g;
-      let call;
-      while ((call = callRe.exec(after))) {
-        if (bindings.has(call[1])) called.push(call[1]);
-      }
+  for (const file of sources) {
+    const source = readFileSync(file, 'utf8');
+    const own = relative(REPO_ROOT, file).split(sep).join('/');
+    // Local import bindings: `import { a, b } from '../c.mjs'` — multi-line safe.
+    const bindings = new Map();
+    const importRe = /import\s*\{([\s\S]*?)\}\s*from\s*'(\.\.?\/[^']+)'/g;
+    let match;
+    while ((match = importRe.exec(source))) {
+      const mod = relative(REPO_ROOT, resolve(dirname(file), match[2])).split(sep).join('/');
+      for (const name of bindingsOf(match[1])) bindings.set(name, mod);
     }
-    const modules = [...new Set(called.map((name) => bindings.get(name)))];
-    toolModules.set(name, modules);
-    toolBindings.set(name, [...new Set(called)]);
-    for (const module of modules) if (!moduleOf.has(module)) moduleOf.set(module, module);
+    for (const { name, body } of toolBlocks(source)) {
+      // Only what `execute` calls. `execute` is the tool's whole behaviour; the
+      // rest of the block is description strings and schema, whose prose contains
+      // words like `sequence (` that would otherwise look like calls.
+      const execute = /execute\s*\([^)]*\)\s*\{/.exec(body);
+      const called = [];
+      if (execute !== undefined) {
+        const after = body.slice(execute.index + execute[0].length);
+        const callRe = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g;
+        let call;
+        while ((call = callRe.exec(after))) {
+          if (bindings.has(call[1])) called.push(call[1]);
+        }
+      }
+      // The tool's own definition file is part of its attribution (`own` is
+      // index.mjs only for the old single-file layout, where index is a forcing
+      // entry rather than a module — see resolveChanged).
+      const modules = [...new Set([...(own === 'index.mjs' ? [] : [own]), ...called.map((name) => bindings.get(name))])];
+      toolModules.set(name, modules);
+      toolBindings.set(name, [...new Set(called)]);
+      for (const mod of modules) if (!moduleOf.has(mod)) moduleOf.set(mod, mod);
+    }
   }
   if (toolModules.size === 0) return undefined;
   return { moduleOf, toolModules, toolBindings };
@@ -334,6 +346,11 @@ function packageModules() {
   for (const entry of entries) {
     if (entry.isFile() && entry.name.endsWith('.mjs')) modules.add(entry.name);
   }
+  try {
+    for (const entry of readdirSync(resolve(REPO_ROOT, 'tools'), { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith('.mjs')) modules.add('tools/' + entry.name);
+    }
+  } catch { /* no tools directory */ }
   return modules;
 }
 

@@ -48,6 +48,8 @@
   },
   "files": [
     "index.mjs",
+    "prompt.mjs",
+    "tools",
     "lib.mjs",
     "qpcr-curve.mjs",
     "thermo.mjs",
