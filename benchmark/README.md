@@ -193,7 +193,7 @@ Two guards make "someone forgot" fail loudly instead of quietly:
 
 ### Reports
 
-A run writes `benchmark/reports/<stamp>-<suite|task>.json` (the full result —
+A run writes `benchmark/reports/<stamp>-<pid>-<rand>-<suite|task>.json` (the full result —
 including each task's **rendered tool text**, so the run can be re-scored without
 re-running it — and, with `--keep`, the raw event stream) and the same name with
 `.md` (the summary). Reports are gitignored: a report measures one model on one

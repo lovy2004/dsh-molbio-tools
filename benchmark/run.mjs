@@ -736,7 +736,7 @@ async function main() {
   // Every run gets a fresh directory (the stamp includes the pid), so a retry
   // or a concurrent run cannot read the previous run's files. It is removed at
   // the end unless --keep-workspace was passed.
-  const runStamp = `${stamp()}-${process.pid}`;
+  const runStamp = `${stamp()}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
   if (options.keepWorkspace !== true) await pruneWorkspaces(undefined, { keep: 1 });
   const workspace = await makeWorkspace({ name: runStamp });
   const jobs = Math.min(options.jobs ?? DEFAULT_JOBS, selected.length);
@@ -862,7 +862,7 @@ async function main() {
   };
 
   await mkdir(REPORT_DIR, { recursive: true });
-  const base = join(REPORT_DIR, `${stamp()}-${options.task ?? 'suite'}`);
+  const base = join(REPORT_DIR, `${runStamp}-${options.task ?? 'suite'}`);
   await writeFile(`${base}.json`, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
   await writeFile(`${base}.md`, renderMarkdown(report), 'utf8');
 
