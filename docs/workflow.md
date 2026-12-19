@@ -32,22 +32,24 @@ node test/client.mjs        # 客户端产物：按加载器方式执行 + 面�
 node test/panel-render.mjs  # 面板组件：最小钩子宿主里跑真实组件（无 React、无 DOM）
 node test/map-card.mjs      # 调用卡（图谱 + logo/gRNA）：跨界 meta 投影断言
 node test/client-mount.mjs  # 客户端挂载：复刻宿主侧图扫描，核对 web profile 的行与依赖
+node test/toolboxes.mjs     # on-demand 工具箱：结构、掩码、隔离、恢复提示、guidance 门控与初始预算
 node test/contract.mjs      # DSH 契约：官方是否改了规则或 API
 node test/preset-health.mjs # 组合：逐行按该包自己的 Config schema 校验 preset 可挂载性
 node test/drift-probe.mjs   # 组合漂移守卫：用变异组合证明 preset-health 的比对会失败
 node test/release.mjs       # 发布守卫：tag/版本/CHANGELOG/清单字段/tar 读取的决定函数（见第 4 节）
 node test/benchmark-profile.mjs  # benchmark 的 headless profile 是否仍与 preset 逐行一致
+node test/benchmark-jobs.mjs     # 并发池顺序/上限、--jobs 解析、benchmark/.workspace 生命周期、wallMs
 node benchmark/run.mjs --offline # benchmark 的期望值是否仍等于工具的真实（渲染）输出
 ```
 
 `npm test` 依次跑全部套件：`test:unit`（smoke、svgpng、svgio、charts、structure 与客户端四套件）、
-`prompt`、`contract`、`drift-probe`、`preset-health`、`release`、`benchmark-profile`、
-`benchmark-score`、`benchmark-coverage`、`benchmark-changed` 与 `bench:offline`。
+`prompt`、`toolboxes`、`contract`、`drift-probe`、`preset-health`、`release`、`benchmark-profile`、
+`benchmark-score`、`benchmark-coverage`、`benchmark-changed`、`benchmark-jobs` 与 `bench:offline`。
 脚本用 `node --run` 串联而不是裸 `&&`——`&&` 是 npm 的 shell 语法、不是 node 的，
 在 Windows 的 cmd/PowerShell 下 `npm test` 会失败。
 
 只想跑一半时：`node --run test:smoke` / `test:svgpng` / `test:svgio` / `test:client` /
-`test:preset` / `test:release` / `test:benchmark-profile` / `bench:offline`。
+`test:preset` / `test:release` / `test:benchmark-profile` / `test:benchmark-jobs` / `bench:offline`。
 
 **需要真实模型、因而不在 `npm test` 里的**：`npm run bench`（见
 [benchmark/README.md](../benchmark/README.md)）。它花钱、且会随模型更新而变化，

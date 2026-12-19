@@ -1,6 +1,6 @@
 # 路线图（Roadmap）
 
-> 更新：2026-12-16 · 当前包版本 **0.31.1** · DSH 基线 **0.3.0-rc.2**
+> 更新：2026-12-19 · 当前包版本 **0.32.0** · DSH 基线 **0.3.0-rc.2**
 
 本文只回答“接下来做什么”。已经完成的版本、事故与教训见 [history.md](history.md) 和
 [CHANGELOG.md](../CHANGELOG.md)；候选能力的评分依据、外部来源与不可行原因见
@@ -11,7 +11,7 @@
 
 ## 1. 当前状态
 
-- **版本与接口**：根包 `dsh-molbio-tools` 0.31.1（73 个 `molbio_*` 工具，零运行时依赖）；
+- **版本与接口**：根包 `dsh-molbio-tools` 0.32.0（73 个 `molbio_*` 工具 + on-demand `molbio_toolbox` loader，零运行时依赖）；
   `dsh-molbio-panel` 独立版本线 0.1.21。`engines.dsh` 覆盖 0.3.0-rc.1 与 0.3.0-rc.2，CI pin 到 rc.2。
 - **基线**：DSH 0.3.0-rc.2（桌面运行时 Electron 44.11.5 / Node 24.22.3）。
 - **分发**：根包带工具与面板；面板专用包只带浏览器半，供共享 Web profile 使用。
@@ -21,6 +21,7 @@
 - **Computer Use 是宿主能力**：DSH 0.3.0-rc.1+ 在“插件 → 内置插件配置”里提供“自动电脑操作”（默认关闭、按 profile 保存）；开启后标准类（非 PTC）预设的 Agent 得到宿主的 `cua_run_code`。本包不注册 provider、不新增 `molbio_*` 工具，也不把 GUI 操作当确定性计算或文件写入路径。
 - **benchmark**：75 题覆盖 73/73 个工具、14 道 core 题；真实模型评测按需运行，不进入 `npm test` 或 CI。
 - **最近交付**：
+  - 0.32.0：结构重构 — thin index + `tools/` 领域模块、on-demand 按需工具箱（starter 14 + `molbio_toolbox`，`MCP_SERVERS` guidance）、benchmark `--jobs` + `benchmark/.workspace`、persona prefix。注册快照逐字节不变。
   - 0.31.1：2026-12-16 审计遗留技术债收尾（73 工具、75 题、面板 0.1.21）：统一重复 helper、`$BROWSER` argv、phylo 的 unaligned NJ、清理无引用导出。
   - 0.31.0：路线图 #15 — `molbio_qpcr_curve`：扩充原始荧光 Cq（阈值/二阶导数）、4PL 拟合、熔解峰识别和 96 孔板配液/布局；工具 72 → 73，benchmark 74 → 75。
   - 0.30.0：2026-12-15 全面审计的修复版（72 工具、74 题不变；面板 0.1.19）：Windows auto-view 命令注入、双向/环状酶切、环状 Sanger 对齐、TaqMan/引物数值、发布 preflight 与工作流、解析/绘图/资源上限等。详见 [CHANGELOG.md](../CHANGELOG.md)。

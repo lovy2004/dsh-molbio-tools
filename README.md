@@ -144,6 +144,24 @@ dsh plugin --profile <profile> add dsh-molbio-panel
 73 个工具按任务分为十组。下表是"你想做什么 → 用哪个工具"的索引，参数细节模型会在调用时自己
 填；你只需要把意图说清楚。
 
+### 按需工具箱（molbio_toolbox）
+
+`molbio-lab` 预设默认 `toolLoading: on-demand`：常驻 14 个 starter 工具（benchmark core 样本）加一个
+`molbio_toolbox` 加载器。其余工具在所属工具箱被加载前，其 description、parameters schema 与
+guidance 都不进入模型上下文。
+
+- 加载器自己的 guidance 就是目录：10 个 toolbox 的 id、标题、一句话用途与工具数。调用
+  `molbio_toolbox({"toolboxes": ["protein"]})` 加载一组；**下一次模型步骤起**才可调用该组工具
+  （同一响应里紧接着调用会 UNKNOWN_TOOL）。加载**累积**、到该 Agent 结束；同组重复加载幂等；
+  任一 id 无效则整次失败。
+- 组级 Route-by-question guidance 只在**整组可见**时渲染（`text(visibleNames)`）；组内所有工具
+  共享同一份 guidance 对象，`order` 用 DSH 的 `MCP_SERVERS`（3100）。
+- 恢复 / fork 从 starter 重新开始（不继承已加载组），并注入一条重载提示；加载只影响调用方 Agent。
+- **回滚**：把 preset 的 `tool-molbio` 行 config 改成 `{ toolLoading: eager }` 即回到 73 个工具始终
+  可见；程序化 `apply(ctx)` 不传 config 也默认 eager。`initialToolboxes` 可换初始集合，默认
+  `["starter"]`（14 个 core 样本工具；也可写 toolbox id）。
+
+
 ### 1. 序列分析与酶切（11）
 
 | 工具 | 用途 |
@@ -817,7 +835,9 @@ agent 的 shell 子进程继承**，内联参数会出现在对话记录与工�
 
 ```
 dsh-molbio-tools/
-├── index.mjs        # 插件入口：export { name, inject, apply }，注册 73 个工具
+├── index.mjs        # 薄入口：export { name, inject, Config, apply }（约 40 行）
+├── prompt.mjs       # 全局提示段（eager 旧文本 + on-demand 的 hard rules / conventions 段）
+├── tools/           # 10 个领域模块 + toolkit/workspace/picture/cards/vector/registry/toolboxes/toolbox-runtime
 ├── lib.mjs          # 基础库：IUPAC、翻译、酶表、NN 热力学、qPCR、lab math、甲基化/buffer 参考表
 ├── qpcr-curve.mjs   # 进阶 qPCR：荧光 Cq、4PL、熔解峰与 96 孔板配液
 ├── design.mjs       # 引物自动设计（含跨内含子 qPCR）

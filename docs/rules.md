@@ -234,7 +234,7 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 
 `ctx.systemPrompt.section` 那一段，加上 73 条工具 `description`，随**每个请求**发送；
 模型决定“调哪个工具”时读到的就是它们。它们和产物一样有预算、也会腐坏，所以由
-`test/prompt.mjs` 看守五条不变量：
+`test/prompt.mjs` 看守五条不变量（0.32.0 起**同时审计 on-demand 面**——全局段 + 10 个 toolbox guidance + loader 目录的并集）：
 
 1. **预算**：段落 ≤ 6000 字符（0.28.0 实测 11,185，0.28.1 重排后 5,813；0.29.0 为 5,924，0.31.0 为 5,987）；
 2. **行宽**：单行 ≤ 400 字符（旧段落最长 1,408，禁令埋在千字符单行里没人读得到）；
@@ -246,7 +246,13 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 跨工具纪律 / 共同约定”。想让模型照做，写进规则段并编号，别塞进描述句末。
 
 按规则 9，`test/prompt.mjs` 自带五个突变实验：删一个工具名、塞一个 `(v19)`、抄一段描述、
-拉长一行、撑爆预算——五种改动都必须被它抓红。
+拉长一行、撑爆预算——五种改动都必须被它抓红。它另有一项 on-demand 突变：删掉一个组的 guidance，
+该组工具必须变成未覆盖。
+
+**toolbox 不变量（0.32.0 起）**：每个 `molbio_*` 工具必须且只能属于一个 toolbox；同组所有工具
+必须共享同一份 `guidance` 对象（`order: 'MCP_SERVERS'`），`text(visibleNames)` 只在**整组可见**时
+返回 Route 文案；新工具必须先归组，再由 `test/toolboxes.mjs` 的初始预算（声明 ≤30,000 字符）与
+loader/掩码测试看守。未加载组不进入常驻预算——这正是按需工具箱的收益来源。
 
 出处：0.28.0 的 editing-outcome 基准题跑出 10 次调用（5×`editing_outcome` + 2×`translate` +
 1×`pwsh`），而该工具描述早已写着“不要用 translate / shell 重算”——1,067 字符单行末尾的禁令

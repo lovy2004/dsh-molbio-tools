@@ -1,6 +1,6 @@
 # 版本历史与教训（History）
 
-> 更新：2026-12-16 · 当前包版本 **0.31.1**
+> 更新：2026-12-19 · 当前包版本 **0.32.0**
 
 本文记录已经发生的版本里程碑，以及反复验证过的教训。完整的逐版实现细节在
 [CHANGELOG.md](../CHANGELOG.md)；未来方向见 [roadmap.md](roadmap.md)；由事故换来的硬规则在
@@ -16,6 +16,7 @@
 
 | 版本 | 交付主题 | 工具数 |
 | --- | --- | --- |
+| 0.32.0 | 2026-12-19 结构重构：thin index + tools/ 领域模块、按需 toolbox（starter 14 + molbio_toolbox、MCP_SERVERS guidance）、benchmark --jobs/专用工作区、persona prefix；快照逐字节不变 | 73 + loader |
 | 0.31.1 | 2026-12-16 审计遗留技术债：统一重复 helper、`$BROWSER` argv 解析、phylo unaligned NJ、收紧无引用导出；面板 0.1.21 | 73 |
 | 0.31.0 | 路线图 #15：新增 `molbio_qpcr_curve`（荧光 Cq/4PL、熔解峰、96 孔板配液）；工具 72 → 73、benchmark 74 → 75；Computer Use 改记为宿主能力；面板 0.1.20 | 73 |
 | 0.30.0 | 2026-12-15 全面审计修复：Windows auto-view 命令注入、双向/环状酶切、环状 Sanger 对齐、TaqMan/引物数值、发布 preflight/工作流、解析绘图与资源上限；DSH 升到 0.3.0-rc.2 验证；面板 0.1.19 | 72 |

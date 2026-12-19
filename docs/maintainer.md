@@ -26,15 +26,16 @@
 
 - **包**：`dsh-molbio-tools`，零依赖 DSH 插件包，**73 个 `molbio_*` 工具**（其中
   `molbio_plot` 一个工具承载 8 种图表）。
-- **版本与基线**：根包 0.31.1；DSH 基线 **0.3.0-rc.2**（桌面运行时内嵌 Node 24.22.3 / Electron 44.11.5）；
+- **版本与基线**：根包 0.32.0；DSH 基线 **0.3.0-rc.2**（桌面运行时内嵌 Node 24.22.3 / Electron 44.11.5）；
   面板包 `dsh-molbio-panel` 独立版本线 0.1.21。
 - **两条分发渠道**：根包（工具 + 面板）与 `packages/molbio-panel`（只面板），两条独立的 npm 版本线。
+- **按需工具箱**：molbio-lab 默认 `toolLoading: on-demand`（14 个 starter + `molbio_toolbox`，其余工具由 per-agent `ctx.tools.restrict({deny})` 掩码隐藏；组级 guidance 在 `MCP_SERVERS` 且全组可见才渲染）。`toolLoading: eager` 可回滚；`initialToolboxes` 可换初始组。实现见 `tools/toolboxes.mjs` 与 `tools/toolbox-runtime.mjs`。
 - **工具只在专属模式里出现**：bundle 的 `cordis.patch.yml` 只插一行惰性宿主锚点（`molbio-client` →
   `./host.mjs`）；73 个工具由同文件的 preset insert 承载，只在 “Molecular Biology Lab” 模式挂载。
 - **图像输出**：18 个画图工具支持 `attach_image`（交给模型看）与 `png_path`（经 `ctx.fs.writeBytes`
   写工作区 PNG，携带会话 `sandboxPolicy`）；详见 [rules.md](rules.md) 第 5 节。
-- **测试**：`npm test` 依次跑 `build/check.mjs`、插件与渲染套件、客户端套件、`prompt`、`contract`、
-  `drift-probe`、`preset-health`、`release`、`benchmark-profile`、benchmark 回归守卫与 `bench:offline`。
+- **测试**：`npm test` 依次跑 `build/check.mjs`、插件与渲染套件、客户端套件、`prompt`、`toolboxes`、`contract`、
+  `drift-probe`、`preset-health`、`release`、`benchmark-profile`、benchmark 回归守卫（含 `benchmark-jobs`）与 `bench:offline`。
   完整命令清单见 [workflow.md](workflow.md) 第 1 节。
 - **CD**：`.github/workflows/release.yml`——推 `v*` tag 后在被打 tag 的提交上重跑全套、过发布前置检查，
   再用 **OIDC Trusted Publishing** 分开发布两个 npm 条目，并用 `CHANGELOG` 的 `### 新增工具` / `### 修复`
@@ -56,6 +57,23 @@
 | 蛋白 | `protein.mjs`、`protein-charge.mjs`、`protein-structure.mjs`、`protein-annotate.mjs` |
 | 测序与质控 | `sanger.mjs`、`sequencing.mjs`、`fastq-qc.mjs`、`fastq-trim.mjs`、`contamination.mjs` |
 | 面板与记录 | `structure-preview.mjs`、`structure-render.mjs`、`records.mjs`、`papers.mjs` |
+
+
+### tools/ 分层（0.32.0 起）
+
+`index.mjs` 只剩 `name` / `inject` / `Config` / `apply`。工具与共享层在 `tools/`：
+
+| 层 | 模块 |
+| --- | --- |
+| 领域模块（也是 toolbox 边界） | `sequence.mjs`、`primers.mjs`、`plasmids.mjs`、`cloning.mjs`、`sequencing.mjs`、`protein.mjs`、`alignment.mjs`、`crispr.mjs`、`records.mjs`、`bench.mjs` |
+| 共享层（只向下依赖） | `toolkit.mjs`（define/校验/图片参数）、`workspace.mjs`（ctx.fs 读写）、`picture.mjs`（writeSvgFile/withPictureOutputs）、`cards.mjs`、`vector.mjs` |
+| 有序注册与 toolbox | `registry.mjs`（唯一有序 manifest）、`toolboxes.mjs`（元数据、STARTER_TOOL_NAMES、Config）、`toolbox-runtime.mjs`（on-demand 掩码/loader/恢复提示） |
+
+`prompt.mjs` 同时导出 `PROMPT_SECTION`（eager 旧文本，5,987 字符）与 `ON_DEMAND_PROMPT_SECTION`
+（只留 hard rules + conventions）。on-demand 的 Route-by-question 文本在 10 个 toolbox.guidance
+（`MCP_SERVERS` 槽 + `text(visibleNames)` 全组可见才返回）；loader 目录在 `molbio_toolbox.guidance`。
+on-demand 仍注册全部 73 个工具（+ loader），用 per-agent deny 掩码控制可见性；注册快照以
+`molbio-optimization-plan/feasibility-lab/capture-registry.mjs` 的输出哈希为准。
 
 其它目录与生成物：
 

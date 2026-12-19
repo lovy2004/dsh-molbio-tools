@@ -1,5 +1,23 @@
 # 变更日志（Changelog）
 
+## [0.32.0] — 2026-12-19（结构重构：index.mjs 拆分 + 按需工具箱）
+
+**73 个工具的注册快照逐字节不变，benchmark 75 题不变；molbio-lab 改为 on-demand（14 个 starter + `molbio_toolbox`，`eager` 可回滚）；面板 0.1.21 不变。**
+
+### 新增工具
+
+- 新增 `molbio_toolbox` 按需工具箱加载器：只常驻 14 个 starter 工具，按 toolbox id 累积加载其余 10 组（未知 id 整次拒绝、重复加载幂等、从下一步起可调用）；恢复/fork 回到 starter 并注入重载提示。molbio-lab 预设默认 `toolLoading: on-demand`；`eager` 或程序化 `apply(ctx)` 保持原来的全可见 73 工具。
+
+### 修复
+
+- `index.mjs` 9,177 行 → 约 40 行薄入口：73 个工具迁入 `tools/*.mjs`（10 个领域模块 + 共享层 + 显式有序 registry），`prompt.mjs` 承载两套提示段；注册快照（order/description/parameters/output schema）仍为 sha256 `b2554c1a…ff91`。
+- benchmark 模型运行改为 async worker pool：`--jobs N`（默认 5），按输入顺序汇总、task-id 进度、单任务失败隔离、Ctrl+C 清理子进程；`summary.wallMs` / `jobs` 与 `--keep-workspace`，工作区迁到 `benchmark/.workspace/`。
+- molbio-lab 的 persona prefix 改为分子生物学研究助手；preset-health 仅放行这一 exact prefix（其余 config 仍须等于标准 preset）。
+
+### 内部（不计入 GitHub Release 说明）
+
+- 守卫：check/contract/preset-health/benchmark-changed 聚合 `tools/*.mjs` 源码；新增“工具定义只在 tools/ 各出现一次”守卫；`--changed` 按领域归因（`lib.mjs` 等依赖照旧放大）；新增 `test/toolboxes.mjs`、`test/benchmark-jobs.mjs`；prompt 审计覆盖 on-demand 的全局段 + 组级 guidance + loader 目录。
+- 文档与目录：README/maintainer/workflow/rules/benchmark README 同步；`package.json` files 加 `prompt.mjs` 与 `tools`，`.gitignore` 加 `benchmark/.workspace/`。
 ## [0.31.1] — 2026-12-16（2026-12 审计遗留技术债）
 
 **工具数 73 不变，benchmark 75 题不变；面板 0.1.20 → 0.1.21（共享浏览器模块和 client 产物随修复变化）。**

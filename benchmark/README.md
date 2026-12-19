@@ -39,6 +39,8 @@ node benchmark/run.mjs --offline     # verify every expected value against the s
 node benchmark/run.mjs --replay      # re-grade the last run's responses with today's tasks (free)
 node benchmark/run.mjs --model       # run the core tier against the real model
 node benchmark/run.mjs --model --tier full   # every task
+node benchmark/run.mjs --model --jobs 8      # up to 8 tasks at once (default 5)
+node benchmark/run.mjs --model --keep-workspace  # keep this run's benchmark/.workspace/<run> directory
 ```
 
 `--offline` **proves the suite is true**: every `where: "tool"` expectation is
@@ -46,7 +48,12 @@ checked against what the shipped tool actually returns for this task's inputs.
 It needs no model, takes a few hundred milliseconds, and is part of `npm test`.
 
 `--model` spawns `dsh --profile molbio-bench` once per task and grades the event
-stream. It costs tokens, so it is opt-in.
+stream. It costs tokens, so it is opt-in. Tasks run through an async worker pool
+(`--jobs N`, default 5): results keep the input order, progress lines are
+prefixed with the task id, one task's failure/timeout does not stop the pool,
+and Ctrl+C kills the still-running children. `summary.ms` is the summed task
+time; `summary.wallMs` and `summary.jobs` report the real wall clock and the
+pool width.
 
 **When it runs:** only when a tool is added, or an existing tool is optimised or
 changed in a way that can alter what a task observes. It never runs in `npm test`
@@ -191,6 +198,11 @@ including each task's **rendered tool text**, so the run can be re-scored withou
 re-running it — and, with `--keep`, the raw event stream) and the same name with
 `.md` (the summary). Reports are gitignored: a report measures one model on one
 day, not a source artifact.
+
+Run workspaces live in the gitignored `benchmark/.workspace/<stamp>-<pid>/<task-id>/`
+(one upper directory per run). They are removed at the end unless
+`--keep-workspace` is passed; at start the runner prunes older runs, keeping the
+most recently modified one.
 
 ### `--replay`: fixing an assertion must not cost a model run
 
