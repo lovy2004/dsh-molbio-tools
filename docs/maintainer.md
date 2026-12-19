@@ -29,7 +29,7 @@
 - **版本与基线**：根包 0.32.0；DSH 基线 **0.3.0-rc.2**（桌面运行时内嵌 Node 24.22.3 / Electron 44.11.5）；
   面板包 `dsh-molbio-panel` 独立版本线 0.1.21。
 - **两条分发渠道**：根包（工具 + 面板）与 `packages/molbio-panel`（只面板），两条独立的 npm 版本线。
-- **按需工具箱**：molbio-lab 默认 `toolLoading: on-demand`（14 个 starter + `molbio_toolbox`，其余工具由 per-agent `ctx.tools.restrict({deny})` 掩码隐藏；组级 guidance 在 `MCP_SERVERS` 且全组可见才渲染）。`toolLoading: eager` 可回滚；`initialToolboxes` 可换初始组。实现见 `tools/toolboxes.mjs` 与 `tools/toolbox-runtime.mjs`。
+- **按需工具箱**：2026-12-19 三臂真实 A/B 后默认是 **B 臂**（`eager` + `guidanceMode: grouped`，组级 guidance 在 `MCP_SERVERS`）；`guidanceMode: legacy` 回到 A。C 臂 `toolLoading: on-demand`（14 starter + `molbio_toolbox`、per-agent deny 掩码、全组可见才渲染 guidance）未过 gate，保留为可选配置。结果见 [ab-on-demand-2026-12-19.md](ab-on-demand-2026-12-19.md)；实现见 `tools/toolboxes.mjs` 与 `tools/toolbox-runtime.mjs`。
 - **工具只在专属模式里出现**：bundle 的 `cordis.patch.yml` 只插一行惰性宿主锚点（`molbio-client` →
   `./host.mjs`）；73 个工具由同文件的 preset insert 承载，只在 “Molecular Biology Lab” 模式挂载。
 - **图像输出**：18 个画图工具支持 `attach_image`（交给模型看）与 `png_path`（经 `ctx.fs.writeBytes`

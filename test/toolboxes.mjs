@@ -235,12 +235,15 @@ assert.equal(world3.visibleNames(prior).length, 15, 'an agent that already exist
 
 // ── 7. config: default is the eager compatibility path; on-demand is explicit ─
 
-assert.deepEqual(validateConfig(undefined), { toolLoading: 'eager', initialToolboxes: ['starter'] });
-assert.deepEqual(validateConfig({ toolLoading: 'on-demand' }), { toolLoading: 'on-demand', initialToolboxes: ['starter'] });
+assert.deepEqual(validateConfig(undefined), { toolLoading: 'eager', initialToolboxes: ['starter'], guidanceMode: 'legacy' });
+assert.deepEqual(validateConfig({ toolLoading: 'on-demand' }), { toolLoading: 'on-demand', initialToolboxes: ['starter'], guidanceMode: 'grouped' });
 assert.throws(() => validateConfig({ toolLoading: 'sometimes' }), /toolLoading/);
 assert.throws(() => validateConfig({ initialToolboxes: ['no-such-box'] }), /initialToolboxes/);
 assert.throws(() => validateConfig({ unknownKey: true }), /unknown key/);
-assert.deepEqual(Config['~standard'].validate({ toolLoading: 'on-demand' }).value, { toolLoading: 'on-demand', initialToolboxes: ['starter'] });
+assert.throws(() => validateConfig({ guidanceMode: 'weird' }), /guidanceMode/);
+assert.throws(() => validateConfig({ toolLoading: 'on-demand', guidanceMode: 'legacy' }), /always uses grouped/);
+assert.equal(validateConfig({ toolLoading: 'eager', guidanceMode: 'grouped' }).guidanceMode, 'grouped');
+assert.deepEqual(Config['~standard'].validate({ toolLoading: 'on-demand' }).value, { toolLoading: 'on-demand', initialToolboxes: ['starter'], guidanceMode: 'grouped' });
 assert.ok(Config['~standard'].validate({ toolLoading: 'no' }).issues.length > 0);
 
 const custom = mount({ toolLoading: 'on-demand', initialToolboxes: ['protein'] });
@@ -257,6 +260,28 @@ plugin.apply({ systemPrompt: { section(s) { eagerSections.push(s); } }, get() { 
 assert.equal(eagerDefs.length, 73, 'the eager default has no loader and the original 73 tools');
 assert.equal(eagerSections.length, 1);
 assert.ok(eagerSections[0].text.includes('## Route by question'), 'eager keeps the original prompt text');
+
+// ── 7b. arm B: eager visibility with the grouped guidance layout ───────────
+
+{
+  const bDefs = [];
+  const bSections = [];
+  plugin.apply({
+    systemPrompt: { section(section) { bSections.push(section); } },
+    get() { return undefined; },
+    tools: { register(definition) { bDefs.push(definition); } },
+  }, { toolLoading: 'eager', guidanceMode: 'grouped' });
+  assert.equal(bDefs.length, 73, 'arm B registers the 73 tools and no loader');
+  assert.equal(bSections.length, 1);
+  assert.ok(!bSections[0].text.includes('## Route by question'), 'arm B moves Route out of the global section');
+  assert.ok(bDefs.every((definition) => definition.guidance !== undefined), 'arm B attaches group guidance to every tool');
+  assert.equal(new Set(bDefs.map((definition) => definition.guidance)).size, 10, 'arm B shares one guidance object per toolbox');
+  for (const box of TOOLBOXES) {
+    const group = bDefs.filter((definition) => definition.guidance.section.endsWith(`:${box.id}`));
+    assert.equal(group.length, membersByBox.get(box.id).length);
+    assert.equal(group[0].guidance.text(membersByBox.get(box.id).sort()), box.guidance, 'arm B renders each fully-visible group guidance');
+  }
+}
 
 // ── 8. loading all ten toolboxes makes all 73 domain tools visible again ───
 

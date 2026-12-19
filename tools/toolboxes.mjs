@@ -171,15 +171,15 @@ export function groupGuidance(box, memberNames, index) {
 
 // ── Config (standard-schema + callable, like the harness's own zod schemas) ──
 
-const CONFIG_KEYS = new Set(['toolLoading', 'initialToolboxes']);
+const CONFIG_KEYS = new Set(['toolLoading', 'initialToolboxes', 'guidanceMode']);
 const TOOLBOX_IDS = new Set(TOOLBOXES.map((box) => box.id));
 
 /**
  * Validate and normalize the plugin config. `eager` is the no-config default so
  * programmatic apply(ctx) behaves exactly as before; the shipped molbio-lab
- * preset sets `toolLoading: on-demand` explicitly.
+ * preset now defaults to eager + grouped guidance; on-demand is opt-in.
  * @param {unknown} value raw row config (undefined when omitted)
- * @returns {{toolLoading: 'eager'|'on-demand', initialToolboxes: string[]}}
+ * @returns {{toolLoading: 'eager'|'on-demand', initialToolboxes: string[], guidanceMode: 'legacy'|'grouped'}}
  */
 export function validateConfig(value) {
   const config = value === undefined || value === null ? {} : value;
@@ -196,8 +196,16 @@ export function validateConfig(value) {
       throw new TypeError(`molbio config: initialToolboxes has unknown id ${JSON.stringify(id)} (valid: starter, ${[...TOOLBOX_IDS].join(', ')})`);
     }
   }
-  return { toolLoading, initialToolboxes: [...new Set(initialToolboxes)] };
+  let guidanceMode = config.guidanceMode ?? (toolLoading === 'on-demand' ? 'grouped' : 'legacy');
+  if (guidanceMode !== 'legacy' && guidanceMode !== 'grouped') {
+    throw new TypeError('molbio config: guidanceMode must be "legacy" or "grouped"');
+  }
+  if (toolLoading === 'on-demand' && guidanceMode !== 'grouped') {
+    throw new TypeError('molbio config: toolLoading "on-demand" always uses grouped guidance; omit guidanceMode or set it to "grouped"');
+  }
+  return { toolLoading, initialToolboxes: [...new Set(initialToolboxes)], guidanceMode };
 }
+
 
 /** Callable schema (preset-health calls Config(config)) with the standard-schema face. */
 export function Config(value) {

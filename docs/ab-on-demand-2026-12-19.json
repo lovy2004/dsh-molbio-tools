@@ -1,0 +1,1570 @@
+{
+  "date": "2026-12-19",
+  "harnessVersion": "0.3.0-rc.2",
+  "provider": "deepseek-official",
+  "model": "deepseek-flash",
+  "reasoningEffort": "high",
+  "maxTokens": 256000,
+  "contextWindow": 1048576,
+  "tasks": 75,
+  "tier": "full",
+  "repeats": 3,
+  "jobs": 5,
+  "order": [
+    "A B C",
+    "B C A",
+    "C A B"
+  ],
+  "totalRuns": 675,
+  "grandTotalTokens": 82125699,
+  "arms": {
+    "A": {
+      "n": 225,
+      "passed": 222,
+      "passRate": 0.9867,
+      "tasksAllThree": 72,
+      "toolsOk": 225,
+      "argsOk": 224,
+      "answerOk": 222,
+      "totalSteps": 541,
+      "meanSteps": 2.4,
+      "tokens": {
+        "inputTokens": 369820,
+        "outputTokens": 450738,
+        "cacheReadTokens": 31999232,
+        "cacheWriteTokens": 0,
+        "totalTokens": 32819790
+      },
+      "meanTokens": 145866,
+      "cacheReadShare": 98.86,
+      "wallMsTotal": 642356,
+      "meanWallMs": 214119,
+      "suites": [
+        {
+          "rep": 1,
+          "passed": 74,
+          "total": 75,
+          "wallMs": 206193,
+          "ms": 993323,
+          "totalTokens": 10517846,
+          "steps": 170,
+          "jobs": 5
+        },
+        {
+          "rep": 2,
+          "passed": 75,
+          "total": 75,
+          "wallMs": 204100,
+          "ms": 998532,
+          "totalTokens": 10925339,
+          "steps": 184,
+          "jobs": 5
+        },
+        {
+          "rep": 3,
+          "passed": 73,
+          "total": 75,
+          "wallMs": 232063,
+          "ms": 1077118,
+          "totalTokens": 11376605,
+          "steps": 187,
+          "jobs": 5
+        }
+      ],
+      "loadCalls": 0,
+      "runsWithLoad": 0,
+      "runsWithMultipleLoads": 0,
+      "toolErrorResults": 11
+    },
+    "B": {
+      "n": 225,
+      "passed": 223,
+      "passRate": 0.9911,
+      "tasksAllThree": 73,
+      "toolsOk": 225,
+      "argsOk": 224,
+      "answerOk": 224,
+      "totalSteps": 512,
+      "meanSteps": 2.28,
+      "tokens": {
+        "inputTokens": 358889,
+        "outputTokens": 387347,
+        "cacheReadTokens": 30123008,
+        "cacheWriteTokens": 0,
+        "totalTokens": 30869244
+      },
+      "meanTokens": 137197,
+      "cacheReadShare": 98.82,
+      "wallMsTotal": 581939,
+      "meanWallMs": 193980,
+      "suites": [
+        {
+          "rep": 1,
+          "passed": 75,
+          "total": 75,
+          "wallMs": 177611,
+          "ms": 873958,
+          "totalTokens": 9776344,
+          "steps": 156,
+          "jobs": 5
+        },
+        {
+          "rep": 2,
+          "passed": 75,
+          "total": 75,
+          "wallMs": 196764,
+          "ms": 963191,
+          "totalTokens": 10322781,
+          "steps": 172,
+          "jobs": 5
+        },
+        {
+          "rep": 3,
+          "passed": 73,
+          "total": 75,
+          "wallMs": 207564,
+          "ms": 1010233,
+          "totalTokens": 10770119,
+          "steps": 184,
+          "jobs": 5
+        }
+      ],
+      "loadCalls": 0,
+      "runsWithLoad": 0,
+      "runsWithMultipleLoads": 0,
+      "toolErrorResults": 5
+    },
+    "C": {
+      "n": 225,
+      "passed": 213,
+      "passRate": 0.9467,
+      "tasksAllThree": 67,
+      "toolsOk": 223,
+      "argsOk": 218,
+      "answerOk": 219,
+      "totalSteps": 854,
+      "meanSteps": 3.8,
+      "tokens": {
+        "inputTokens": 1227860,
+        "outputTokens": 567013,
+        "cacheReadTokens": 16641792,
+        "cacheWriteTokens": 0,
+        "totalTokens": 18436665
+      },
+      "meanTokens": 81941,
+      "cacheReadShare": 93.13,
+      "wallMsTotal": 756133,
+      "meanWallMs": 252044,
+      "suites": [
+        {
+          "rep": 1,
+          "passed": 71,
+          "total": 75,
+          "wallMs": 235854,
+          "ms": 1144626,
+          "totalTokens": 5918129,
+          "steps": 274,
+          "jobs": 5
+        },
+        {
+          "rep": 2,
+          "passed": 69,
+          "total": 75,
+          "wallMs": 257686,
+          "ms": 1257148,
+          "totalTokens": 6262557,
+          "steps": 288,
+          "jobs": 5
+        },
+        {
+          "rep": 3,
+          "passed": 73,
+          "total": 75,
+          "wallMs": 262593,
+          "ms": 1291427,
+          "totalTokens": 6255979,
+          "steps": 292,
+          "jobs": 5
+        }
+      ],
+      "loadCalls": 192,
+      "runsWithLoad": 181,
+      "runsWithMultipleLoads": 11,
+      "toolErrorResults": 7
+    }
+  },
+  "loadBoxCounts": {
+    "plasmids": 24,
+    "cloning": 22,
+    "sequence": 40,
+    "primers": 22,
+    "bench": 22,
+    "sequencing": 40,
+    "crispr": 9,
+    "protein": 29,
+    "records": 10,
+    "alignment": 19
+  },
+  "perTask": [
+    {
+      "id": "orientation",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_reverse_complement",
+        "molbio_gc_content"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2,
+        "B": 2,
+        "C": 2
+      }
+    },
+    {
+      "id": "plasmid-single-cutter",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_unique_cutters"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 5,
+        "B": 4.33,
+        "C": 7.33
+      }
+    },
+    {
+      "id": "methylation-block",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_methylation_check"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 3.33,
+        "B": 3.33,
+        "C": 7
+      }
+    },
+    {
+      "id": "qpcr-ddct",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_qpcr_analysis"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 1
+      }
+    },
+    {
+      "id": "align-mismatch",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_align"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 1
+      }
+    },
+    {
+      "id": "translate-orf",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_translate"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 1
+      }
+    },
+    {
+      "id": "enzyme-catalog",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_enzyme_lookup"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 2
+      },
+      "steps": {
+        "A": 1.67,
+        "B": 1.33,
+        "C": 1.67
+      }
+    },
+    {
+      "id": "qpcr-primers",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_design_primers"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 1
+      }
+    },
+    {
+      "id": "fastq-qc",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_fastq_qc"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2,
+        "B": 1,
+        "C": 2.33
+      }
+    },
+    {
+      "id": "gc-cpg-islands",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_gc_composition"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 2
+      },
+      "steps": {
+        "A": 1,
+        "B": 1.33,
+        "C": 1
+      }
+    },
+    {
+      "id": "dilution-math",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_lab_math"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 1
+      }
+    },
+    {
+      "id": "restraint-simple-math",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 0,
+        "B": 0,
+        "C": 0.67
+      }
+    },
+    {
+      "id": "restraint-clarify",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_verify_sanger"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2,
+        "B": 2,
+        "C": 3
+      }
+    },
+    {
+      "id": "primer-qc",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_primer_check",
+        "molbio_primer_tm"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2,
+        "B": 2.67,
+        "C": 3.67
+      }
+    },
+    {
+      "id": "taqman-assay",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_design_taqman"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1.67,
+        "B": 3.67,
+        "C": 3.67
+      }
+    },
+    {
+      "id": "intron-qpcr",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_design_intron_primers"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 4.33,
+        "B": 1.33,
+        "C": 2
+      }
+    },
+    {
+      "id": "multiplex-panel",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_multiplex_check"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 7.33,
+        "B": 1.33,
+        "C": 11.67
+      }
+    },
+    {
+      "id": "taqman-mgb",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_design_taqman"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 3,
+        "B": 2.33,
+        "C": 4
+      }
+    },
+    {
+      "id": "duplex-thermo",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_duplex_thermo"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "plasmid-digest",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_restriction_sites"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 5.33,
+        "B": 5.67,
+        "C": 9.33
+      }
+    },
+    {
+      "id": "double-digest-buffer",
+      "tier": "core",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_double_digest"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 1
+      }
+    },
+    {
+      "id": "pcr-simulation",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_pcr_simulate"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "gel-preview",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_virtual_gel"
+      ],
+      "pass": {
+        "A": 2,
+        "B": 2,
+        "C": 2
+      },
+      "steps": {
+        "A": 6.33,
+        "B": 6.33,
+        "C": 7.67
+      }
+    },
+    {
+      "id": "region-extract",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_extract_region"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 2
+      },
+      "steps": {
+        "A": 2,
+        "B": 2,
+        "C": 3.67
+      }
+    },
+    {
+      "id": "mutagenesis",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_mutagenesis_primers"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 4.67,
+        "B": 3,
+        "C": 8.67
+      }
+    },
+    {
+      "id": "clone-primers",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_clone_primers"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2.67,
+        "B": 2.67,
+        "C": 6.67
+      }
+    },
+    {
+      "id": "clone-simulate",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_clone_simulate"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1.67,
+        "B": 1.67,
+        "C": 7
+      }
+    },
+    {
+      "id": "golden-gate",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_golden_gate"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1.67,
+        "B": 1.67,
+        "C": 6
+      }
+    },
+    {
+      "id": "silent-site",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_silent_site_mutagenesis"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "plasmid-map-file",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_plasmid_map_file"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1.33,
+        "B": 2.33,
+        "C": 4.67
+      }
+    },
+    {
+      "id": "plasmid-map-draw",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_plasmid_map"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2.33,
+        "B": 2.67,
+        "C": 4
+      }
+    },
+    {
+      "id": "sanger-verify",
+      "tier": "full",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_verify_sanger"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 4.67,
+        "B": 4.33,
+        "C": 5
+      }
+    },
+    {
+      "id": "crispr-guide",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_grna_design"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2,
+        "B": 1.67,
+        "C": 2.67
+      }
+    },
+    {
+      "id": "crispr-cas12a",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_grna_design"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "crispr-cas13",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_grna_design"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "protein-props",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_protein_props"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "peptide-digest",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_peptide_digest"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "helical-wheel",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_helical_wheel"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1.33,
+        "C": 2.67
+      }
+    },
+    {
+      "id": "hydropathy",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_hydropathy_plot"
+      ],
+      "pass": {
+        "A": 2,
+        "B": 3,
+        "C": 1
+      },
+      "steps": {
+        "A": 1,
+        "B": 1.33,
+        "C": 3.33
+      }
+    },
+    {
+      "id": "protein-charge",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_protein_charge"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 0
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 3
+      }
+    },
+    {
+      "id": "dotplot",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_dotplot"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2.33
+      }
+    },
+    {
+      "id": "contamination-screen",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_contamination_screen"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1.33,
+        "B": 1,
+        "C": 3
+      }
+    },
+    {
+      "id": "codon-optimize",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_codon_optimize"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 2
+      },
+      "steps": {
+        "A": 3.67,
+        "B": 5,
+        "C": 5.33
+      }
+    },
+    {
+      "id": "reading-frames",
+      "tier": "full",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_translate"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 1
+      }
+    },
+    {
+      "id": "qpcr-efficiency",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_qpcr_efficiency"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "plotting",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_plot"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2.33,
+        "B": 3,
+        "C": 4.33
+      }
+    },
+    {
+      "id": "chart-box-plot",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_plot"
+      ],
+      "pass": {
+        "A": 2,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2.67,
+        "B": 3,
+        "C": 4
+      }
+    },
+    {
+      "id": "chart-line-series",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_plot"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2.33,
+        "B": 2,
+        "C": 3.67
+      }
+    },
+    {
+      "id": "chart-histogram",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_plot"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 3.33,
+        "B": 3.33,
+        "C": 4.67
+      }
+    },
+    {
+      "id": "chart-violin",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_plot"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 2,
+        "C": 3
+      },
+      "steps": {
+        "A": 3.33,
+        "B": 3,
+        "C": 6
+      }
+    },
+    {
+      "id": "chart-volcano",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_plot"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2.67,
+        "B": 2.67,
+        "C": 4.33
+      }
+    },
+    {
+      "id": "chart-heatmap",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_plot"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 5,
+        "B": 4,
+        "C": 6
+      }
+    },
+    {
+      "id": "msa-align",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_msa_align"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "conservation",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_conservation"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "alignment-post",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_alignment_postprocess"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 6.67,
+        "B": 4,
+        "C": 7
+      }
+    },
+    {
+      "id": "sequence-logo",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_sequence_logo"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1.33,
+        "B": 1,
+        "C": 4.33
+      }
+    },
+    {
+      "id": "fasta-tools",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_fasta_fastq"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 1
+      },
+      "steps": {
+        "A": 3.67,
+        "B": 3.33,
+        "C": 5.67
+      }
+    },
+    {
+      "id": "composition-skew",
+      "tier": "full",
+      "needsStarterOnly": true,
+      "covers": [
+        "molbio_gc_composition"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1.33,
+        "B": 1,
+        "C": 1
+      }
+    },
+    {
+      "id": "lab-notebook",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_protocol_add",
+        "molbio_protocol_list",
+        "molbio_protocol_update",
+        "molbio_experiment_log",
+        "molbio_experiment_list"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 7,
+        "B": 8,
+        "C": 8.67
+      }
+    },
+    {
+      "id": "literature-library",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_paper_add",
+        "molbio_paper_list",
+        "molbio_paper_update",
+        "molbio_paper_export_bibtex",
+        "molbio_paper_remove"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 7,
+        "B": 7,
+        "C": 8
+      }
+    },
+    {
+      "id": "literature-search",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_pubmed_search",
+        "molbio_pubmed_abstract"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 6.67,
+        "B": 5.33,
+        "C": 9.33
+      }
+    },
+    {
+      "id": "codon-usage",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_codon_usage"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "phylogeny",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_phylogenetic_tree"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2,
+        "B": 7,
+        "C": 6
+      }
+    },
+    {
+      "id": "genbank-parse",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_parse_genbank",
+        "molbio_parse_snapgene"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 5.33,
+        "B": 6,
+        "C": 6
+      }
+    },
+    {
+      "id": "fastq-trim",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_fastq_trim"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 4,
+        "B": 5,
+        "C": 6
+      }
+    },
+    {
+      "id": "batch-analysis",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_batch_analyze"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2.33,
+        "B": 1,
+        "C": 4
+      }
+    },
+    {
+      "id": "protein-features",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_protein_features"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "signal-peptide",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_signal_peptide"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "antigenicity",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_antigenicity"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "feature-export",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_feature_export"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2.33
+      }
+    },
+    {
+      "id": "sequence-edit",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_sequence_edit"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "sanger-assemble",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_sanger_assemble"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1.33,
+        "B": 1,
+        "C": 2
+      }
+    },
+    {
+      "id": "editing-outcome",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_editing_outcome"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 4.67,
+        "B": 2.33,
+        "C": 4.33
+      }
+    },
+    {
+      "id": "png-output",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_virtual_gel"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 1,
+        "B": 1.33,
+        "C": 2
+      }
+    },
+    {
+      "id": "qpcr-amplification-curve",
+      "tier": "full",
+      "needsStarterOnly": false,
+      "covers": [
+        "molbio_qpcr_curve"
+      ],
+      "pass": {
+        "A": 3,
+        "B": 3,
+        "C": 3
+      },
+      "steps": {
+        "A": 2.33,
+        "B": 2,
+        "C": 3
+      }
+    }
+  ]
+}

@@ -53,10 +53,18 @@ const PROMPT_SECTION = [
 
 
 /**
- * The on-demand global section: only the domain-independent material remains
- * (hard rules + conventions). Route-by-question text lives on each toolbox's
- * own guidance, rendered only while that toolbox is visible; the loader's
- * guidance carries the catalog.
+ * Arm-B / grouped-guidance global section: the same domain-independent material
+ * without the Route block (the Route text lives on each toolbox's guidance), and
+ * without any loader sentence (arm B is eager: all 73 tools are visible).
+ */
+const GROUPED_PROMPT_SECTION = [
+  'Molecular-biology tools (dsh-molbio-tools) are available with the molbio_* prefix. Each tool description carries its arguments, its model and its limits, so read it before filling parameters.',
+  '',
+  PROMPT_SECTION.slice(PROMPT_SECTION.indexOf('## Hard rules')),
+].join('\n');
+
+/**
+ * The on-demand global section: grouped guidance plus the loader catalog sentence.
  */
 const ON_DEMAND_PROMPT_SECTION = [
   'Molecular-biology tools (dsh-molbio-tools) are available with the molbio_* prefix. Each tool description carries its arguments, its model and its limits, so read it before filling parameters. The molbio_toolbox catalog lists the toolboxes whose tools are not currently visible: load a toolbox when the tool you need is not in your tool list.',
@@ -64,4 +72,4 @@ const ON_DEMAND_PROMPT_SECTION = [
   PROMPT_SECTION.slice(PROMPT_SECTION.indexOf('## Hard rules')),
 ].join('\n');
 
-export { PROMPT_SECTION, ON_DEMAND_PROMPT_SECTION };
+export { PROMPT_SECTION, ON_DEMAND_PROMPT_SECTION, GROUPED_PROMPT_SECTION };

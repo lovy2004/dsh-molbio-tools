@@ -2,11 +2,11 @@
 
 ## [0.32.0] — 2026-12-19（结构重构：index.mjs 拆分 + 按需工具箱）
 
-**73 个工具的注册快照逐字节不变，benchmark 75 题不变；molbio-lab 改为 on-demand（14 个 starter + `molbio_toolbox`，`eager` 可回滚）；面板 0.1.21 不变。**
+**73 个工具的注册快照逐字节不变，benchmark 75 题不变；molbio-lab 默认 eager + 分组 guidance（B 臂）；on-demand 可选但真实 A/B 未达门槛；面板 0.1.21 不变。**
 
 ### 新增工具
 
-- 新增 `molbio_toolbox` 按需工具箱加载器：只常驻 14 个 starter 工具，按 toolbox id 累积加载其余 10 组（未知 id 整次拒绝、重复加载幂等、从下一步起可调用）；恢复/fork 回到 starter 并注入重载提示。molbio-lab 预设默认 `toolLoading: on-demand`；`eager` 或程序化 `apply(ctx)` 保持原来的全可见 73 工具。
+- 新增 `molbio_toolbox` 按需工具箱加载器：只常驻 14 个 starter 工具，按 toolbox id 累积加载其余 10 组（未知 id 整次拒绝、重复加载幂等、从下一步起可调用）；恢复/fork 回到 starter 并注入重载提示。molbio-lab 预设默认 `toolLoading: eager` + `guidanceMode: grouped`（B 臂）；`toolLoading: on-demand`（C 臂）与 `guidanceMode: legacy`（A 臂）都可一键切换；程序化 `apply(ctx)` 不传 config 仍是原来的 eager+legacy。
 
 ### 修复
 
@@ -18,6 +18,8 @@
 
 - 守卫：check/contract/preset-health/benchmark-changed 聚合 `tools/*.mjs` 源码；新增“工具定义只在 tools/ 各出现一次”守卫；`--changed` 按领域归因（`lib.mjs` 等依赖照旧放大）；新增 `test/toolboxes.mjs`、`test/benchmark-jobs.mjs`；prompt 审计覆盖 on-demand 的全局段 + 组级 guidance + loader 目录。
 - 文档与目录：README/maintainer/workflow/rules/benchmark README 同步；`package.json` files 加 `prompt.mjs` 与 `tools`，`.gitignore` 加 `benchmark/.workspace/`。
+- 真实模型 A/B（2026-12-19，DSH 0.3.0-rc.2 / deepseek-flash / high；3 臂 × full 75 × 3 重复 = 675 个 task 结果）：A 222/225、B 223/225、C 213/225；C 平均步数 2.40→3.80、totalTokens −43.8%、0 UNKNOWN_TOOL，但成功率 −4.0pp、步数 +1.39 未过 gate，故不设 on-demand 为默认，预设默认改为 B（eager + grouped guidance @3100）；详见 [docs/ab-on-demand-2026-12-19.md](docs/ab-on-demand-2026-12-19.md)。
+
 ## [0.31.1] — 2026-12-16（2026-12 审计遗留技术债）
 
 **工具数 73 不变，benchmark 75 题不变；面板 0.1.20 → 0.1.21（共享浏览器模块和 client 产物随修复变化）。**

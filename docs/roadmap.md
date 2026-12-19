@@ -21,7 +21,7 @@
 - **Computer Use 是宿主能力**：DSH 0.3.0-rc.1+ 在“插件 → 内置插件配置”里提供“自动电脑操作”（默认关闭、按 profile 保存）；开启后标准类（非 PTC）预设的 Agent 得到宿主的 `cua_run_code`。本包不注册 provider、不新增 `molbio_*` 工具，也不把 GUI 操作当确定性计算或文件写入路径。
 - **benchmark**：75 题覆盖 73/73 个工具、14 道 core 题；真实模型评测按需运行，不进入 `npm test` 或 CI。
 - **最近交付**：
-  - 0.32.0：结构重构 — thin index + `tools/` 领域模块、on-demand 按需工具箱（starter 14 + `molbio_toolbox`，`MCP_SERVERS` guidance）、benchmark `--jobs` + `benchmark/.workspace`、persona prefix。注册快照逐字节不变。
+  - 0.32.0：结构重构 — thin index + `tools/` 领域模块、on-demand 按需工具箱（starter 14 + `molbio_toolbox`，`MCP_SERVERS` guidance）、benchmark `--jobs` + `benchmark/.workspace`、persona prefix。真实 A/B 后默认是 **B**（eager + grouped guidance）；C（on-demand）未过 gate，见 [ab-on-demand-2026-12-19.md](ab-on-demand-2026-12-19.md)。注册快照逐字节不变。
   - 0.31.1：2026-12-16 审计遗留技术债收尾（73 工具、75 题、面板 0.1.21）：统一重复 helper、`$BROWSER` argv、phylo 的 unaligned NJ、清理无引用导出。
   - 0.31.0：路线图 #15 — `molbio_qpcr_curve`：扩充原始荧光 Cq（阈值/二阶导数）、4PL 拟合、熔解峰识别和 96 孔板配液/布局；工具 72 → 73，benchmark 74 → 75。
   - 0.30.0：2026-12-15 全面审计的修复版（72 工具、74 题不变；面板 0.1.19）：Windows auto-view 命令注入、双向/环状酶切、环状 Sanger 对齐、TaqMan/引物数值、发布 preflight 与工作流、解析/绘图/资源上限等。详见 [CHANGELOG.md](../CHANGELOG.md)。

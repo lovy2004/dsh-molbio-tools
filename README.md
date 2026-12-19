@@ -146,9 +146,14 @@ dsh plugin --profile <profile> add dsh-molbio-panel
 
 ### 按需工具箱（molbio_toolbox）
 
-`molbio-lab` 预设默认 `toolLoading: on-demand`：常驻 14 个 starter 工具（benchmark core 样本）加一个
-`molbio_toolbox` 加载器。其余工具在所属工具箱被加载前，其 description、parameters schema 与
-guidance 都不进入模型上下文。
+**2026-12-19 的真实模型三臂 A/B 后，`molbio-lab` 的默认是 B 臂：73 个工具始终可见（eager）+ 组级
+guidance（`MCP_SERVERS`）。** C 臂（on-demand）在 full 75×3 上成功率 98.7%→94.7%、平均步数 2.40→3.80，
+未过「成功率不降 / 平均步数增量 ≤1」门槛，**不作为默认**；完整结果与门槛判定见
+[docs/ab-on-demand-2026-12-19.md](docs/ab-on-demand-2026-12-19.md)。`guidanceMode: legacy` 一键回到 A 臂的旧提示段。
+
+on-demand 仍是完整可选能力：`toolLoading: on-demand` 时只常驻 14 个 starter 工具（benchmark core 样本）
+加 `molbio_toolbox` 加载器；其余工具在所属工具箱被加载前，其 description、parameters schema 与 guidance
+都不进入模型上下文。
 
 - 加载器自己的 guidance 就是目录：10 个 toolbox 的 id、标题、一句话用途与工具数。调用
   `molbio_toolbox({"toolboxes": ["protein"]})` 加载一组；**下一次模型步骤起**才可调用该组工具
@@ -157,10 +162,9 @@ guidance 都不进入模型上下文。
 - 组级 Route-by-question guidance 只在**整组可见**时渲染（`text(visibleNames)`）；组内所有工具
   共享同一份 guidance 对象，`order` 用 DSH 的 `MCP_SERVERS`（3100）。
 - 恢复 / fork 从 starter 重新开始（不继承已加载组），并注入一条重载提示；加载只影响调用方 Agent。
-- **回滚**：把 preset 的 `tool-molbio` 行 config 改成 `{ toolLoading: eager }` 即回到 73 个工具始终
-  可见；程序化 `apply(ctx)` 不传 config 也默认 eager。`initialToolboxes` 可换初始集合，默认
-  `["starter"]`（14 个 core 样本工具；也可写 toolbox id）。
-
+- **配置**：`toolLoading: eager | on-demand`（默认 eager），`guidanceMode: legacy | grouped`
+  （eager 默认 legacy；on-demand 固定 grouped），`initialToolboxes` 默认 `["starter"]`
+  （14 个 core 样本工具；也可写 toolbox id）。程序化 `apply(ctx)` 不传 config 也是 eager+legacy。
 
 ### 1. 序列分析与酶切（11）
 

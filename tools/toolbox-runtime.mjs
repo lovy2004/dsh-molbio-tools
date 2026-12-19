@@ -9,7 +9,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { MolbioInputError } from '../lib.mjs';
-import { ON_DEMAND_PROMPT_SECTION } from '../prompt.mjs';
+import { GROUPED_PROMPT_SECTION, ON_DEMAND_PROMPT_SECTION } from '../prompt.mjs';
 import { define } from './toolkit.mjs';
 import {
   STARTER_TOOL_NAMES,
@@ -32,6 +32,37 @@ function resumeMessage() {
     content: [{ type: 'text', text: RESUME_NOTICE }],
     source: { kind: 'molbio-toolbox', form: 'notice', summary: 'Molbio toolboxes reset to the starter set' },
   };
+}
+
+/**
+ * Arm B: eager visibility (all 73 tools, no loader, no masks) but the grouped
+ * guidance layout. The global section has no Route block; each toolbox's Route
+ * text is a shared MCP_SERVERS guidance section (all groups are fully visible).
+ */
+export function applyEagerGrouped(ctx) {
+  ctx.systemPrompt.section({
+    name: 'tool:molbio',
+    order: 110,
+    text: GROUPED_PROMPT_SECTION,
+  });
+  const entries = createToolEntries(ctx);
+  const membersByToolbox = new Map(TOOLBOXES.map((box) => [box.id, []]));
+  for (const { toolbox, definition } of entries) {
+    const members = membersByToolbox.get(toolbox);
+    if (members === undefined) throw new Error(`molbio toolbox: registry names unknown toolbox "${toolbox}" for ${definition.name}`);
+    members.push(definition);
+  }
+  for (const box of TOOLBOXES) {
+    if (membersByToolbox.get(box.id).length === 0) throw new Error(`molbio toolbox "${box.id}" has no tools`);
+  }
+  const allNames = entries.map((entry) => entry.definition.name);
+  if (new Set(allNames).size !== allNames.length) throw new Error('molbio toolbox: a tool name is defined more than once');
+  TOOLBOXES.forEach((box, index) => {
+    const guidance = groupGuidance(box, membersByToolbox.get(box.id).map((definition) => definition.name), index + 1);
+    for (const definition of membersByToolbox.get(box.id)) definition.guidance = guidance;
+  });
+  for (const { definition } of entries) ctx.tools.register(definition);
+  return entries.length;
 }
 
 /**
