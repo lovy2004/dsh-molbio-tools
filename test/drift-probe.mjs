@@ -29,7 +29,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { compositionDrift, toolCountDrift, presetPlugins, asPresetPatch, relativeSpecifiers, presetOrderDeclared, orderCollisions, specifierProblem, compatibilityProblems } from './preset-health.mjs';
+import { compositionDrift, toolCountDrift, presetPlugins, asPresetPatch, relativeSpecifiers, presetOrderDeclared, orderCollisions, specifierProblem, compatibilityProblems, ALLOWED_PERSONA_PREFIX } from './preset-health.mjs';
 // The three helpers this probe used to carry its own copies of. Duplicating
 // `findHarnessRoot` was the worst of them: the probe could resolve a DIFFERENT
 // harness than `preset-health` validated against, so a mutation experiment could
@@ -150,6 +150,24 @@ check('a changed config is caught', () => {
   const text = driftText(withRow('tool-web', { config: { fetch: false, searchTimeoutMs: 60000 } }));
   assert.match(text, /row "tool-web": config differs/, text);
 });
+
+check('the persona prefix is the one narrow allowed config deviation', () => {
+  const persona = mineRows.find((row) => row?.id === 'persona');
+  assert.equal(persona?.config?.prefix, ALLOWED_PERSONA_PREFIX, 'the preset carries the agreed molecular-biology prefix');
+  const oldPrefix = 'You are a coding agent powered by the {{model}} model.';
+  assert.deepEqual(
+    compositionDrift(standardRows, presetPlugins(asPresetPatch(withRow('persona', { config: { prefix: oldPrefix } })))),
+    [],
+    'the upstream prefix itself is still equal to standard',
+  );
+  const altered = withRow('persona', { config: { ...persona.config, prefix: `${ALLOWED_PERSONA_PREFIX} Extra.` } });
+  assert.match(driftText(altered), /row "persona": config differs/, 'a different persona prefix is still drift');
+  const withSuffix = withRow('persona', { config: { ...persona.config, suffix: 'extra' } });
+  assert.match(driftText(withSuffix), /row "persona": config differs/, 'a suffix is NOT allowed by the persona permit');
+  const withExtra = withRow('persona', { config: { ...persona.config, extra: true } });
+  assert.match(driftText(withExtra), /row "persona": config differs/, 'an extra persona config key is still caught');
+});
+
 
 check('a changed isolate realm is caught', () => {
   const mutated = mineRows.map((row) => (row?.id === 'delegation' ? { ...row, isolate: {} } : row));

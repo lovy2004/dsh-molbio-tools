@@ -41,12 +41,18 @@
 #
 # ── How this file is maintained ─────────────────────────────────────────────
 #
-# This row list is a COPY of the DSH-shipped `standard` preset with ONE
-# intentional difference: the trailing `tool-molbio` row. Everything else —
-# every row, every config key, in upstream's ORDER — is upstream's
+# This row list is a COPY of the DSH-shipped `standard` preset with TWO
+# intentional differences: the `persona` prefix is molecular-biology-specific
+# (the only allowed config deviation; every other key still equals upstream) and
+# the trailing `tool-molbio` row carries the on-demand toolbox config. Everything
+# else — every row, every config key, in upstream's ORDER — is upstream's
 # `config.plugins:` block, de-indented by ten spaces. This release's upstream
 # list carries no comments of its own, so none appear below; provenance and the
 # upgrade rules live in this header.
+#
+# Persona prefix (decided 2026-12-18): "You are a molecular-biology research
+# assistant powered by the {{model}} model." `test/preset-health.mjs` allows ONLY
+# this exact prefix; a suffix or any other config change is still drift.
 #
 # Baseline: the `standard` preset of dsh 0.3.0-rc.2 (the installed desktop
 # runtime, `resources/app.asar` →
@@ -107,7 +113,7 @@
 - id: persona
   name: '@deepseek-ai/dsh-persona'
   config:
-    prefix: You are a coding agent powered by the {{model}} model.
+    prefix: You are a molecular-biology research assistant powered by the {{model}} model.
 - id: agent-instructions
   name: '@deepseek-ai/dsh-agent-instructions'
   config:

@@ -25,7 +25,7 @@
  *   2. the composition still carries the rows the shipped `standard` preset
  *      carries (a preset that drops `present`, or forgets a new row upstream
  *      added, keeps working while quietly diverging from its own charter of
- *      "standard coding agent + molbio tools").
+ *      "molecular-biology research assistant + molbio tools").
  *
  * Usage:
  *   node test/preset-health.mjs [composition.yml] [--dsh <harness root>]
@@ -293,6 +293,24 @@ function toolCountDrift(description, registered) {
   return drift;
 }
 
+/** The one allowed config deviation: the persona row's domain-specific prefix. */
+export const ALLOWED_PERSONA_PREFIX = 'You are a molecular-biology research assistant powered by the {{model}} model.';
+const STANDARD_PERSONA_PREFIX = 'You are a coding agent powered by the {{model}} model.';
+
+/**
+ * Narrow permit for the persona prefix: the exact agreed text, the standard
+ * baseline prefix unchanged, and every OTHER config key still equal to upstream.
+ * A suffix, an extra key, or any other row's config change stays drift.
+ */
+function allowedPersonaPrefix(id, mineConfig, standardConfig) {
+  if (id !== 'persona') return false;
+  if (mineConfig?.prefix !== ALLOWED_PERSONA_PREFIX) return false;
+  if (standardConfig?.prefix !== STANDARD_PERSONA_PREFIX) return false;
+  const mineOther = { ...(mineConfig ?? {}) }; delete mineOther.prefix;
+  const standardOther = { ...(standardConfig ?? {}) }; delete standardOther.prefix;
+  return JSON.stringify(mineOther) === JSON.stringify(standardOther);
+}
+
 /**
  * Structural drift against the shipped `standard` preset, row by row and in
  * order. Comparing ids alone (the v15–v17 behaviour) misses exactly the two
@@ -327,7 +345,9 @@ function compositionDrift(standardRows, mineRows) {
       else differences.push('this preset disables a row upstream ships enabled');
     }
     if (JSON.stringify(mine.isolate ?? null) !== JSON.stringify(standard.isolate ?? null)) differences.push('isolate realm differs');
-    if (JSON.stringify(mine.config ?? null) !== JSON.stringify(standard.config ?? null)) differences.push('config differs');
+    // The exact persona prefix is the one allowed config deviation; every other
+    // key and every other row must still equal upstream byte-for-byte.
+    if (JSON.stringify(mine.config ?? null) !== JSON.stringify(standard.config ?? null) && !allowedPersonaPrefix(id, mine.config, standard.config)) differences.push('config differs');
     for (const difference of differences) drift.push(`row "${id}": ${difference}`);
   }
 
@@ -426,7 +446,7 @@ async function main() {
   }
 
   // Drift against the shipped `standard` preset this one is derived from. The
-  // preset's own charter is "the standard coding agent + the molbio tools", so
+  // preset's own charter is "the molecular-biology research assistant + the molbio tools", so
   // anything but the tool-molbio row (and the allowed deviations above) is a
   // divergence to report — and a FAILURE, not a note: the v17 release shipped
   // an unmountable provider row while this check printed a drift NOTE and the
@@ -659,4 +679,4 @@ function orderCollisions(ownOrder, shipped) {
 // behaving exactly as before.
 if (import.meta.main) await main();
 
-export { compositionDrift, toolCountDrift, presetPlugins, asPresetPatch, relativeSpecifiers, presetOrderDeclared, orderCollisions };
+export { compositionDrift, toolCountDrift, presetPlugins, asPresetPatch, relativeSpecifiers, presetOrderDeclared, orderCollisions, allowedPersonaPrefix };
