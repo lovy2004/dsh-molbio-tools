@@ -147,3 +147,55 @@ for (const [label, mutate, expected] of mutations) {
 const descriptionChars = tools.reduce((sum, tool) => sum + tool.description.length, 0);
 console.log(`prompt section: ${section.text.length} chars (budget ${SECTION_BUDGET}) · ${tools.length} tools · ${descriptionChars} chars of tool descriptions`);
 console.log(`prompt audit: 5 properties hold; ${mutations.length} mutations caught`);
+// ── the on-demand surface: the global section PLUS every group's guidance ───
+//
+// In on-demand mode the Route text is no longer in the global section: it lives
+// on each toolbox's shared guidance, which DSH renders only while the group is
+// visible. The audit therefore runs over the union of the global section and
+// the fully-visible group guidance texts — one document that must still name
+// all 74 registered tools (73 domain tools + molbio_toolbox).
+
+const odRegistered = [];
+const odSections = [];
+plugin.apply({
+  systemPrompt: { section(options) { odSections.push(options); } },
+  get() { return undefined; },
+  tools: { register(definition) { odRegistered.push(definition); } },
+}, { toolLoading: 'on-demand', initialToolboxes: ['starter'] });
+
+assert.equal(odSections.length, 1, 'on-demand registers exactly one global prompt section');
+const [odSection] = odSections;
+assert.equal(odSection.name, 'tool:molbio');
+assert.equal(odSection.order, 110, 'the remaining global rules keep the 110 slot');
+assert.ok(!odSection.text.includes('## Route by question'), 'the route block moved into the toolboxes guidance');
+assert.ok(odSection.text.length < SECTION_BUDGET, 'the global section stays under the 6,000-char budget');
+assert.equal(odRegistered.length, 74, '73 domain tools + the loader are registered even in on-demand mode (masking hides, it does not unregister)');
+
+const odTools = odRegistered.map((tool) => ({ name: tool.name, description: tool.description }));
+const guidanceBySection = new Map();
+for (const tool of odRegistered) {
+  if (tool.guidance === undefined) continue;
+  const sectionName = tool.guidance.section;
+  if (!guidanceBySection.has(sectionName)) guidanceBySection.set(sectionName, { guidance: tool.guidance, names: [] });
+  guidanceBySection.get(sectionName).names.push(tool.name);
+}
+assert.equal(guidanceBySection.size, 11, '10 toolbox guidance sections plus the loader catalog');
+const fullGuidance = [...guidanceBySection.values()].map(({ guidance, names }) => {
+  const text = guidance.text([...new Set(names)].sort());
+  assert.equal(typeof text, 'string');
+  assert.ok(text.length > 0, 'the fully-visible guidance must not be empty');
+  return text;
+});
+const odSurface = [odSection.text, ...fullGuidance].join('\n');
+const odProblems = auditPrompt({ section: odSurface, tools: odTools }, { budget: 10000 });
+assert.deepEqual(odProblems, [], 'on-demand prompt surface audit failed:\n  ' + odProblems.join('\n  '));
+assert.ok(odSurface.length <= 10000, `the full on-demand text surface is ${odSurface.length} chars (budget 10000)`);
+
+// The same audit must be able to fail here too: drop one group's guidance and
+// its tools become uncovered.
+const withoutGroup = fullGuidance.filter((text) => !text.includes('molbio_grna_design'));
+assert.ok(withoutGroup.length < fullGuidance.length, 'the guidance for the CRISPR group exists');
+const uncovered = auditPrompt({ section: [odSection.text, ...withoutGroup].join('\n'), tools: odTools }, { budget: 10000 });
+assert.ok(uncovered.some((problem) => /coverage: molbio_grna_design/.test(problem)), 'removing a group guidance uncovers that group (the audit is not vacuous)');
+
+console.log(`on-demand prompt surface: ${odSurface.length} chars across 1 global section + ${fullGuidance.length} guidance sections · ${odTools.length} tools`);

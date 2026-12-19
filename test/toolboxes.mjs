@@ -1,0 +1,261 @@
+/**
+ * dsh-molbio-tools/test/toolboxes.mjs
+ *
+ * The on-demand toolbox surface: structure, visibility masks, isolation,
+ * lifecycle, guidance gating and the initial payload budget.
+ *
+ * Usage: node test/toolboxes.mjs
+ */
+import assert from 'node:assert/strict';
+import * as plugin from '../index.mjs';
+import { createToolEntries } from '../tools/registry.mjs';
+import {
+  STARTER_TOOL_NAMES,
+  TOOLBOXES,
+  TOOLBOX_LOADER_NAME,
+  Config,
+  validateConfig,
+} from '../tools/toolboxes.mjs';
+
+// ── 1. metadata: one toolbox per tool, one owner per name ────────────────────
+
+const entries = createToolEntries({});
+assert.equal(entries.length, 73, 'the 73 domain tools are unchanged');
+assert.equal(new Set(entries.map((e) => e.definition.name)).size, 73, 'every tool name is unique');
+assert.equal(new Set(TOOLBOXES.map((box) => box.id)).size, TOOLBOXES.length, 'toolbox ids are unique');
+const validIds = new Set(TOOLBOXES.map((box) => box.id));
+for (const entry of entries) assert.ok(validIds.has(entry.toolbox), `${entry.definition.name} has one valid toolbox (${entry.toolbox})`);
+const membersByBox = new Map(TOOLBOXES.map((box) => [box.id, entries.filter((entry) => entry.toolbox === box.id).map((entry) => entry.definition.name)]));
+for (const box of TOOLBOXES) assert.ok(membersByBox.get(box.id).length > 0, `toolbox ${box.id} is non-empty`);
+assert.equal(STARTER_TOOL_NAMES.length, 14, 'the starter set is the 14 core-tier tools');
+assert.equal(new Set(STARTER_TOOL_NAMES).size, 14, 'the starter set has no duplicate');
+for (const name of STARTER_TOOL_NAMES) assert.ok(entries.some((entry) => entry.definition.name === name), `starter ${name} exists`);
+
+// each group's guidance names exactly its own member tools (no leakage across groups).
+for (const box of TOOLBOXES) {
+  const mentioned = new Set(box.guidance.match(/molbio_[a-z0-9_]+/g) ?? []);
+  assert.deepEqual([...mentioned].sort(), [...membersByBox.get(box.id)].sort(), `${box.id} guidance names exactly its members`);
+  for (const line of box.guidance.split('\n')) assert.ok(line.length <= 400, `${box.id} guidance line fits the prompt line limit`);
+  assert.ok(box.title.length > 0 && box.summary.length > 0, `${box.id} has a title and a one-line summary`);
+}
+
+// ── 2. one on-demand mount with a small mock agent world ────────────────────
+
+function mount(config, options = {}) {
+  const registered = [];
+  const sections = [];
+  const listeners = new Map();
+  const cleanups = [];
+  const agents = [...(options.existingAgents ?? [])];
+  function makeAgent(extra = {}) {
+    const filters = new Set();
+    const injected = [];
+    const agent = {
+      injected,
+      filters,
+      ...extra,
+      ctx: { tools: { restrict(filter) {
+        assert.ok(Array.isArray(filter.deny), 'the mask uses deny (never allow: it would reject names not in the inherited registry)');
+        const entry = { filter };
+        filters.add(entry);
+        return () => filters.delete(entry);
+      } } },
+      inject(message) { injected.push(message); },
+    };
+    agents.push(agent);
+    return agent;
+  }
+  const ctx = {
+    systemPrompt: { section(section) { sections.push(section); } },
+    logger: { warn() {} },
+    get(name) { return name === 'agents' ? { list: () => agents } : undefined; },
+    tools: {
+      register(definition) { registered.push(definition); },
+      getAll(agent) {
+        if (agent?.notMolbio === true) return [{ name: 'some_other_tool' }];
+        const hidden = new Set();
+        if (agent?.filters) for (const { filter } of agent.filters) for (const name of filter.deny) hidden.add(name);
+        return registered.filter((definition) => !hidden.has(definition.name));
+      },
+    },
+    on(name, listener) {
+      if (!listeners.has(name)) listeners.set(name, []);
+      listeners.get(name).push(listener);
+      return () => { const list = listeners.get(name) ?? []; const index = list.indexOf(listener); if (index >= 0) list.splice(index, 1); };
+    },
+    effect(fn) { const dispose = fn(); if (typeof dispose === 'function') cleanups.push(dispose); },
+  };
+  plugin.apply(ctx, config);
+  const emit = (name, payload) => { for (const listener of listeners.get(name) ?? []) listener(payload); };
+  const visible = (agent) => ctx.tools.getAll(agent);
+  const visibleNames = (agent) => visible(agent).map((definition) => definition.name);
+  const cleanup = () => { for (const dispose of cleanups) dispose(); };
+  return { ctx, registered, sections, makeAgent, emit, visible, visibleNames, cleanup, agents };
+}
+
+const OD = { toolLoading: 'on-demand', initialToolboxes: ['starter'] };
+const world = mount(OD);
+assert.equal(world.registered.length, 74, 'on-demand registers the 73 tools plus the loader');
+assert.equal(world.sections.length, 1, 'on-demand has exactly one global prompt section');
+assert.equal(world.sections[0].name, 'tool:molbio');
+assert.equal(world.sections[0].order, 110, 'the domain-independent section keeps the stable 110 slot');
+assert.ok(world.sections[0].text.length < 6000, 'the global section is inside the prompt budget');
+const loader = world.registered.find((definition) => definition.name === TOOLBOX_LOADER_NAME);
+assert.ok(loader !== undefined, 'the loader is registered');
+assert.ok(loader.description.length <= 500, 'the loader description is at most 500 chars');
+
+const guidanceSections = new Map();
+for (const definition of world.registered) {
+  if (definition.guidance === undefined) continue;
+  const section = definition.guidance.section;
+  if (!guidanceSections.has(section)) guidanceSections.set(section, { guidance: definition.guidance, tools: [] });
+  guidanceSections.get(section).tools.push(definition.name);
+  assert.equal(definition.guidance.order, 'MCP_SERVERS', 'group guidance uses the agreed MCP_SERVERS slot');
+}
+assert.equal(guidanceSections.size, 11, '10 toolbox sections + the loader catalog');
+for (const [section, { guidance, tools }] of guidanceSections) {
+  assert.ok(tools.length > 0, `${section} has visible members`);
+  assert.equal(guidance.order, 'MCP_SERVERS');
+}
+// Every member of a toolbox shares the same guidance OBJECT (DSH keeps one
+// registration's definition per shared section; a per-tool closure would drift).
+for (const box of TOOLBOXES) {
+  const group = world.registered.filter((definition) => definition.guidance?.section?.endsWith(`:${box.id}`));
+  assert.equal(group.length, membersByBox.get(box.id).length, `${box.id} has every member registered`);
+  assert.equal(new Set(group.map((definition) => definition.guidance)).size, 1, `${box.id} tools share one guidance object`);
+}
+
+// ── 3. the initial state: starter + loader, masks hide everything else ──────
+
+const agentA = world.makeAgent();
+world.emit('agent/created', { agent: agentA, source: 'startup' });
+assert.equal(agentA.injected.length, 0, 'a fresh agent is not told about resume');
+let visible = world.visibleNames(agentA);
+assert.equal(visible.length, 15, 'starter (14) + the loader are visible');
+assert.equal(visible.filter((name) => name === TOOLBOX_LOADER_NAME).length, 1);
+for (const name of STARTER_TOOL_NAMES) assert.ok(visible.includes(name), `starter ${name} is visible`);
+for (const entry of entries) if (!STARTER_TOOL_NAMES.includes(entry.definition.name)) assert.ok(!visible.includes(entry.definition.name), `${entry.definition.name} stays hidden`);
+
+// guidance gating: the sequence group is only 6/11 visible -> its section is empty.
+const gcDef = world.registered.find((definition) => definition.name === 'molbio_gc_content');
+const sequenceGuidance = gcDef.guidance;
+assert.equal(sequenceGuidance.text(visible.filter((name) => membersByBox.get('sequence').includes(name)).sort()), '', 'a partially visible group guidance is empty');
+assert.ok(loader.guidance.text().includes('molbio_toolbox'), 'the loader catalog names the loader');
+for (const box of TOOLBOXES) assert.ok(loader.guidance.text().includes(`- ${box.id} `), `the loader catalog lists ${box.id}`);
+
+const toolPayload = (definitions) => definitions.reduce((sum, definition) => sum + definition.description.length + JSON.stringify(definition.parameters).length, 0);
+const eagerEntries = createToolEntries({});
+const eag = { systemPrompt: { section() {} }, get() { return undefined; }, tools: { register() {} } };
+plugin.apply(eag);
+// (eager's 73 definitions are the baseline number; its own registration is checked in smoke)
+assert.ok(toolPayload(entries.map((entry) => entry.definition)) === 131937, 'the 73-tool declaration payload is the known baseline');
+const initialPayload = toolPayload(world.visible(agentA));
+assert.ok(initialPayload <= 30000, `the initial visible declaration payload is ${initialPayload} chars (budget 30000; eager is 131937)`);
+const initialText = world.sections[0].text + '\n' + loader.guidance.text();
+assert.ok(initialText.length < 6000, `starter prompt text is ${initialText.length} chars`);
+
+// ── 4. load: new tools from the next step, cumulative, idempotent ───────────
+
+assert.deepEqual(await loader.execute({ toolboxes: [] }, { agent: agentA }).then(() => 'resolved', (error) => error.message), 'molbio_toolbox needs a non-empty toolboxes array of toolbox ids');
+await assert.rejects(() => loader.execute({ toolboxes: ['does-not-exist'] }, { agent: agentA }), /unknown toolbox id.*sequence/);
+await assert.rejects(() => loader.execute({ toolboxes: ['sequence', 'does-not-exist'] }, { agent: agentA }), /unknown toolbox id/, 'a mixed request fails as a whole');
+assert.ok(!world.visibleNames(agentA).includes('molbio_restriction_sites'), 'a rejected load changes nothing (no partial load)');
+
+const first = await loader.execute({ toolboxes: ['protein'] }, { agent: agentA });
+assert.deepEqual(first.loaded, ['protein']);
+assert.deepEqual(first.already_loaded, []);
+assert.equal(first.loaded_tool_count, 23, '14 starter + 9 protein tools visible after the load');
+assert.match(first.note, /next model step/);
+visible = world.visibleNames(agentA);
+assert.equal(visible.length, 24, '23 molbio tools + the loader');
+for (const name of membersByBox.get('protein')) assert.ok(visible.includes(name), `${name} becomes visible`);
+const proteinGuidance = world.registered.find((definition) => definition.name === 'molbio_protein_props').guidance;
+assert.ok(proteinGuidance.text(membersByBox.get('protein').sort()).startsWith('- proteins —'), 'a fully visible group guidance is rendered');
+
+const again = await loader.execute({ toolboxes: ['protein'] }, { agent: agentA });
+assert.deepEqual(again.loaded, []);
+assert.deepEqual(again.already_loaded, ['protein']);
+assert.equal(again.loaded_tool_count, 23, 'idempotent load keeps the same count');
+assert.match(again.note, /already loaded/);
+
+const mixed = await loader.execute({ toolboxes: ['protein', 'crispr'] }, { agent: agentA });
+assert.deepEqual(mixed.loaded, ['crispr']);
+assert.deepEqual(mixed.already_loaded, ['protein']);
+assert.equal(mixed.loaded_tool_count, 24);
+assert.ok(world.visibleNames(agentA).includes('molbio_grna_design'));
+
+// The partial sequence group is still only 6/11 visible: its guidance stays empty.
+assert.equal(sequenceGuidance.text(world.visibleNames(agentA).filter((name) => membersByBox.get('sequence').includes(name)).sort()), '');
+const seq = await loader.execute({ toolboxes: ['sequence'] }, { agent: agentA });
+assert.deepEqual(seq.loaded, ['sequence']);
+assert.equal(seq.loaded_tool_count, 29, 'the sequence group overlaps 6 starter tools, so it adds 5');
+assert.equal(sequenceGuidance.text(membersByBox.get('sequence').sort()), gcDef.guidance.text(membersByBox.get('sequence').sort()), 'the whole group now shares (and renders) its guidance');
+
+// ── 5. only the calling agent changes; disposal cleans the state ────────────
+
+const agentB = world.makeAgent();
+world.emit('agent/created', { agent: agentB, source: 'startup' });
+assert.equal(world.visibleNames(agentB).length, 15, 'another agent starts from the starter set');
+assert.ok(!world.visibleNames(agentB).includes('molbio_protein_props'), 'agent A\'s load did not leak to agent B');
+await loader.execute({ toolboxes: ['plasmids'] }, { agent: agentB });
+assert.ok(world.visibleNames(agentB).includes('molbio_plasmid_map'));
+assert.ok(!world.visibleNames(agentA).includes('molbio_plasmid_map'), 'agent B\'s load did not leak to agent A');
+assert.equal(agentA.filters.size, 1, 'one live mask per agent');
+const filtersBefore = agentA.filters.size;
+await loader.execute({ toolboxes: ['cloning'] }, { agent: agentA });
+assert.equal(agentA.filters.size, 1, 'reloading replaces the old mask instead of stacking intersected masks');
+assert.equal(filtersBefore, 1);
+world.emit('agent/disposed', { agent: agentA });
+assert.equal(agentA.filters.size, 0, 'agent disposal lifts its mask');
+
+// an agent that does not see molbio tools (another preset) is never masked/noticed
+const outsider = world.makeAgent({ notMolbio: true });
+world.emit('agent/created', { agent: outsider, source: 'resume' });
+assert.equal(outsider.injected.length, 0, 'a foreign agent gets no molbio notice');
+assert.equal(outsider.filters.size, 0, 'a foreign agent gets no molbio mask');
+
+// plugin unload: the effect cleanup lifts every remaining mask
+world.cleanup();
+assert.equal(agentB.filters.size, 0, 'plugin disposal lifts the remaining agent masks');
+
+// ── 6. resume/fork resets to the starter set and injects a notice ───────────
+
+const world2 = mount(OD);
+const resumed = world2.makeAgent();
+world2.emit('agent/created', { agent: resumed, source: 'resume' });
+assert.equal(resumed.injected.length, 1, 'a resumed agent is told to reload its toolboxes');
+assert.match(resumed.injected[0].content[0].text, /starter molbio tools/);
+assert.match(resumed.injected[0].content[0].text, /molbio_toolbox/);
+assert.equal(world2.visibleNames(resumed).length, 15, 'resume starts from the starter set again');
+
+// existing agents at plugin load also get the starter mask
+const prior = world2.makeAgent();
+const world3 = mount(OD, { existingAgents: [prior] });
+assert.equal(world3.visibleNames(prior).length, 15, 'an agent that already existed is masked at plugin load');
+
+// ── 7. config: default is the eager compatibility path; on-demand is explicit ─
+
+assert.deepEqual(validateConfig(undefined), { toolLoading: 'eager', initialToolboxes: ['starter'] });
+assert.deepEqual(validateConfig({ toolLoading: 'on-demand' }), { toolLoading: 'on-demand', initialToolboxes: ['starter'] });
+assert.throws(() => validateConfig({ toolLoading: 'sometimes' }), /toolLoading/);
+assert.throws(() => validateConfig({ initialToolboxes: ['no-such-box'] }), /initialToolboxes/);
+assert.throws(() => validateConfig({ unknownKey: true }), /unknown key/);
+assert.deepEqual(Config['~standard'].validate({ toolLoading: 'on-demand' }).value, { toolLoading: 'on-demand', initialToolboxes: ['starter'] });
+assert.ok(Config['~standard'].validate({ toolLoading: 'no' }).issues.length > 0);
+
+const custom = mount({ toolLoading: 'on-demand', initialToolboxes: ['protein'] });
+const customAgent = custom.makeAgent();
+custom.emit('agent/created', { agent: customAgent, source: 'startup' });
+assert.equal(custom.visibleNames(customAgent).length, 10, 'initialToolboxes replaces starter with that group + loader');
+assert.ok(custom.visibleNames(customAgent).includes('molbio_protein_props'));
+assert.ok(!custom.visibleNames(customAgent).includes('molbio_align'));
+
+// eager (no config) keeps the original single section and the 73 definitions only
+const eagerDefs = [];
+const eagerSections = [];
+plugin.apply({ systemPrompt: { section(s) { eagerSections.push(s); } }, get() { return undefined; }, tools: { register(d) { eagerDefs.push(d); } } });
+assert.equal(eagerDefs.length, 73, 'the eager default has no loader and the original 73 tools');
+assert.equal(eagerSections.length, 1);
+assert.ok(eagerSections[0].text.includes('## Route by question'), 'eager keeps the original prompt text');
+
+console.log(`toolboxes OK: ${TOOLBOXES.length} boxes, ${entries.length} tools, ${STARTER_TOOL_NAMES.length} starter, initial payload ${initialPayload} chars`);

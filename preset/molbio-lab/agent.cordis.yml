@@ -257,3 +257,7 @@
 # relative file URL, which a resolved package name does not have.
 - id: tool-molbio
   name: 'dsh-molbio-tools'
+  config:
+    toolLoading: on-demand
+    initialToolboxes:
+      - starter
