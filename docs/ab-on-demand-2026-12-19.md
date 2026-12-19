@@ -15,7 +15,8 @@
 | **C** on-demand | `toolLoading: on-demand`：14 starter + `molbio_toolbox`，其余组按 agent deny 掩码隐藏，guidance 全组可见才渲染 | 213/225 · **94.7%** · 平均 3.80 步 · 18.44M total tokens |
 
 C 与 A 相比：**成功率 −4.0pp**（98.7% → 94.7%）、**平均步数 +1.39**（2.40 → 3.80）、总 token **−43.8%**、
-平均 wall clock 214 → 252 s。虽然省 token，但按计划的两条 gate 都不达标，所以 C **没有** 成为默认。
+平均 wall clock 214 → 252 s。**但它只是 totalTokens 少 43.8%；按 DeepSeek 官方分项价复算，实际费用反而比 A 高 36.1%**（见下）。
+按计划的两条 gate 仍都不达标，所以 C **没有** 成为默认。
 B 与 A 相比：成功率 +0.4pp、平均步数 −0.13、总 token −5.9%；在噪声范围内，未观察到退化，
 而且它对上了已确认的 guidance 槽位决定（`MCP_SERVERS` 3100），因此把 B 作为新默认，A 保留为一键回滚。
 
@@ -93,13 +94,30 @@ C 首次加载生效于**下一次模型步骤**：`molbio_toolbox` 返回文案
 | 平均步数增量 ≤1 | +1.39（CI 1.11–1.70） | **FAIL** |
 | 无可见性泄漏 | 单测覆盖 mask；C 0 个 UNKNOWN_TOOL、0 个 load error | PASS（按单测+日志） |
 | 73 工具 load 后可达 | `test/toolboxes.mjs` 全加载后 73/73 可见 | PASS |
-| 成本（只上报，不作 gate） | totalTokens −43.8% | 记录 |
+| 成本（只上报，不作 gate） | totalTokens −43.8%；**官方价费用 +36.1%** | 记录（见下） |
 
 **因此本轮不把 on-demand 设为默认。** 已把预设的 `tool-molbio.config` 改为 B 臂：
 `toolLoading: eager` + `guidanceMode: grouped`；`guidanceMode: legacy` 保留 A 的一键回滚，
 `toolLoading: on-demand` 仍完整可用（starter、loader、掩码、guidance 门控、resume 提示、测试均在），
 等改好后再用同一套 A/B 复评。
 
+## 按官方价格算的实际费用（补算）
+
+价格为 DeepSeek 官方 deepseek-flash 现价（2026-12-19 查）：输入缓存命中 0.02 元/百万 tokens（高峰 0.04）、
+缓存未命中 1 元/百万（高峰 2）、输出 4 元/百万（高峰 8）。本次是周六晚，全部是空闲时段价；
+高峰价是同比例 ×2，所以三臂的相对结论不变。来源：https://api-docs.deepseek.com/zh-cn/quick_start/pricing/ 。
+
+| 臂 | 缓存命中费 | 未命中输入费 | 输出费 | 合计（CNY） | 每通过一题 | 每百万 total token 有效价 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 0.6400 | 0.3698 | 1.8030 | **2.8128** | 0.01267 | 0.0857 |
+| B | 0.6025 | 0.3589 | 1.5494 | **2.5107** | 0.01126 | 0.0813 |
+| C | 0.3328 | 1.2279 | 2.2681 | **3.8287** | 0.01798 | 0.2077 |
+
+C 比 A 贵 **+36.1%**（每个通过结果贵 +41.9%），比 B 贵 +52.5%；B 比 A 便宜 10.7%。
+C 的 totalTokens 少了 14.38M（−43.8%），但构成变了：cacheRead 少 15.36M（省 0.307 元），
+未命中输入多 0.858M（多 0.858 元）、output 多 0.116M（多 0.465 元）→ 净多 1.016 元。
+缓存命中价只有未命中价的 1/50，output 是未命中价的 4 倍；所以“总 token 少”不等于“更便宜”。
+**按当前官方价格，C 没有成本优势；B 才是三臂中更便宜的。**
 ## C 的 load 与失败观察
 
 C 的 192 次 `molbio_toolbox` 调用全部成功，**没有**未知工具箱、无坏参数、无 already_loaded 文案，也没有一次
