@@ -54,6 +54,40 @@
 下一批的建议（未锁定）：偏“日常实验台”先看 #16/#17；偏“蛋白/RNA”先看 #22/#24。0.31.0 已交付 #15。
 任何新工具或新参数都按 [rules.md](rules.md) 第 6 条加入测试、benchmark 题，并按需跑一次真实模型评测。
 
+### 按需工具箱的缓存优化（暂缓，2026-12-19）
+
+**状态**：0.32.0 默认是 **B**（eager + grouped guidance，73 工具全可见）；on-demand 保留为
+`toolLoading: on-demand` 可选，未过 gate。post-gating C 真实 A/B（full 75×3）：218/225（96.9%）、
+平均 3.49 步；重评的 A 是 223/225、2.40 步。C cacheRead 占比 92.94% vs A 98.86%。
+
+逐 step 看：step1 93.6% → step2 **82.6%** → step3 95.8% → step5 98.4%。前缀缓存没有坏；
+缺的命中集中在 **load 那一步新加入的 schema + guidance**——step2 汇总未缓存 input 694,661 tokens
+（225 个结果）。这些 token 第一次出现，不可能命中。另：C 的上下文更小，聚合命中率的分母更小，
+所以不要单看 `cacheRead/(cacheRead+input)`。
+
+**候选（下次按此顺序评估，尚未实施）**：
+
+1. **用满 starter 的 30,000 字符预算（优先）**：当前初始可见声明 22,026，还剩约 8k。按本轮 load
+   日志选高频工具扩展 starter；固定前缀跨题共享、热身后是 0.02 元/M 的 cacheRead（A 的 step1 命中
+   98.4%），能同时减 load 次数与步数。需复核初始可见声明预算与 guidance 门控。
+2. **把 load 粒度切小**：现在一次加载整组（protein 9 个工具约 3.8k 新 token）。可按子功能拆小
+   bundle，或让 loader 接受子组/单工具名；未缓存 token 少，但模型选错组、目录膨胀和回归成本更高。
+3. **工具级目录**：把 73 个工具名 + 一句话用途放进 always-visible 的 loader guidance，减少选错组/
+   假 load。固定前缀可缓存；先量目录增量与能少掉的 load 哪个大。
+4. **鼓励 batch**：catalog/loader 说明“一次把多个 id 一起传”（数组已支持）；省步骤与响应，
+   不改变新增 token 总量。
+5. **guidance 单调 / append-only**：部分可见时按 visibleNames 裁行裁名单，加载后同一行会变长
+   （`in-history` 下未看到明显损失：92.94 vs 93.13，但仍是改写已有文本）。下次要么只追加缺失行，
+   要么恢复“组不全可见就为空”；load 后不要重排或改写已有 system prompt。
+
+**度量口径**：除成功率/步数 gate 外，记 **未缓存 input / 题**（post-gating C 5,356 vs A 1,644）、
+总费用（0.02 / 1 / 4 元每 M：C ¥3.86 vs A ¥2.81）、每步命中率与 load 次数。
+把 load 的新增 miss 全部消掉，C 也仅约 ¥2.86（输出更贵），所以还要同时压 steps/output。
+
+**下一轮**：C variant（每次只改上表一项）对比重评的 A/B，full 75 × ≥3 重复；gate 沿用
+（成功率不降、平均步数 +≤1、初始可见 ≤30,000、无泄漏、73 工具可达）。过 gate 才把 preset 从 B
+切到 on-demand（B 永远保留为回滚）。详见 [ab-on-demand-2026-12-19.md](ab-on-demand-2026-12-19.md)。
+
 ## 3. 已知限制与技术债
 
 - **preset 行清单需手工同步**：`preset/molbio-lab/agent.cordis.yml` 是 DSH `standard` 预设的副本。
