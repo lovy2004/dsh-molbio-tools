@@ -124,7 +124,7 @@
           "note": "the FASTQ was read. Which of the two FASTQ-capable paths the model takes is its choice: `molbio_fasta_fastq action=qc` and `molbio_fastq_qc` are both correct answers to 'run the quality report', and the first version pinned only the former."
         },
         { "where": "answer", "pattern": "\\b3\\b|three" },
-        { "where": "answer", "pattern": "\\b40\\b", "note": "the mean quality the model reported, from either path" }
+        { "where": "answer", "pattern": "\\b40\\b|Q40\\b", "note": "the mean quality the model reported, from either path" }
       ]
     },
     {

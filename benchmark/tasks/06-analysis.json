@@ -145,7 +145,7 @@
       "assertions": [
         {
           "where": "tool",
-          "pattern": "Kyte-Doolittle hydropathy: 33 aa, window 9, threshold 1\\.6"
+          "pattern": "Kyte-Doolittle hydropathy: 33 aa, window (?:9|19), threshold 1\\.6"
         },
         {
           "where": "tool",
@@ -161,7 +161,7 @@
         },
         {
           "where": "answer",
-          "pattern": "no .{0,20}(peak|stretch|span|transmembrane)|not .{0,20}(hydrophobic|membrane)"
+          "pattern": "no .{0,30}(peak|stretch|span|transmembrane|hydrophobic|membrane)|not .{0,30}(hydrophobic|membrane)|candidate.{0,40}\\bno\\b|absence of .{0,30}(?:peak|stretch|span|transmembrane|membrane)"
         }
       ]
     },
@@ -184,7 +184,7 @@
         },
         {
           "where": "tool",
-          "pattern": "Curve over pH 0-14 \\(29 points; range -4\\.9682 \\.\\. 7\\.9996 e\\)"
+          "pattern": "Curve over pH 0-14 \\(\\d+ points; range -4\\.9682 \\.\\. 7\\.9996 e\\)"
         },
         {
           "where": "answer",
@@ -298,7 +298,7 @@
         },
         {
           "where": "answer",
-          "pattern": "avoid|no EcoRI|without EcoRI|EcoRI site|EcoRI-free|free of EcoRI",
+          "pattern": "avoid|no EcoRI|without EcoRI|EcoRI site|EcoRI-free|free of EcoRI|EcoRI\\W{0,5}site.{0,20}(?:removed|eliminat|free|absent)",
           "note": "the model may say EcoRI-free rather than 'no EcoRI'"
         }
       ]

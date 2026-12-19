@@ -136,10 +136,28 @@ assert.equal(visible.filter((name) => name === TOOLBOX_LOADER_NAME).length, 1);
 for (const name of STARTER_TOOL_NAMES) assert.ok(visible.includes(name), `starter ${name} is visible`);
 for (const entry of entries) if (!STARTER_TOOL_NAMES.includes(entry.definition.name)) assert.ok(!visible.includes(entry.definition.name), `${entry.definition.name} stays hidden`);
 
-// guidance gating: the sequence group is only 6/11 visible -> its section is empty.
+// guidance gating: the sequence group is only 6/11 visible -> its section keeps
+// only topics that mention visible tools, and only the visible names.
 const gcDef = world.registered.find((definition) => definition.name === 'molbio_gc_content');
 const sequenceGuidance = gcDef.guidance;
-assert.equal(sequenceGuidance.text(visible.filter((name) => membersByBox.get('sequence').includes(name)).sort()), '', 'a partially visible group guidance is empty');
+const starterSequenceNames = visible.filter((name) => membersByBox.get('sequence').includes(name)).sort();
+const partialSeqText = sequenceGuidance.text(starterSequenceNames);
+assert.ok(partialSeqText.includes('molbio_enzyme_lookup'), 'a partially visible group guidance shows topics for its visible tools');
+assert.ok(partialSeqText.includes('molbio_reverse_complement'), 'and the other fully-visible topic');
+assert.ok(!partialSeqText.includes('molbio_restriction_sites'), 'a hidden tool is never named in partial guidance');
+assert.ok(!partialSeqText.includes('molbio_dotplot'), 'hidden-topic lines are omitted');
+assert.match(partialSeqText, /sequence basics.*molbio_reverse_complement, molbio_gc_content, molbio_translate\.$/m, 'the tool list is trimmed to the visible members');
+for (const box of TOOLBOXES) {
+  const vis = STARTER_TOOL_NAMES.filter((name) => membersByBox.get(box.id).includes(name)).sort();
+  const group = world.registered.find((definition) => definition.guidance?.section?.endsWith(`:${box.id}`));
+  const filtered = group.guidance.text(vis);
+  if (vis.length === 0) { assert.equal(filtered, ''); continue; }
+  assert.ok(filtered.length > 0, `${box.id} starter subset produces some guidance`);
+  for (const name of filtered.match(/molbio_[a-z0-9_]+/g) ?? []) {
+    assert.ok(vis.includes(name), `${box.id} partial guidance leaks hidden ${name}`);
+  }
+}
+
 assert.ok(loader.guidance.text().includes('molbio_toolbox'), 'the loader catalog names the loader');
 for (const box of TOOLBOXES) assert.ok(loader.guidance.text().includes(`- ${box.id} `), `the loader catalog lists ${box.id}`);
 
@@ -184,8 +202,8 @@ assert.deepEqual(mixed.already_loaded, ['protein']);
 assert.equal(mixed.loaded_tool_count, 24);
 assert.ok(world.visibleNames(agentA).includes('molbio_grna_design'));
 
-// The partial sequence group is still only 6/11 visible: its guidance stays empty.
-assert.equal(sequenceGuidance.text(world.visibleNames(agentA).filter((name) => membersByBox.get('sequence').includes(name)).sort()), '');
+// Loading other groups does not change the sequence group's 6/11 partial guidance.
+assert.equal(sequenceGuidance.text(world.visibleNames(agentA).filter((name) => membersByBox.get('sequence').includes(name)).sort()), partialSeqText);
 const seq = await loader.execute({ toolboxes: ['sequence'] }, { agent: agentA });
 assert.deepEqual(seq.loaded, ['sequence']);
 assert.equal(seq.loaded_tool_count, 29, 'the sequence group overlaps 6 starter tools, so it adds 5');

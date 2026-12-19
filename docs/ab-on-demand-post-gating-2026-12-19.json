@@ -1,0 +1,84 @@
+{
+  "date": "2026-12-19",
+  "stage": "after 9 assertion fixes + visible-name-filtered guidance gating",
+  "harnessVersion": "0.3.0-rc.2",
+  "model": "deepseek-flash",
+  "reasoningEffort": "high",
+  "tasks": 75,
+  "tier": "full",
+  "repeats": 3,
+  "jobs": 5,
+  "rescoredOldSuites": {
+    "A": 223,
+    "B": 223,
+    "C": 222,
+    "note": "same 9 suites replayed against the revised assertions (225 results per arm)"
+  },
+  "postGatingC": {
+    "n": 225,
+    "passed": 218,
+    "passRate": 0.9689,
+    "toolsOk": 221,
+    "argsOk": 221,
+    "answerOk": 222,
+    "totalSteps": 785,
+    "meanSteps": 3.49,
+    "tokens": {
+      "inputTokens": 1205091,
+      "outputTokens": 584238,
+      "cacheReadTokens": 15871744,
+      "cacheWriteTokens": 0,
+      "totalTokens": 17661073
+    },
+    "meanTokens": 78494,
+    "cacheReadShare": 92.94,
+    "wallMsTotal": 795027,
+    "meanWallMs": 265009,
+    "loadCalls": 182,
+    "runsWithLoad": 178,
+    "loadErrors": 0,
+    "unknownToolHits": 0,
+    "toolErrorResults": 6,
+    "costCnyOffPeak": 3.8595,
+    "failedResults": 7,
+    "failedTasks": {
+      "plasmid-digest": 2,
+      "chart-volcano": 2,
+      "helical-wheel": 1,
+      "contamination-screen": 1,
+      "batch-analysis": 1
+    }
+  },
+  "counterpartRescored": {
+    "A": {
+      "passed": 223,
+      "meanSteps": 2.4
+    },
+    "B": {
+      "passed": 223,
+      "meanSteps": 2.28
+    }
+  },
+  "gates": {
+    "passRateNotLower": {
+      "pass": false,
+      "detail": "218/225 (96.9%) vs 223/225 (99.1%) after rescoring; -2.2pp, bootstrap 95% CI [-5.3pp, +0.4pp]"
+    },
+    "meanStepsIncreaseAtMost1": {
+      "pass": false,
+      "detail": "+1.09 (3.49 vs 2.40), bootstrap 95% CI [0.83, 1.36]"
+    },
+    "initialVisibleDeclarationsAtMost30000": {
+      "pass": true,
+      "detail": "22,026 chars"
+    },
+    "noVisibilityLeak": {
+      "pass": true,
+      "detail": "182 tool calls, 0 loader errors, 0 UNKNOWN_TOOL; mask/section unit tests"
+    },
+    "all73ReachableAfterLoad": {
+      "pass": true,
+      "detail": "test/toolboxes.mjs all-ten-toolboxes case"
+    }
+  }
+}

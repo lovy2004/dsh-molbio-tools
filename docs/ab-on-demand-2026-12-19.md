@@ -145,6 +145,59 @@ C 比 A 差的 7 题（A→C 的三次通过数）：`protein-charge` 3→0、`h
   这两题在 C 的初始状态里所在组只是**部分可见**：按当前门控，`text(visibleNames)` 返回空字符串，
   于是 starter 工具也看不到本组的 Route 提示。**这是下一轮最值得先改的设计**（按可见工具名过滤文案，而不是全组不可见就整段隐藏）。
 
+## 后续复评：修判分 + 过滤部分可见 guidance（2026-12-19 晚）
+
+聚合数据：[ab-on-demand-post-gating-2026-12-19.json](ab-on-demand-post-gating-2026-12-19.json)。
+
+### 判分修订（6 个任务、9 个误伤）
+
+- `protein-charge`：`Curve over pH 0-14 (29 points; ...)` → 接受 `\d+ points`；
+  用户没有指定采样步长，C 的 `steps: 141` 合法且范围值相同。
+- `hydropathy`：`window 9` → `window (?:9|19)`；answer 增加 `Candidate transmembrane stretch: No`
+  / `absence of ...` 等语序。`standard window` 对跨膜预测也可指 19。
+- `gc-cpg-islands`：`island 1-200 ... 57%` → `island 1-\d+ ... GC 5\d...%`；answer 的 57 接受 55.61；
+  step 1 的密扫会得到 1–205/55.61%，也是合法 Gardiner-Garden 扫描。
+- `fasta-tools`：`\b40\b` → `\b40\b|Q40\b`（“Phred Q40” 之前被词边界漏掉）。
+- `codon-optimize`：补 `EcoRI\W{0,5}site...removed|eliminat|free|absent`（“EcoRI: site removed”）。
+- `gel-preview`：补 `one .{0,20}band|two .{0,20}band`（“One strong visible band at ~3.1 kb”）。
+
+**重放旧报告**：A 222→**223**、B 223、C 213→**222**（225 个结果/臂）；
+修复的 9 个误伤在重评后全部通过，A 也顺带收回 1 个同类误伤。修后 C 与 A 只差 1 个 result（0.4pp）。
+
+### guidance 门控改动
+
+`groupGuidance.text(visibleNames)` 不再在组只部分可见时返回空串：它选取“至少提到一个可见工具”的 topic 行，
+并把这些行末尾的工具列表裁剪成只剩可见工具；**隐藏工具名绝不出现在文案里**；整组可见时仍返回原文。
+例：starter 的 sequence 组现在会给出 `enzymes — ...: molbio_enzyme_lookup, molbio_methylation_check, molbio_double_digest.`，
+而 `sequence basics` 行的工具列表被裁成 `molbio_reverse_complement, molbio_gc_content, molbio_translate`
+（`molbio_restriction_sites` 等隐藏名不出现）。单测 `test/toolboxes.mjs` 对每个 toolbox 的 starter 子集检查了无泄漏。
+
+### 新 C 重跑（同 full 75 × 3、jobs 5、deepseek-flash high）
+
+| 指标 | 新 C（过滤门控 + 修判分） | 旧 C（修判分重评） | A 重评 |
+| --- | ---: | ---: | ---: |
+| 通过 | 218 / 225（96.9%） | 222 / 225（98.7%） | 223 / 225（99.1%） |
+| 平均步数 | **3.49** | 3.80 | 2.40 |
+| totalTokens | 17.66M | 18.44M | 32.82M |
+| cacheRead 占比 | 92.94% | 93.13% | 98.86% |
+| 官方价费用（空闲） | ¥3.86 | ¥3.83 | ¥2.81 |
+| load / load error / UNKNOWN_TOOL | 182 / 0 / 0 | 192 / 0 / 0 | 0 / 0 / 0 |
+
+相对重评的 A（223/225）**仍低 2.2pp**（按题 bootstrap 95% CI −5.3 … +0.4pp，含 0）；平均步数
+**+1.09**（95% CI 0.83 … 1.36）——比旧 C 的 +1.39 改善了 0.31，但仍略高于 ≤1 的 gate。
+只算 core tier：A 42/42、新 C **42/42**（步数 1.64→2.38，+0.74）——上一轮 C 的 core 2 个失败被修好了。
+
+**上轮因门控空白而丢的 3 个真失败（enzyme-catalog、fasta-tools、region-extract）在这次全部通过。**
+但本轮出现 5 个新失败题（7 个结果）：`plasmid-digest` 3→1（没调用 `molbio_restriction_sites`，用了
+`molbio_enzyme_lookup`，数值仍对）、`chart-volcano` 3→1（没调用 `molbio_plot`，改用 Python 画图）、
+`helical-wheel` 3→2、`contamination-screen` 3→2、`batch-analysis` 3→2。
+这两题“没调用被 assessment 覆盖的工具”会让 `covers` 覆盖失真，按当前规则仍计失败；其余是回答漏数/漏 caveat。
+
+**结论**：改判分后 C 与 A 原本已基本持平；门控过滤把平均步数从 3.80 降到 3.49，但本 3 次重跑里
+通过数从 222 掉到 218（差异 CI 含 0，不能证明是门控导致；新出现的是不同题）。按点估计两条 gate
+仍未过（成功 −2.2pp、步数 +1.09），**默认继续保持 B（eager+grouped guidance）**，on-demand 仍为可选项。
+建议下一轮把“等价工具替换是否计分”与 `covers` 的关系厘清后再加重复次数确认；或把 starter/门控再调。
+
 ## 下一步（建议）
 
 1. C 的主要问题不在 loader，而在引导被门控掉与模型对默认参数/步骤的选择；

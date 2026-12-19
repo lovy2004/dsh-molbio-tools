@@ -219,9 +219,9 @@
       "expect_tools": ["molbio_gc_composition"],
       "assertions": [
         { "where": "tool", "pattern": "402 bp: GC 47\\.51%", "note": "overall GC of the fragment" },
-        { "where": "tool", "pattern": "island 1-200 \\(200 bp\\): GC 57%", "note": "the island's own GC, not the fragment's" },
+        { "where": "tool", "pattern": "island 1-\\d+ \\(\\d+ bp\\): GC 5\\d(?:\\.\\d+)?%", "note": "the island's own GC, not the fragment's" },
         { "where": "answer", "pattern": "47\\.[0-9]", "note": "overall GC stated in prose" },
-        { "where": "answer", "pattern": "\\b57\\b", "note": "island GC stated in prose — the two numbers must be told apart" }
+        { "where": "answer", "pattern": "\\b(?:57|55\\.6\\d*)\\b", "note": "island GC stated in prose — the two numbers must be told apart" }
       ]
     },
     {

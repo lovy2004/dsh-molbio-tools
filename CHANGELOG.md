@@ -19,6 +19,7 @@
 - 守卫：check/contract/preset-health/benchmark-changed 聚合 `tools/*.mjs` 源码；新增“工具定义只在 tools/ 各出现一次”守卫；`--changed` 按领域归因（`lib.mjs` 等依赖照旧放大）；新增 `test/toolboxes.mjs`、`test/benchmark-jobs.mjs`；prompt 审计覆盖 on-demand 的全局段 + 组级 guidance + loader 目录。
 - 文档与目录：README/maintainer/workflow/rules/benchmark README 同步；`package.json` files 加 `prompt.mjs` 与 `tools`，`.gitignore` 加 `benchmark/.workspace/`。
 - 真实模型 A/B（2026-12-19，DSH 0.3.0-rc.2 / deepseek-flash / high；3 臂 × full 75 × 3 重复 = 675 个 task 结果）：A 222/225、B 223/225、C 213/225；C 平均步数 2.40→3.80、totalTokens −43.8%、0 UNKNOWN_TOOL，但成功率 −4.0pp、步数 +1.39 未过 gate，故不设 on-demand 为默认，预设默认改为 B（eager + grouped guidance @3100）；详见 [docs/ab-on-demand-2026-12-19.md](docs/ab-on-demand-2026-12-19.md)。
+- 后续（2026-12-19 晚）：修 9 个误伤判分（`protein-charge` 接受任意合法步数、`hydropathy` 接受 window 9/19 与语序、`gc-cpg-islands` 接受 dense-step 的 1-205/55.61%、`fasta-tools` 的 Q40、`codon-optimize` 的「EcoRI: site removed」、`gel-preview` 的「One strong visible band」）；`groupGuidance.text(visibleNames)` 改为按可见工具名过滤 topic 行与名单（隐藏名不出现）。旧报告重评 A 223 / B 223 / C 222；门控改进后 C 重跑 218/225、平均 3.49 步、17.66M tokens、0 load error/0 UNKNOWN_TOOL，仍略低于 gate，默认维持 B。
 
 ## [0.31.1] — 2026-12-16（2026-12 审计遗留技术债）
 

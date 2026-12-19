@@ -168,7 +168,7 @@
         },
         {
           "where": "answer",
-          "pattern": "1 band|one band|2 band|two band|1 fragment|2 fragment|single .{0,12}band",
+          "pattern": "1 band|one band|2 band|two band|1 fragment|2 fragment|single .{0,12}band|one .{0,20}band|two .{0,20}band",
           "note": "the band count. The model is EXPECTED to distinguish the two theoretical fragments from the single band a 1 kb-ladder gel actually resolves, so both counts are accepted."
         },
         {
