@@ -18,7 +18,7 @@
  *     and the benchmark must not litter the package.
  */
 
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -179,21 +179,58 @@ export function loadTools(options = {}) {
   };
 }
 
+/** Fixed, gitignored root for benchmark run workspaces (benchmark/.workspace). */
+export const WORKSPACE_ROOT = resolve(import.meta.dirname, '.workspace');
+
 /**
- * A scratch workspace that is removed unless the caller keeps it.
+ * One run's workspace: benchmark/.workspace/<run-name> (or a mkdtemp under the
+ * root when no name is given). The caller makes one task directory per task.
+ * `dispose()` removes the directory unless the caller keeps it.
  *
- * @param {{prefix?: string, keep?: boolean}} [options]
- * @returns {Promise<{path: string, dispose: () => Promise<void>}>}
+ * @param {{root?: string, name?: string, keep?: boolean}} [options]
+ * @returns {Promise<{path: string, root: string, dispose: () => Promise<void>}>}
  */
 export async function makeWorkspace(options = {}) {
-  const path = await mkdtemp(join(tmpdir(), options.prefix ?? 'molbio-bench-'));
+  const root = options.root ?? WORKSPACE_ROOT;
+  await mkdir(root, { recursive: true });
+  const path = options.name === undefined ? await mkdtemp(join(root, 'run-')) : join(root, options.name);
+  await mkdir(path, { recursive: true });
   return {
     path,
+    root,
     async dispose() {
       if (options.keep === true) return;
       await rm(path, { recursive: true, force: true });
     },
   };
+}
+
+/**
+ * Prune old run workspaces, keeping the `keep` most recently modified ones.
+ * The default runner keeps the newest previous directory and removes its own
+ * directory at the end unless --keep-workspace was passed.
+ *
+ * @param {string} [root] workspace root.
+ * @param {{keep?: number}} [options]
+ * @returns {Promise<string[]>} removed directory names.
+ */
+export async function pruneWorkspaces(root = WORKSPACE_ROOT, { keep = 0 } = {}) {
+  let entries;
+  try { entries = await readdir(root, { withFileTypes: true }); } catch { return []; }
+  const dirs = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const full = join(root, entry.name);
+    const info = await stat(full).catch(() => undefined);
+    dirs.push({ name: entry.name, mtime: info?.mtimeMs ?? 0 });
+  }
+  dirs.sort((a, b) => b.mtime - a.mtime);
+  const removed = [];
+  for (const dir of dirs.slice(Math.max(0, keep))) {
+    await rm(join(root, dir.name), { recursive: true, force: true });
+    removed.push(dir.name);
+  }
+  return removed;
 }
 
 /**

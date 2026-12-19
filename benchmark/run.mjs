@@ -8,6 +8,8 @@
  *   node benchmark/run.mjs --model              run the suite through the headless profile
  *   node benchmark/run.mjs --task qpcr-primers  one task only
  *   node benchmark/run.mjs --list               print the suite and what each task tests
+ *   node benchmark/run.mjs --model --jobs 8     run up to 8 tasks at once (default 5)
+ *   node benchmark/run.mjs --model --keep-workspace  keep benchmark/.workspace/<run> for inspection
  *
  * The two modes answer different questions and BOTH are needed:
  *
@@ -31,8 +33,45 @@ import { findHarnessRoot, harnessVersion, launcherCommand } from './harness.mjs'
 import { PROFILE_NAME } from './profile.mjs';
 import { changedFiles, resolveChanged } from './changed.mjs';
 import { foldEvents, loadTasks, renderInstruction, scoreSuiteOffline, scoreTrace, tasksForTier } from './score.mjs';
-import { makeWorkspace } from './tools.mjs';
+import { makeWorkspace, pruneWorkspaces } from './tools.mjs';
 import { FIXTURES, v28EditReadsFasta } from './sequences.mjs';
+
+/** Default width of the model-run worker pool (`--jobs N` overrides it). */
+export const DEFAULT_JOBS = 5;
+
+/** Child processes currently alive, so Ctrl+C can take the whole pool down. */
+const activeChildren = new Set();
+
+/** Run `worker` over `items` with at most `jobs` in flight; results keep the input order. */
+export async function mapPool(items, jobs, worker) {
+  const results = new Array(items.length);
+  if (items.length === 0) return results;
+  const width = Math.max(1, Math.min(Math.trunc(Number(jobs)) || 1, items.length));
+  let next = 0;
+  await Promise.all(Array.from({ length: width }, async () => {
+    for (;;) {
+      const index = next;
+      next += 1;
+      if (index >= items.length) return;
+      results[index] = await worker(items[index], index);
+    }
+  }));
+  return results;
+}
+
+/** Kill one child, and on Windows its process tree. */
+function killChildTree(child) {
+  try { child.kill('SIGKILL'); } catch { /* already gone */ }
+  if (process.platform === 'win32' && child.pid !== undefined) {
+    try { spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' }); } catch { /* best effort */ }
+  }
+}
+
+/** Kill every still-running benchmark child (the Ctrl+C path). */
+export function killActiveChildren() {
+  for (const child of activeChildren) killChildTree(child);
+  activeChildren.clear();
+}
 
 /**
  * The workspace files a task's tools read but no `fixtures` entry declares.
@@ -99,6 +138,7 @@ export async function runTask(options) {
     windowsHide: true,
     env: { ...process.env, MOLBIO_AUTO_VIEW: '0' },
   });
+  activeChildren.add(child);
   let stdout = '';
   let stderr = '';
   child.stdout.setEncoding('utf8');
@@ -115,10 +155,7 @@ export async function runTask(options) {
     timedOut = true;
     // The launcher runs the app in-process, so a plain kill ends the tree on
     // every platform we run on; `taskkill` is the belt for the braces case.
-    child.kill('SIGKILL');
-    if (process.platform === 'win32') {
-      spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' });
-    }
+    killChildTree(child);
   }, timeout);
 
   // The task text is the whole of stdin. `dsh-headless` sends a piped task
@@ -133,6 +170,7 @@ export async function runTask(options) {
     child.on('error', () => settle(null));
     child.on('close', (value) => settle(value));
   });
+  activeChildren.delete(child);
   clearTimeout(timer);
 
   const events = [];
@@ -261,7 +299,7 @@ export function renderMarkdown(report) {
   lines.push(`- profile: \`${report.profile}\``);
   lines.push(`- tasks: ${summary.total} (${summary.passed} passed, ${summary.failed} failed)`);
   lines.push(`- tool selection: ${summary.toolsOk}/${summary.total} · tool arguments: ${summary.argsOk}/${summary.total} · final answer: ${summary.answerOk}/${summary.total}`);
-  lines.push(`- tokens: ${summary.tokens.totalTokens.toLocaleString('en-US')} in ${summary.steps} step(s); wall clock ${(summary.ms / 1000).toFixed(0)} s`);
+  lines.push(`- tokens: ${summary.tokens.totalTokens.toLocaleString('en-US')} in ${summary.steps} step(s); task time ${(summary.ms / 1000).toFixed(0)} s (sum) · wall clock ${((summary.wallMs ?? summary.ms) / 1000).toFixed(0)} s · ${summary.jobs ?? 1} job(s)`);
   lines.push('');
   lines.push('Pass rate here is a MEASUREMENT of one model on one day, not a product guarantee:');
   lines.push('the `tools_ok` / `args_ok` / `answer_ok` split is the part that localises a failure.');
@@ -479,7 +517,7 @@ function describeSelection(options, selection, tasks) {
 }
 
 /** Parse the small flag set this CLI accepts, refusing anything else. */
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const options = {
     mode: undefined,
     task: undefined,
@@ -487,8 +525,10 @@ function parseArgs(argv) {
     changed: false,
     tier: 'core',
     keep: false,
+    keepWorkspace: false,
     skipPreflight: false,
     timeoutMs: undefined,
+    jobs: undefined,
   };
   // Flags whose value is optional and only present when the next token is not
   // itself a flag. `--replay` is the reason: `--replay --task x` must read the
@@ -515,6 +555,13 @@ function parseArgs(argv) {
     else if (value === '--tools') options.tools = argv[++index];
     else if (value === '--changed') options.changed = true;
     else if (value === '--timeout') options.timeoutMs = Number(argv[++index]);
+    else if (value === '--jobs') {
+      const raw = argv[++index];
+      const jobs = Number(raw);
+      if (!Number.isInteger(jobs) || jobs < 1) throw new Error(`benchmark: --jobs takes a positive integer (got "${String(raw)}")`);
+      options.jobs = jobs;
+    }
+    else if (value === '--keep-workspace') options.keepWorkspace = true;
     else if (value === '--all' || value === '--tier') {
       // `--all` is the shorthand people reach for; `--tier full` is the explicit
       // form. Both mean "every task". `tierExplicit` matters because the default
@@ -685,7 +732,18 @@ async function main() {
   // ("I can't complete this as asked — the two input files aren't in the
   // workspace") — scored as a model failure when the runner had simply never
   // created them. Meanwhile every plot landed in the repository root.
-  const workspace = await makeWorkspace({ prefix: 'molbio-bench-' });
+  // Dedicated benchmark workspace: benchmark/.workspace/<run-stamp>/<task-id>.
+  // Every run gets a fresh directory (the stamp includes the pid), so a retry
+  // or a concurrent run cannot read the previous run's files. It is removed at
+  // the end unless --keep-workspace was passed.
+  const runStamp = `${stamp()}-${process.pid}`;
+  if (options.keepWorkspace !== true) await pruneWorkspaces(undefined, { keep: 1 });
+  const workspace = await makeWorkspace({ name: runStamp });
+  const jobs = Math.min(options.jobs ?? DEFAULT_JOBS, selected.length);
+  const wallStart = Date.now();
+  const onInterrupt = () => { killActiveChildren(); process.exit(130); };
+  process.once('SIGINT', onInterrupt);
+  process.once('SIGTERM', onInterrupt);
 
   // A suite run is only readable if the task text arrives intact; a one-call
   // probe is far cheaper than discovering it from fifteen confusing failures.
@@ -703,46 +761,75 @@ async function main() {
     }
   }
 
-  const results = [];
-  for (const [index, task] of selected.entries()) {
-    const instruction = renderInstruction(task);
-    const cwd = join(workspace.path, task.id);
-    await mkdir(cwd, { recursive: true });
-    // The task's own declared fixtures, then the shared fixture texts whose
-    // names its instruction mentions (`seqs.fa`, `reads.fq`, `read.seq`).
-    for (const [relative, source] of Object.entries(task.fixtures ?? {})) {
-      await copyFile(resolve(import.meta.dirname, '..', source), join(cwd, relative));
+  const results = await mapPool(selected, jobs, async (task) => {
+    const startedMs = Date.now();
+    try {
+      const instruction = renderInstruction(task);
+      const cwd = join(workspace.path, task.id);
+      await mkdir(cwd, { recursive: true });
+      // The task's own declared fixtures, then the shared fixture texts whose
+      // names its instruction mentions (`seqs.fa`, `reads.fq`, `read.seq`).
+      for (const [relative, source] of Object.entries(task.fixtures ?? {})) {
+        await copyFile(resolve(import.meta.dirname, '..', source), join(cwd, relative));
+      }
+      for (const [relative, text] of Object.entries(FILE_FIXTURES[task.id] ?? {})) {
+        await writeFile(join(cwd, relative), text, 'utf8');
+      }
+      process.stderr.write(`[${task.id}] start\n`);
+      const run = await runTask({
+        instruction,
+        launcher,
+        cwd,
+        timeoutMs: options.timeoutMs ?? task.timeout_ms,
+        profile: PROFILE_NAME,
+      });
+      const trace = foldEvents(run.events);
+      const scored = scoreTrace(task, trace);
+      process.stderr.write(`[${task.id}] ${scored.passed ? 'PASS' : 'FAIL'} (${(run.ms / 1000).toFixed(0)} s)\n`);
+      return {
+        ...scored,
+        ms: run.ms,
+        exitCode: run.code,
+        timedOut: run.timedOut,
+        truncated: trace.truncated,
+        usage: trace.usage,
+        answer: trace.final,
+        // The RENDERED tool text, kept so an assertion can be fixed and
+        // re-verified against the same run instead of spending another one.
+        // `--keep` additionally stores the raw event stream.
+        toolResults: trace.results.map((result) => ({ tool: result.tool, status: result.status, result: result.result })),
+        stderr: run.stderr.trim(),
+        events: options.keep ? run.events : undefined,
+      };
+    } catch (error) {
+      // One task's infrastructure failure never takes the pool down: record
+      // it as a failed task and let the other workers finish.
+      const detail = error instanceof Error ? error.message : String(error);
+      process.stderr.write(`[${task.id}] ERROR ${detail}\n`);
+      return {
+        id: task.id,
+        category: task.category ?? 'uncategorised',
+        tier: task.tier ?? 'full',
+        tools_ok: false,
+        args_ok: false,
+        answer_ok: false,
+        passed: false,
+        failures: [{ kind: 'infrastructure', detail }],
+        toolCalls: [],
+        evidence: { tool_result_bytes: 0, truncated: false, tool_evidence_truncated: false, tool_results: 0 },
+        ms: Date.now() - startedMs,
+        exitCode: null,
+        timedOut: false,
+        truncated: false,
+        usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0 },
+        answer: '',
+        toolResults: [],
+        stderr: detail,
+        events: undefined,
+      };
     }
-    for (const [relative, text] of Object.entries(FILE_FIXTURES[task.id] ?? {})) {
-      await writeFile(join(cwd, relative), text, 'utf8');
-    }
-    process.stderr.write(`[${index + 1}/${selected.length}] ${task.id} … `);
-    const run = await runTask({
-      instruction,
-      launcher,
-      cwd,
-      timeoutMs: options.timeoutMs ?? task.timeout_ms,
-      profile: PROFILE_NAME,
-    });
-    const trace = foldEvents(run.events);
-    const scored = scoreTrace(task, trace);
-    results.push({
-      ...scored,
-      ms: run.ms,
-      exitCode: run.code,
-      timedOut: run.timedOut,
-      truncated: trace.truncated,
-      usage: trace.usage,
-      answer: trace.final,
-      // The RENDERED tool text, kept so an assertion can be fixed and
-      // re-verified against the same run instead of spending another one.
-      // `--keep` additionally stores the raw event stream.
-      toolResults: trace.results.map((result) => ({ tool: result.tool, status: result.status, result: result.result })),
-      stderr: run.stderr.trim(),
-      events: options.keep ? run.events : undefined,
-    });
-    process.stderr.write(`${scored.passed ? 'PASS' : 'FAIL'} (${(run.ms / 1000).toFixed(0)} s)\n`);
-  }
+  });
+  const wallMs = Date.now() - wallStart;
 
   const tokens = results.reduce(
     (total, result) => {
@@ -767,6 +854,8 @@ async function main() {
       argsOk: results.filter((result) => result.args_ok).length,
       answerOk: results.filter((result) => result.answer_ok).length,
       ms: results.reduce((total, result) => total + result.ms, 0),
+      wallMs,
+      jobs,
       steps: results.reduce((total, result) => total + result.toolCalls.length, 0),
       tokens,
     },
@@ -780,6 +869,12 @@ async function main() {
   console.log(renderMarkdown(report));
   console.log(`report: ${base}.json`);
   console.log(`report: ${base}.md`);
+  if (options.keepWorkspace === true) {
+    console.log(`workspace: ${workspace.path} (kept by --keep-workspace)`);
+  } else {
+    await workspace.dispose();
+    console.log('workspace: removed (pass --keep-workspace to keep benchmark/.workspace/<run>)');
+  }
   process.exit(report.summary.failed === 0 ? 0 : 1);
 }
 

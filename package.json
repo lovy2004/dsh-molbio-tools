@@ -20,7 +20,7 @@
     "check": "node build/check.mjs",
     "check:strict": "node build/check.mjs --strict",
     "check:suites": "node build/check.mjs --suites",
-    "test": "node build/check.mjs && node --run test:unit && node test/prompt.mjs && node test/toolboxes.mjs && node test/contract.mjs && node test/drift-probe.mjs && node test/preset-health.mjs && node test/release.mjs && node test/benchmark-profile.mjs && node test/benchmark-score.mjs && node test/benchmark-coverage.mjs && node test/benchmark-changed.mjs && node --run bench:offline",
+    "test": "node build/check.mjs && node --run test:unit && node test/prompt.mjs && node test/toolboxes.mjs && node test/contract.mjs && node test/drift-probe.mjs && node test/preset-health.mjs && node test/release.mjs && node test/benchmark-profile.mjs && node test/benchmark-score.mjs && node test/benchmark-coverage.mjs && node test/benchmark-changed.mjs && node test/benchmark-jobs.mjs && node --run bench:offline",
     "test:unit": "node test/smoke.mjs && node test/svgpng.mjs && node test/svgio.mjs && node test/charts.mjs && node test/structure.mjs && node test/client.mjs && node test/panel-render.mjs && node test/map-card.mjs && node test/client-mount.mjs",
     "test:smoke": "node test/smoke.mjs",
     "test:prompt": "node test/prompt.mjs",
@@ -45,7 +45,8 @@
     "bench:list:full": "node benchmark/run.mjs --list --tier full",
     "bench:profile": "node benchmark/profile.mjs",
     "bench:profile:check": "node benchmark/profile.mjs --check",
-    "test:toolboxes": "node test/toolboxes.mjs"
+    "test:toolboxes": "node test/toolboxes.mjs",
+    "test:benchmark-jobs": "node test/benchmark-jobs.mjs"
   },
   "files": [
     "index.mjs",

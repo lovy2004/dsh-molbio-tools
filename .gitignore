@@ -33,6 +33,7 @@ npm-debug.log*
 # a run is reproducible from benchmark/tasks/*.json plus the commit it ran against.
 benchmark/reports/
 benchmark/.offline-workspace/
+benchmark/.workspace/
 benchmark/_probe-workspace/
 
 # ── generated output at the repository root ───────────────────────────────────
