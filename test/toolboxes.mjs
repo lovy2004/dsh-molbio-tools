@@ -258,4 +258,22 @@ assert.equal(eagerDefs.length, 73, 'the eager default has no loader and the orig
 assert.equal(eagerSections.length, 1);
 assert.ok(eagerSections[0].text.includes('## Route by question'), 'eager keeps the original prompt text');
 
+// ── 8. loading all ten toolboxes makes all 73 domain tools visible again ───
+
+{
+  const world4 = mount(OD);
+  const all = world4.makeAgent();
+  world4.emit('agent/created', { agent: all, source: 'startup' });
+  const loader4 = world4.registered.find((definition) => definition.name === TOOLBOX_LOADER_NAME);
+  const result = await loader4.execute({ toolboxes: TOOLBOXES.map((box) => box.id) }, { agent: all });
+  assert.deepEqual(result.loaded, TOOLBOXES.map((box) => box.id), 'all ten toolbox ids can be loaded in one call');
+  assert.equal(result.loaded_tool_count, 73);
+  assert.equal(world4.visibleNames(all).length, 74, 'all 73 domain tools + the loader are visible');
+  for (const entry of entries) assert.ok(world4.visibleNames(all).includes(entry.definition.name), `${entry.definition.name} is reachable after loading all toolboxes`);
+  const repeat = await loader4.execute({ toolboxes: TOOLBOXES.map((box) => box.id) }, { agent: all });
+  assert.deepEqual(repeat.loaded, []);
+  assert.equal(repeat.already_loaded.length, 10);
+  assert.equal(repeat.loaded_tool_count, 73);
+}
+
 console.log(`toolboxes OK: ${TOOLBOXES.length} boxes, ${entries.length} tools, ${STARTER_TOOL_NAMES.length} starter, initial payload ${initialPayload} chars`);
