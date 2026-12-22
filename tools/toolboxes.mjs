@@ -136,7 +136,7 @@ export const TOOLBOX_LOADER_NAME = 'molbio_toolbox';
 export function toolboxCatalogText(counts = new Map()) {
   const lines = [
     '## Molbio toolboxes',
-    'The starter molbio tools are visible. Every other molbio_* tool stays hidden until its toolbox is loaded with molbio_toolbox; loads are cumulative and last for this agent. A loaded toolbox becomes callable from the next model step.',
+    'Only the molbio_* tools listed in your current tool list are visible; every other one stays hidden until it is prefetched or its toolbox is loaded with molbio_toolbox. Loads are cumulative and last for this agent. A loaded toolbox becomes callable from the next model step.',
   ];
   for (const box of TOOLBOXES) {
     const count = counts.get(box.id);
@@ -186,15 +186,16 @@ export function groupGuidance(box, memberNames, index) {
 
 // ── Config (standard-schema + callable, like the harness's own zod schemas) ──
 
-const CONFIG_KEYS = new Set(['toolLoading', 'initialToolboxes', 'guidanceMode']);
+const CONFIG_KEYS = new Set(['toolLoading', 'initialToolboxes', 'guidanceMode', 'prefetchMode']);
 const TOOLBOX_IDS = new Set(TOOLBOXES.map((box) => box.id));
 
 /**
  * Validate and normalize the plugin config. `eager` is the no-config default so
  * programmatic apply(ctx) behaves exactly as before; the shipped molbio-lab
- * preset now defaults to eager + grouped guidance; on-demand is opt-in.
+ * preset sets on-demand + initialToolboxes: [] + prefetchMode: 'tools' since
+ * 2026-12-20 (zero-starter concrete-tool prefetch).
  * @param {unknown} value raw row config (undefined when omitted)
- * @returns {{toolLoading: 'eager'|'on-demand', initialToolboxes: string[], guidanceMode: 'legacy'|'grouped'}}
+ * @returns {{toolLoading: 'eager'|'on-demand', initialToolboxes: string[], guidanceMode: 'legacy'|'grouped', prefetchMode: 'off'|'rule'|'tools'}}
  */
 export function validateConfig(value) {
   const config = value === undefined || value === null ? {} : value;
@@ -218,7 +219,14 @@ export function validateConfig(value) {
   if (toolLoading === 'on-demand' && guidanceMode !== 'grouped') {
     throw new TypeError('molbio config: toolLoading "on-demand" always uses grouped guidance; omit guidanceMode or set it to "grouped"');
   }
-  return { toolLoading, initialToolboxes: [...new Set(initialToolboxes)], guidanceMode };
+  const prefetchMode = config.prefetchMode ?? 'off';
+  if (prefetchMode !== 'off' && prefetchMode !== 'rule' && prefetchMode !== 'tools') {
+    throw new TypeError('molbio config: prefetchMode must be "off", "rule" or "tools"');
+  }
+  if (prefetchMode !== 'off' && toolLoading !== 'on-demand') {
+    throw new TypeError('molbio config: prefetchMode requires toolLoading "on-demand"');
+  }
+  return { toolLoading, initialToolboxes: [...new Set(initialToolboxes)], guidanceMode, prefetchMode };
 }
 
 

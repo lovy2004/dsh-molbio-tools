@@ -1,5 +1,38 @@
 # 变更日志（Changelog）
 
+## [1.0.0] — 2026-12-22（首个稳定版：0-starter + 精确工具预取）
+
+**molbio-lab 的 `tool-molbio` 默认从 B 臂（eager + grouped）迁到 0-starter + 精确工具预取。73 个工具与 75 题不变；DSH 基线升至 0.3.0-rc.4。本版合并尚未单独发布的 0.31.1 与 0.32.0。**
+
+### 新增工具
+
+- 新增 `molbio_toolbox` 按需工具箱加载器，并让 molbio-lab 默认使用 0-starter + 按直接用户消息预取 top-2 具体工具：初始只显示 loader，加载累积且幂等，恢复或 fork 会重置可见性并提示重载。
+
+### 修复
+
+- 修复 fork 会话在 0-starter 默认下未收到可见性重置提示，以及恢复的中断用户消息未触发预取的问题。
+- 修复 prefetch 对 `.dna`、`.gb`、`.gbk` 与 `GC%` 等标点边界写法的漏匹配。
+- 修复 `$BROWSER` 带引号或空格参数时无法启动浏览器的问题（改为 argv，不经过 shell）。
+- 修复 `phylo.buildTree()` 的 `unaligned: true` 分支忽略 `method: 'nj'`、退回 UPGMA 的问题。
+- 修复 sequence logo 的 XML 转义漏掉单引号的问题。
+- 适配 DSH 0.3.0-rc.4：更新基线、CI pin、兼容声明与 Store 证据，preset 行保持不变。
+
+### 内部（不计入 GitHub Release 说明）
+
+- 预设默认改为 `toolLoading: on-demand`、`initialToolboxes: []`、`guidanceMode: grouped`、`prefetchMode: 'tools'`：初始只显示 `molbio_toolbox`，用户消息到来时预取 top-2 具体工具；旧 B（eager+grouped）与 C2（rule）保留为回滚。决定见 [docs/default-baseline-2026-12-20.md](docs/default-baseline-2026-12-20.md)。
+- `benchmark/harness.mjs` 的 `loaderYaml` 改用宿主当前的 `stringifyEntryYaml`（旧的 `entryListSchema` 分支保留用于旧宿主），让 `benchmark/profile.mjs` 在 DSH 0.3.0-rc.2 上可重新生成 profile；已重新生成 molbio-bench profile。
+- `test/benchmark-profile.mjs` 增加默认 baseline 的四字段回归断言。
+- DSH 0.3.0-rc.4 的 `standard.patch.yml` 与 rc.1/rc.2 逐字节一致（7247 B / sha256 `c218f397…`）；两份清单补 rc.3 unknown 与 rc.4 compatible，CI pin、preset Baseline 与当前文档同步。
+- 根包 0.32.0 → 1.0.0；面板继续独立版本号 0.1.21。
+- 修复 tarball 自检：根 tarball 按设计不含 `packages/molbio-panel`，随包检查在缺少 panel 包时显式跳过相关段落而不是 ENOENT。
+
+### 验收（2026-12-22）
+
+- 全局 DSH 0.3.0-rc.2 上 `npm test` 全绿；桌面版 0.3.0-rc.4 上用 Electron-as-Node 跑 `build/check.mjs --strict` PASS，`preset-health`（31 行）、`drift-probe`（18 个突变）、`contract` 17、`client-mount`、`benchmark-profile`、`map-card`、`smoke`（73 工具）通过。
+- `node build/release-preflight.mjs --tag v1.0.0 --offline` PASS；`node build/preset-patch.mjs --check`、`node build/client-bundle.mjs --check` 通过。
+- 解包根 tarball 后 `npm test` 全绿：缺 `packages/molbio-panel` 的 panel-only 检查显式跳过并报告，不再 ENOENT。
+- 未重跑一次性 Profile 的安装 / 启动 / 卸载，也没有做 UI 点击验收。
+
 ## [0.32.0] — 2026-12-19（结构重构：index.mjs 拆分 + 按需工具箱）
 
 **73 个工具的注册快照逐字节不变，benchmark 75 题不变；molbio-lab 默认 eager + 分组 guidance（B 臂）；on-demand 可选但真实 A/B 未达门槛；面板 0.1.21 不变。**

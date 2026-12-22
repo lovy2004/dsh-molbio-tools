@@ -16,6 +16,7 @@ import {
   Config,
   validateConfig,
 } from '../tools/toolboxes.mjs';
+import { predictTools } from '../tools/prefetch.mjs';
 
 // ── 1. metadata: one toolbox per tool, one owner per name ────────────────────
 
@@ -242,27 +243,42 @@ const world2 = mount(OD);
 const resumed = world2.makeAgent();
 world2.emit('agent/created', { agent: resumed, source: 'resume' });
 assert.equal(resumed.injected.length, 1, 'a resumed agent is told to reload its toolboxes');
-assert.match(resumed.injected[0].content[0].text, /starter molbio tools/);
+assert.match(resumed.injected[0].content[0].text, /initial molbio visibility/);
 assert.match(resumed.injected[0].content[0].text, /molbio_toolbox/);
 assert.equal(world2.visibleNames(resumed).length, 15, 'resume starts from the starter set again');
+
+// DSH ordinary forks call createFromData(..., {mode:'create'}), whose
+// agent/created source is 'startup'; the seeded session header is the signal
+// that inherited history needs the same reload notice as a resume.
+const forked = world2.makeAgent({ session: { header: { isSeeded: true } } });
+world2.emit('agent/created', { agent: forked, source: 'startup' });
+assert.equal(forked.injected.length, 1, 'a forked seeded agent is told to reload its toolboxes');
+assert.match(forked.injected[0].content[0].text, /initial molbio visibility/);
+assert.equal(world2.visibleNames(forked).length, 15, 'a fork starts from the configured initial visibility');
 
 // existing agents at plugin load also get the starter mask
 const prior = world2.makeAgent();
 const world3 = mount(OD, { existingAgents: [prior] });
 assert.equal(world3.visibleNames(prior).length, 15, 'an agent that already existed is masked at plugin load');
 
-// ── 7. config: default is the eager compatibility path; on-demand is explicit ─
+// ── 7. config: bare validateConfig is eager compat; shipped preset is zero-starter ─
 
-assert.deepEqual(validateConfig(undefined), { toolLoading: 'eager', initialToolboxes: ['starter'], guidanceMode: 'legacy' });
-assert.deepEqual(validateConfig({ toolLoading: 'on-demand' }), { toolLoading: 'on-demand', initialToolboxes: ['starter'], guidanceMode: 'grouped' });
+assert.deepEqual(validateConfig(undefined), { toolLoading: 'eager', initialToolboxes: ['starter'], guidanceMode: 'legacy', prefetchMode: 'off' });
+assert.deepEqual(validateConfig({ toolLoading: 'on-demand' }), { toolLoading: 'on-demand', initialToolboxes: ['starter'], guidanceMode: 'grouped', prefetchMode: 'off' });
 assert.throws(() => validateConfig({ toolLoading: 'sometimes' }), /toolLoading/);
 assert.throws(() => validateConfig({ initialToolboxes: ['no-such-box'] }), /initialToolboxes/);
 assert.throws(() => validateConfig({ unknownKey: true }), /unknown key/);
 assert.throws(() => validateConfig({ guidanceMode: 'weird' }), /guidanceMode/);
 assert.throws(() => validateConfig({ toolLoading: 'on-demand', guidanceMode: 'legacy' }), /always uses grouped/);
 assert.equal(validateConfig({ toolLoading: 'eager', guidanceMode: 'grouped' }).guidanceMode, 'grouped');
-assert.deepEqual(Config['~standard'].validate({ toolLoading: 'on-demand' }).value, { toolLoading: 'on-demand', initialToolboxes: ['starter'], guidanceMode: 'grouped' });
+assert.deepEqual(Config['~standard'].validate({ toolLoading: 'on-demand' }).value, { toolLoading: 'on-demand', initialToolboxes: ['starter'], guidanceMode: 'grouped', prefetchMode: 'off' });
 assert.ok(Config['~standard'].validate({ toolLoading: 'no' }).issues.length > 0);
+assert.equal(validateConfig({ toolLoading: 'on-demand', prefetchMode: 'rule' }).prefetchMode, 'rule');
+assert.equal(validateConfig({ toolLoading: 'on-demand', prefetchMode: 'tools' }).prefetchMode, 'tools');
+assert.deepEqual(validateConfig({ toolLoading: 'on-demand', initialToolboxes: [], prefetchMode: 'tools' }).initialToolboxes, [], 'zero-starter may use an empty initialToolboxes array');
+assert.throws(() => validateConfig({ toolLoading: 'on-demand', prefetchMode: 'maybe' }), /prefetchMode/);
+assert.throws(() => validateConfig({ toolLoading: 'eager', prefetchMode: 'rule' }), /requires toolLoading "on-demand"/);
+assert.throws(() => validateConfig({ toolLoading: 'eager', prefetchMode: 'tools' }), /requires toolLoading "on-demand"/);
 
 const custom = mount({ toolLoading: 'on-demand', initialToolboxes: ['protein'] });
 const customAgent = custom.makeAgent();
@@ -270,6 +286,112 @@ custom.emit('agent/created', { agent: customAgent, source: 'startup' });
 assert.equal(custom.visibleNames(customAgent).length, 10, 'initialToolboxes replaces starter with that group + loader');
 assert.ok(custom.visibleNames(customAgent).includes('molbio_protein_props'));
 assert.ok(!custom.visibleNames(customAgent).includes('molbio_align'));
+
+// ── 7c. opt-in inbox prefetch: before the next ToolStep, no loader message ───
+
+{
+  const offWorld = mount(OD);
+  const offAgent = offWorld.makeAgent();
+  offWorld.emit('agent/created', { agent: offAgent, source: 'startup' });
+  offWorld.emit('agent/inbox/inserted', {
+    agent: offAgent,
+    message: { role: 'user', content: [{ type: 'text', text: 'Design a TaqMan MGB probe and its primers.' }], source: { kind: 'user' } },
+  });
+  assert.equal(offWorld.visibleNames(offAgent).length, 15, 'prefetch is off by default');
+
+  const pfWorld = mount({ ...OD, prefetchMode: 'rule' });
+  const pfAgent = pfWorld.makeAgent();
+  pfWorld.emit('agent/created', { agent: pfAgent, source: 'startup' });
+  const direct = (text, extra = {}) => ({ role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' }, ...extra });
+  pfWorld.emit('agent/inbox/inserted', { agent: pfAgent, message: direct('Design a TaqMan MGB probe and its primers.') });
+  let pfVisible = pfWorld.visibleNames(pfAgent);
+  assert.equal(pfVisible.length, 21, 'prefetch reveals the six hidden primers tools (14 starter + loader + 6)');
+  for (const name of membersByBox.get('primers')) assert.ok(pfVisible.includes(name), `${name} is prefetched`);
+  assert.equal(pfAgent.injected.length, 0, 'prefetch injects no context message');
+  assert.equal(pfAgent.filters.size, 1, 'prefetch replaces the mask rather than stacking another');
+  const pfLoader = pfWorld.registered.find((definition) => definition.name === TOOLBOX_LOADER_NAME);
+  const prefetchedAgain = await pfLoader.execute({ toolboxes: ['primers'] }, { agent: pfAgent });
+  assert.deepEqual(prefetchedAgain.loaded, []);
+  assert.deepEqual(prefetchedAgain.already_loaded, ['primers']);
+  assert.equal(prefetchedAgain.loaded_tool_count, 20, 'the prefetched group is in the loaded set');
+
+  pfWorld.emit('agent/inbox/inserted', {
+    agent: pfAgent,
+    message: { role: 'user', content: [{ type: 'text', text: 'PubMed abstracts about CRISPR.' }], source: { kind: 'molbio-toolbox' } },
+  });
+  assert.equal(pfWorld.visibleNames(pfAgent).length, 21, 'a non-user source is ignored (resume notices included)');
+  pfWorld.emit('agent/inbox/inserted', { agent: pfAgent, message: { role: 'user', source: { kind: 'user' }, content: null } });
+  assert.equal(pfWorld.visibleNames(pfAgent).length, 21, 'a malformed user message is a safe no-op');
+
+  const other = pfWorld.makeAgent();
+  pfWorld.emit('agent/created', { agent: other, source: 'startup' });
+  pfWorld.emit('agent/inbox/inserted', { agent: other, message: direct('Design a TaqMan MGB probe and its primers.') });
+  assert.equal(pfWorld.visibleNames(other).length, 21, 'each agent gets its own prediction');
+  assert.ok(!pfWorld.visibleNames(other).includes('molbio_protein_props'), 'the second agent only gets its own generated group');
+  pfWorld.emit('agent/inbox/inserted', { agent: pfAgent, message: direct('Give me the reverse-complement sequence and its GC content.') });
+  assert.equal(pfWorld.visibleNames(pfAgent).length, 21, 'a starter-only user message does not overfetch');
+  pfWorld.cleanup();
+}
+
+// ── 7d. zero-starter + concrete-tool prefetch: loader first, tools per message ─
+
+{
+  const zeroWorld = mount({ toolLoading: 'on-demand', initialToolboxes: [], prefetchMode: 'tools' });
+  const zeroAgent = zeroWorld.makeAgent();
+  zeroWorld.emit('agent/created', { agent: zeroAgent, source: 'startup' });
+  assert.deepEqual(zeroWorld.visibleNames(zeroAgent), [TOOLBOX_LOADER_NAME], 'zero-starter starts with only the loader');
+  const zeroLoader = zeroWorld.registered.find((definition) => definition.name === TOOLBOX_LOADER_NAME);
+  assert.doesNotMatch(zeroLoader.guidance.text(), /The starter molbio tools are visible/, 'catalog text must not claim starter tools exist');
+
+  const text = 'Give me the reverse-complement sequence and its GC content.';
+  const predicted = predictTools(text);
+  assert.deepEqual(predicted, ['molbio_reverse_complement', 'molbio_gc_content']);
+  zeroWorld.emit('agent/inbox/inserted', {
+    agent: zeroAgent,
+    message: { role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' } },
+  });
+  const zeroVisible = zeroWorld.visibleNames(zeroAgent);
+  assert.equal(zeroVisible.length, 1 + predicted.length, 'zero-starter prefetch reveals only predicted concrete tools + loader');
+  for (const name of predicted) assert.ok(zeroVisible.includes(name), `${name} is prefetched`);
+  assert.ok(!zeroVisible.includes('molbio_translate'), 'an unpredicted starter stays hidden');
+  assert.ok(!zeroVisible.includes('molbio_restriction_sites'), 'an unpredicted hidden tool stays hidden');
+  assert.equal(zeroAgent.injected.length, 0, 'tool prefetch injects no context message');
+  assert.equal(zeroAgent.filters.size, 1, 'tool prefetch keeps one live mask');
+
+  const partial = await zeroLoader.execute({ toolboxes: ['sequence'] }, { agent: zeroAgent });
+  assert.deepEqual(partial.loaded, ['sequence'], 'a partially prefetched group is not treated as fully loaded');
+  assert.deepEqual(partial.already_loaded, []);
+  assert.equal(partial.loaded_tool_count, membersByBox.get('sequence').length, 'loading completes the sequence group');
+  assert.equal(zeroWorld.visibleNames(zeroAgent).length, membersByBox.get('sequence').length + 1, 'whole sequence group + loader visible');
+  assert.ok(zeroWorld.visibleNames(zeroAgent).includes('molbio_translate'));
+  assert.ok(!zeroWorld.visibleNames(zeroAgent).includes('molbio_protein_props'), 'other groups remain hidden');
+
+  const zeroResume = zeroWorld.makeAgent();
+  zeroWorld.emit('agent/created', { agent: zeroResume, source: 'resume' });
+  assert.deepEqual(zeroWorld.visibleNames(zeroResume), [TOOLBOX_LOADER_NAME], 'zero-starter resume returns to loader only');
+  assert.match(zeroResume.injected[0].content[0].text, /initial molbio visibility/);
+
+  // DSH initializes an agent by restoreInterrupted() (which emits inserted)
+  // BEFORE announcing agent/created. The prefetch state therefore does not
+  // exist yet when that event fires; attach() must replay pending direct
+  // user messages from the inbox so the restored turn still gets its tools.
+  const restoredText = 'Design a TaqMan MGB probe and its primers.';
+  const restoredMessage = {
+    role: 'user',
+    content: [{ type: 'text', text: restoredText }],
+    source: { kind: 'user' },
+  };
+  const restoredExpected = predictTools(restoredText);
+  assert.ok(restoredExpected.length > 0, 'the restored-message fixture predicts a tool');
+  const zeroRestored = zeroWorld.makeAgent({ inbox: { nextStep: [], nextTurn: [restoredMessage] } });
+  zeroWorld.emit('agent/inbox/inserted', { agent: zeroRestored, message: restoredMessage });
+  zeroWorld.emit('agent/created', { agent: zeroRestored, source: 'resume' });
+  const restoredVisible = zeroWorld.visibleNames(zeroRestored);
+  assert.equal(restoredVisible.length, 1 + restoredExpected.length, 'the restored pending message is prefetched at attach');
+  for (const name of restoredExpected) assert.ok(restoredVisible.includes(name), `${name} is prefetched for the restored turn`);
+  assert.equal(zeroRestored.injected.length, 1, 'the resume notice is still queued');
+  zeroWorld.cleanup();
+}
 
 // eager (no config) keeps the original single section and the 73 definitions only
 const eagerDefs = [];

@@ -37,7 +37,7 @@
 # `dsh plugin --profile <p> add dsh-molbio-tools` puts the mode in the picker
 # with no copy step and no preset-root patch — see README「安装」.
 #
-# `order: 6` is deliberate: 0.3.0-rc.2 ships five presets that occupy 1..5
+# `order: 6` is deliberate: 0.3.0-rc.4 ships five presets that occupy 1..5
 # (standard, chat, ptc, minimal, cordis) and the registry sorts by `order` with
 # an id tie-break, so a shared number would let the picker order depend on
 # alphabetical accident.
@@ -48,7 +48,7 @@
         id: molbio-lab
         order: 6
         name: Molecular Biology Lab
-        description: "分子生物学专属模式：分子生物学研究助手 + 73 个 molbio_* 工具（默认 eager + 分组 guidance；on-demand toolbox 可选）（序列分析、引物设计（含跨内含子 qPCR、盐/浓度旋钮与目标位置偏好）、TaqMan 水解探针（含 MGB 与订购 CSV）与多重 PCR 互扰/退火温度/浓度建议、克隆模拟与选酶（含 Golden Gate）、酶目录查询、甲基化敏感位点与双酶切 buffer 兼容检查、多序列比对（每个输入残基都会进比对结果）、保守性分析与比对后处理（共识/缺口修剪/同一性矩阵/逐列覆盖度，含 sequence logo 图）、CRISPR gRNA 设计（SpCas9/SaCas9/Cas12a/Cas13，家族特定 PAM/PFS/种子）与脱靶搜索、SnapGene/GenBank 解析与质粒图谱、Sanger 测序验证、蛋白性质/电荷-pH 曲线/密码子优化/螺旋轮投影与疏水性图、qPCR 与绘图、虚拟凝胶、实验台分析（FASTQ 质控、密码子使用、系统发生树（长叶名自动折行）、in-silico PCR、CpG/GC 组成、序列 dotplot、载体/接头污染筛查、FASTQ 修剪/过滤、批量文件分析/CSV）、静默酶切位点突变设计、蛋白注释（PTM 基序/低复杂度/不稳定指数、von Heijne 信号肽与跨膜段、Kolaskar-Tongaonkar 抗原性）、注释格式导出（GFF3/BED/CSV）与序列编辑（rotate/insert/delete/replace/split/join）、Sanger 读段组装与编辑结果归类——生成的 SVG 图片自动用系统默认应用打开，文献/协议/实验记录）。"
+        description: "分子生物学专属模式：分子生物学研究助手 + 73 个 molbio_* 工具（默认 0-starter + 精确工具预取：初始只显示 molbio_toolbox，再按直接用户消息预取具体工具；eager B 臂仍可回滚）（序列分析、引物设计（含跨内含子 qPCR、盐/浓度旋钮与目标位置偏好）、TaqMan 水解探针（含 MGB 与订购 CSV）与多重 PCR 互扰/退火温度/浓度建议、克隆模拟与选酶（含 Golden Gate）、酶目录查询、甲基化敏感位点与双酶切 buffer 兼容检查、多序列比对（每个输入残基都会进比对结果）、保守性分析与比对后处理（共识/缺口修剪/同一性矩阵/逐列覆盖度，含 sequence logo 图）、CRISPR gRNA 设计（SpCas9/SaCas9/Cas12a/Cas13，家族特定 PAM/PFS/种子）与脱靶搜索、SnapGene/GenBank 解析与质粒图谱、Sanger 测序验证、蛋白性质/电荷-pH 曲线/密码子优化/螺旋轮投影与疏水性图、qPCR 与绘图、虚拟凝胶、实验台分析（FASTQ 质控、密码子使用、系统发生树（长叶名自动折行）、in-silico PCR、CpG/GC 组成、序列 dotplot、载体/接头污染筛查、FASTQ 修剪/过滤、批量文件分析/CSV）、静默酶切位点突变设计、蛋白注释（PTM 基序/低复杂度/不稳定指数、von Heijne 信号肽与跨膜段、Kolaskar-Tongaonkar 抗原性）、注释格式导出（GFF3/BED/CSV）与序列编辑（rotate/insert/delete/replace/split/join）、Sanger 读段组装与编辑结果归类——生成的 SVG 图片自动用系统默认应用打开，文献/协议/实验记录）。"
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
@@ -203,9 +203,12 @@
           # relative file URL, which a resolved package name does not have.
           - id: tool-molbio
             name: 'dsh-molbio-tools'
-            # 2026-12-19 three-arm A/B: C (on-demand) failed the success-rate / steps gate.
-            # Default is B: all 73 tools visible (eager) with grouped guidance at MCP_SERVERS.
-            # `guidanceMode: legacy` reverts to A; `toolLoading: on-demand` opts back into C.
+            # 2026-12-20 default: 0-starter + concrete-tool prefetch. Only molbio_toolbox is
+            # initially visible; each direct user message reveals up to two predicted tools.
+            # `toolLoading: eager` + grouped guidance is the old B arm and remains available
+            # as rollback; `guidanceMode: legacy` reverts to A.
             config:
-              toolLoading: eager
+              toolLoading: on-demand
+              initialToolboxes: []
               guidanceMode: grouped
+              prefetchMode: tools

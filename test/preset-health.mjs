@@ -424,13 +424,17 @@ async function main() {
   // else in the suite reads `dshReleases`, so a harness bump the manifests
   // never record is silent: every guard is green while the store still calls
   // the build `unknown` (0.25.2).
+  // The npm root tarball deliberately excludes packages/ (it must carry only
+  // one dsh manifest), so the panel-only manifest is an available extra there.
+  const declaredManifestFiles = [join(repoRoot, 'package.json')];
+  const panelManifestFile = join(repoRoot, 'packages', 'molbio-panel', 'package.json');
+  const hasPanelManifest = existsSync(panelManifestFile);
+  if (hasPanelManifest) declaredManifestFiles.push(panelManifestFile);
   const declaredProblems = compatibilityProblems(
-    [
-      JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8')),
-      JSON.parse(await readFile(join(repoRoot, 'packages', 'molbio-panel', 'package.json'), 'utf8')),
-    ],
+    await Promise.all(declaredManifestFiles.map(async (file) => JSON.parse(await readFile(file, 'utf8')))),
     version,
   );
+  if (!hasPanelManifest) console.log('note    packages/molbio-panel is not in this tarball; its manifest declaration was skipped');
   console.log(`composition: ${composition}`);
 
   const rows = flattenRows(presetPlugins(await readComposition(composition, harnessRoot)));
@@ -585,7 +589,7 @@ async function main() {
     }
     process.exit(1);
   }
-  console.log(`preset-health OK: all ${rows.length} rows load on dsh ${version}, the preset is the shipped standard plus the molbio rows, and both manifests declare that version compatible`);
+  console.log(`preset-health OK: all ${rows.length} rows load on dsh ${version}, the preset is the shipped standard plus the molbio rows, and ${hasPanelManifest ? 'both manifests declare' : 'the root manifest declares'} that version compatible`);
   console.log(`specifier OK: the preset names the package (${selfName}), so Node resolves it from the profile — no copied directory to keep in sync`);
   console.log(`order OK: ${ownOrder} collides with no shipped preset`);
 }

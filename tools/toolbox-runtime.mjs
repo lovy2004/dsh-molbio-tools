@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { MolbioInputError } from '../lib.mjs';
 import { GROUPED_PROMPT_SECTION, ON_DEMAND_PROMPT_SECTION } from '../prompt.mjs';
 import { define } from './toolkit.mjs';
+import { predictToolboxes, predictTools } from './prefetch.mjs';
 import {
   STARTER_TOOL_NAMES,
   TOOLBOXES,
@@ -21,7 +22,7 @@ import {
 } from './toolboxes.mjs';
 import { createToolEntries } from './registry.mjs';
 
-const RESUME_NOTICE = 'This resumed session starts with only the starter molbio tools; previously loaded toolboxes are not active. Call molbio_toolbox to load any toolbox you need.';
+const RESUME_NOTICE = 'This resumed session starts from its initial molbio visibility; previously loaded toolboxes are not active. Call molbio_toolbox to load any toolbox you need.';
 
 const LOADER_DESCRIPTION = 'Load a molecular-biology toolbox by id when the molbio_* tool you need is not in your current tool list. The guidance catalog lists every toolbox id, title and purpose. Loading adds that toolbox for this agent from the next model step — never the same response — and loads are cumulative until the agent ends. Any unknown id rejects the whole call with the valid ids. Example: {"toolboxes":["protein"]}.';
 
@@ -70,7 +71,7 @@ export function applyEagerGrouped(ctx) {
  * per-toolbox guidance, the loader tool, and the per-agent visibility masks.
  *
  * @param ctx the plugin context (agent-scoped scope of this preset).
- * @param {{toolLoading: 'eager'|'on-demand', initialToolboxes: string[]}} settings
+ * @param {{toolLoading: 'eager'|'on-demand', initialToolboxes: string[], prefetchMode: 'off'|'rule'|'tools'}} settings
  */
 export function applyOnDemand(ctx, settings) {
   ctx.systemPrompt.section({
@@ -103,9 +104,9 @@ export function applyOnDemand(ctx, settings) {
 
   // One guidance object per toolbox, shared verbatim by every member: DSH keeps
   // the last registration's definition for a shared section, so a per-tool
-  // closure would be a subtle divergence.  text(visibleNames) is empty until
-  // the whole group is visible — a partially visible starter group must never
-  // advertise a tool that its agent cannot call.
+  // closure would be a subtle divergence.  text(visibleNames) filters each topic
+  // line and member list to the tools currently visible — a partially visible
+  // starter group must never advertise a tool that its agent cannot call.
   TOOLBOXES.forEach((box, index) => {
     const guidance = groupGuidance(box, membersByToolbox.get(box.id).map((definition) => definition.name), index + 1);
     for (const definition of membersByToolbox.get(box.id)) definition.guidance = guidance;
@@ -133,12 +134,62 @@ export function applyOnDemand(ctx, settings) {
     if (hidden.length > 0) state.mask = agent.ctx.tools.restrict({ deny: hidden });
   }
 
+  /** Reveal the requested groups for one agent; no loader call or message. */
+  function revealToolboxes(agent, state, ids) {
+    const fresh = [...new Set(ids)].filter((id) => !state.loaded.has(id));
+    if (fresh.length === 0) return [];
+    const previousVisible = state.visible;
+    const previousLoaded = new Set(state.loaded);
+    const nextVisible = new Set(state.visible);
+    for (const id of fresh) for (const definition of membersByToolbox.get(id)) nextVisible.add(definition.name);
+    state.visible = nextVisible;
+    for (const id of fresh) state.loaded.add(id);
+    try {
+      refreshMask(agent, state);
+    } catch (error) {
+      state.visible = previousVisible;
+      state.loaded = previousLoaded;
+      try { refreshMask(agent, state); } catch { /* keep the original error */ }
+      throw error;
+    }
+    return fresh;
+  }
+
+  /** Reveal concrete tools for one agent without pretending the whole group is loaded. */
+  function revealToolNames(agent, state, names) {
+    const fresh = [...new Set(names)].filter((name) => allNameSet.has(name) && !state.visible.has(name));
+    if (fresh.length === 0) return [];
+    const previousVisible = state.visible;
+    const nextVisible = new Set(state.visible);
+    for (const name of fresh) nextVisible.add(name);
+    state.visible = nextVisible;
+    try {
+      refreshMask(agent, state);
+    } catch (error) {
+      state.visible = previousVisible;
+      try { refreshMask(agent, state); } catch { /* keep the original error */ }
+      throw error;
+    }
+    return fresh;
+  }
+
+  /** Direct user messages still waiting in the agent's durable inbox. */
+  function pendingInboxMessages(agent) {
+    const inbox = agent?.inbox;
+    if (inbox === undefined || inbox === null) return [];
+    return [...(inbox.nextStep ?? []), ...(inbox.nextTurn ?? [])];
+  }
+
   function attach(agent, announce) {
     const existing = states.get(agent);
     if (existing !== undefined) return existing;
     const state = { visible: new Set(initialVisible), loaded: new Set(initialLoaded), mask: undefined };
     states.set(agent, state);
     refreshMask(agent, state);
+    // DSH restores interrupted inbox work before it announces agent/created.
+    // Those inserted notifications arrive while no state exists, so replay the
+    // pending direct user messages here instead of losing their prefetch.
+    for (const message of pendingInboxMessages(agent)) prefetchFromMessage(agent, message);
     if (announce) {
       try {
         agent.inject(resumeMessage());
@@ -160,22 +211,7 @@ export function applyOnDemand(ctx, settings) {
     const loaded = [];
     const alreadyLoaded = [];
     for (const id of requested) (state.loaded.has(id) ? alreadyLoaded : loaded).push(id);
-    if (loaded.length > 0) {
-      const previousVisible = state.visible;
-      const previousLoaded = new Set(state.loaded);
-      const nextVisible = new Set(state.visible);
-      for (const id of loaded) for (const definition of membersByToolbox.get(id)) nextVisible.add(definition.name);
-      state.visible = nextVisible;
-      for (const id of loaded) state.loaded.add(id);
-      try {
-        refreshMask(agent, state);
-      } catch (error) {
-        state.visible = previousVisible;
-        state.loaded = previousLoaded;
-        try { refreshMask(agent, state); } catch { /* keep the original error */ }
-        throw error;
-      }
-    }
+    if (loaded.length > 0) revealToolboxes(agent, state, loaded);
     const note = loaded.length > 0
       ? 'The newly loaded tools become callable from the next model step; they are not available in this same response.'
       : 'No change: these toolboxes were already loaded.';
@@ -246,11 +282,46 @@ export function applyOnDemand(ctx, settings) {
     }
   }
 
+  function messageText(message) {
+    const content = message?.content;
+    if (typeof content === 'string') return content;
+    if (!Array.isArray(content)) return '';
+    return content
+      .filter((block) => block?.type === 'text' && typeof block.text === 'string')
+      .map((block) => block.text)
+      .join('\n');
+  }
+
+  // An inbox message is inserted before the next ToolStep is captured. This is
+  // the only safe point to reveal predicted boxes: agent/pre-step runs after
+  // the step's ToolStep (and therefore its tool declarations) is already fixed.
+  // A prefetched box is ordinary visible state for this agent -- no loader call
+  // or synthetic message is involved. Only direct, human-authored user
+  // messages qualify; notices, tool results and plugin contexts never do.
+  function prefetchFromMessage(agent, message) {
+    if (settings.prefetchMode !== 'rule' && settings.prefetchMode !== 'tools') return [];
+    const state = states.get(agent);
+    if (state === undefined) return [];
+    if (message?.role !== 'user' || message?.source?.kind !== 'user') return [];
+    const text = messageText(message);
+    if (text === '') return [];
+    try {
+      if (settings.prefetchMode === 'tools') return revealToolNames(agent, state, predictTools(text));
+      return revealToolboxes(agent, state, predictToolboxes(text));
+    } catch (error) {
+      try { ctx.logger?.warn?.(`molbio-toolbox: prefetch failed: ${String(error)}`); } catch { /* logger is optional */ }
+      return [];
+    }
+  }
+
   const disposers = [];
   if (typeof ctx.on === 'function') {
     disposers.push(ctx.on('agent/created', ({ agent, source }) => {
       if (!ownsAgent(agent)) return;
-      attach(agent, source !== 'startup');
+      // Ordinary DSH forks enter through createFromData() with mode:'create',
+      // which announces `source: 'startup'`. The inherited prefix is the only
+      // reliable signal that this is not a fresh conversation.
+      attach(agent, source !== 'startup' || agent?.session?.header?.isSeeded === true);
     }));
     disposers.push(ctx.on('agent/disposed', ({ agent }) => {
       const state = states.get(agent);
@@ -258,6 +329,11 @@ export function applyOnDemand(ctx, settings) {
       states.delete(agent);
       try { if (typeof state.mask === 'function') state.mask(); } catch { /* agent teardown owns it now */ }
     }));
+    if (settings.prefetchMode === 'rule' || settings.prefetchMode === 'tools') {
+      disposers.push(ctx.on('agent/inbox/inserted', ({ agent, message }) => {
+        prefetchFromMessage(agent, message);
+      }));
+    }
   }
 
   // Agents that already exist when this plugin is (re)loaded must get the mask

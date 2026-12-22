@@ -1,6 +1,6 @@
 # 版本历史与教训（History）
 
-> 更新：2026-12-19 · 当前包版本 **0.32.0**
+> 更新：2026-12-22 · 当前包版本 **1.0.0**
 
 本文记录已经发生的版本里程碑，以及反复验证过的教训。完整的逐版实现细节在
 [CHANGELOG.md](../CHANGELOG.md)；未来方向见 [roadmap.md](roadmap.md)；由事故换来的硬规则在
@@ -14,8 +14,11 @@
 
 ## 版本里程碑
 
+> **2026-12-20 基线迁移**：`molbio-lab` 的默认从 0.32.0 的 B 臂（eager+grouped）迁到 **0-starter + 精确工具预取**——`toolLoading: on-demand`、`initialToolboxes: []`、`prefetchMode: 'tools'`。这是同日真实模型结果后的产品取舍（接受 +9.0% 费用，−0.44pp 视为波动），不是旧 gate 被回写为通过；详见 [default-baseline-2026-12-20.md](default-baseline-2026-12-20.md)。下表的 0.32.0 行描述发布当时的状态。
+
 | 版本 | 交付主题 | 工具数 |
 | --- | --- | --- |
+| 1.0.0 | 2026-12-22 首个稳定版：0-starter + 精确工具预取成为默认；DSH 0.3.0-rc.4 基线与兼容声明；修 fork/resume 提示与恢复消息预取、prefetch 词边界和 tarball 自检 | 73 + loader |
 | 0.32.0 | 2026-12-19 结构重构：thin index + tools/ 领域模块、按需 toolbox（starter 14 + molbio_toolbox、MCP_SERVERS guidance）、benchmark --jobs/专用工作区、persona prefix；真实 A/B 后默认 B（eager+grouped），C on-demand 未过 gate；快照逐字节不变 | 73 + loader |
 | 0.31.1 | 2026-12-16 审计遗留技术债：统一重复 helper、`$BROWSER` argv 解析、phylo unaligned NJ、收紧无引用导出；面板 0.1.21 | 73 |
 | 0.31.0 | 路线图 #15：新增 `molbio_qpcr_curve`（荧光 Cq/4PL、熔解峰、96 孔板配液）；工具 72 → 73、benchmark 74 → 75；Computer Use 改记为宿主能力；面板 0.1.20 | 73 |

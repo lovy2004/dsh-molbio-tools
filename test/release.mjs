@@ -24,7 +24,7 @@
 
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
@@ -53,6 +53,7 @@ const ROOT = resolve(import.meta.dirname, '..');
 const manifestOf = (directory) => JSON.parse(readFileSync(join(ROOT, directory, 'package.json'), 'utf8'));
 const version = manifestOf('.').version;
 const notes = [];
+const hasPanelPackage = existsSync(join(ROOT, 'packages', 'molbio-panel', 'package.json'));
 
 // ── (1) the tag form ────────────────────────────────────────────────────────
 
@@ -128,9 +129,10 @@ const notes = [];
 
   // And the REAL manifests must satisfy it, so this file cannot pass while the
   // repository's own versions disagree with the tag it is about to cut.
-  const real = PUBLISHED_PACKAGES.map((entry) => ({ ...entry, manifest: manifestOf(entry.directory) }));
+  const realPackages = PUBLISHED_PACKAGES.filter((entry) => existsSync(join(ROOT, entry.directory, 'package.json')));
+  const real = realPackages.map((entry) => ({ ...entry, manifest: manifestOf(entry.directory) }));
   assert.deepEqual(packageVersionCheck(version, real), { ok: true, mismatches: [], missing: [] }, `the checked-in manifests must agree with v${version}`);
-  notes.push(`the real manifests agree with v${version} (${real.map((e) => `${e.name}@${e.manifest.version}`).join(', ')})`);
+  notes.push(`the real manifests agree with v${version} (${real.map((e) => `${e.name}@${e.manifest.version}`).join(', ')}${hasPanelPackage ? '' : '; panel package absent from this tarball'})`);
 }
 
 // ── (4) the CHANGELOG section is found, and is exactly one version's ────────
@@ -201,23 +203,27 @@ const notes = [];
 // ── (6) the manifest fields a profile needs ─────────────────────────────────
 
 {
-  const panel = manifestOf('packages/molbio-panel');
-  assert.deepEqual(clientManifestProblems('dsh-molbio-panel', panel), [], 'the real panel manifest is publishable');
+  if (hasPanelPackage) {
+    const panel = manifestOf('packages/molbio-panel');
+    assert.deepEqual(clientManifestProblems('dsh-molbio-panel', panel), [], 'the real panel manifest is publishable');
 
-  const without = (mutate) => {
-    const copy = JSON.parse(JSON.stringify(panel));
-    mutate(copy);
-    return clientManifestProblems('dsh-molbio-panel', copy);
-  };
-  assert.match(without((m) => { m.dsh.client.platform = 'node'; }).join('\n'), /platform is "node" rather than "web"/);
-  assert.match(without((m) => { delete m.exports['./client']; }).join('\n'), /exports\["\.\/client"\]\.default is missing/);
-  assert.match(without((m) => { delete m.dsh.bundle; }).join('\n'), /dsh\.bundle\.patch is missing/);
+    const without = (mutate) => {
+      const copy = JSON.parse(JSON.stringify(panel));
+      mutate(copy);
+      return clientManifestProblems('dsh-molbio-panel', copy);
+    };
+    assert.match(without((m) => { m.dsh.client.platform = 'node'; }).join('\n'), /platform is "node" rather than "web"/);
+    assert.match(without((m) => { delete m.exports['./client']; }).join('\n'), /exports\["\.\/client"\]\.default is missing/);
+    assert.match(without((m) => { delete m.dsh.bundle; }).join('\n'), /dsh\.bundle\.patch is missing/);
+    notes.push('the client-half manifest fields are required, with the real panel manifest as the positive control');
+  } else {
+    notes.push('EXCEPT the panel manifest checks could NOT run: packages/molbio-panel is not in this npm tarball');
+  }
   assert.match(clientManifestProblems('ghost', {}).join('\n'), /platform is undefined/, 'an empty manifest is reported, not crashed on');
   // The publish mechanism assumes the root is NOT a workspace; if one is added,
   // `npm publish` from the panel directory would publish the root package again.
   assert.deepEqual(workspacePublishProblem(manifestOf('.')), [], 'the real root manifest is not a workspace');
   assert.match(workspacePublishProblem({ workspaces: ['packages/*'] }).join('\n'), /declares `workspaces`/);
-  notes.push('the client-half manifest fields are required, with the real panel manifest as the positive control');
 }
 
 // ── (7) the registry states, and the first-release case ─────────────────────
@@ -318,7 +324,8 @@ const notes = [];
   // produces it; this is off by default because it needs a subprocess.
   if (process.env.MOLBIO_RELEASE_TARBALL !== undefined) {
     const real = readFileSync(process.env.MOLBIO_RELEASE_TARBALL);
-    const committed = readFileSync(join(ROOT, 'packages', 'molbio-panel', 'lib', 'client.js'), 'utf8').replace(/\r\n/g, '\n');
+    const artifactPath = hasPanelPackage ? join(ROOT, 'packages', 'molbio-panel', 'lib', 'client.js') : join(ROOT, 'lib', 'client.js');
+    const committed = readFileSync(artifactPath, 'utf8').replace(/\r\n/g, '\n');
     assert.equal(
       clientArtifactFromTarball(new Uint8Array(real)),
       committed,

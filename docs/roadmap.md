@@ -1,6 +1,6 @@
 # 路线图（Roadmap）
 
-> 更新：2026-12-19 · 当前包版本 **0.32.0** · DSH 基线 **0.3.0-rc.2**
+> 更新：2026-12-22 · 当前包版本 **1.0.0** · DSH 基线 **0.3.0-rc.4**
 
 本文只回答“接下来做什么”。已经完成的版本、事故与教训见 [history.md](history.md) 和
 [CHANGELOG.md](../CHANGELOG.md)；候选能力的评分依据、外部来源与不可行原因见
@@ -11,9 +11,12 @@
 
 ## 1. 当前状态
 
-- **版本与接口**：根包 `dsh-molbio-tools` 0.32.0（73 个 `molbio_*` 工具 + on-demand `molbio_toolbox` loader，零运行时依赖）；
-  `dsh-molbio-panel` 独立版本线 0.1.21。`engines.dsh` 覆盖 0.3.0-rc.1 与 0.3.0-rc.2，CI pin 到 rc.2。
-- **基线**：DSH 0.3.0-rc.2（桌面运行时 Electron 44.11.5 / Node 24.22.3）。
+- **版本与接口**：根包 `dsh-molbio-tools` 1.0.0（73 个 `molbio_*` 工具 + on-demand `molbio_toolbox` loader，零运行时依赖）；
+  `dsh-molbio-panel` 独立版本线 0.1.21。`engines.dsh` 覆盖 0.3.0-rc.1 至 0.3.0-rc.4，CI pin 到 rc.4。
+- **DSH 基线**：0.3.0-rc.4（桌面运行时 Electron 44.11.5 / Node 24.22.3）。
+- **默认架构（2026-12-20 起）**：`molbio-lab` 使用 0-starter + 精确工具预取——`toolLoading: on-demand`、
+  `initialToolboxes: []`、`guidanceMode: grouped`、`prefetchMode: 'tools'`。见
+  [default-baseline-2026-12-20.md](default-baseline-2026-12-20.md)。
 - **分发**：根包带工具与面板；面板专用包只带浏览器半，供共享 Web profile 使用。
   73 个工具只在 “Molecular Biology Lab” 专属模式里出现，由 bundle 的惰性宿主锚点发现客户端产物。
 - **测试门禁**：`npm test` 覆盖插件（smoke）、渲染/光栅化、客户端、DSH 契约、preset 漂移、
@@ -21,7 +24,8 @@
 - **Computer Use 是宿主能力**：DSH 0.3.0-rc.1+ 在“插件 → 内置插件配置”里提供“自动电脑操作”（默认关闭、按 profile 保存）；开启后标准类（非 PTC）预设的 Agent 得到宿主的 `cua_run_code`。本包不注册 provider、不新增 `molbio_*` 工具，也不把 GUI 操作当确定性计算或文件写入路径。
 - **benchmark**：75 题覆盖 73/73 个工具、14 道 core 题；真实模型评测按需运行，不进入 `npm test` 或 CI。
 - **最近交付**：
-  - 0.32.0：结构重构 — thin index + `tools/` 领域模块、on-demand 按需工具箱（starter 14 + `molbio_toolbox`，`MCP_SERVERS` guidance）、benchmark `--jobs` + `benchmark/.workspace`、persona prefix。真实 A/B 后默认是 **B**（eager + grouped guidance）；C（on-demand）未过 gate，见 [ab-on-demand-2026-12-19.md](ab-on-demand-2026-12-19.md)。注册快照逐字节不变。
+  - 1.0.0：首个稳定版 — 0-starter + 精确工具预取成为默认、DSH 0.3.0-rc.4 基线与兼容声明；修 fork/resume 可见性提示与预取、prefetch 词边界和 tarball 自检。
+  - 0.32.0：结构重构 — thin index + `tools/` 领域模块、on-demand 按需工具箱（starter 14 + `molbio_toolbox`，`MCP_SERVERS` guidance）、benchmark `--jobs` + `benchmark/.workspace`、persona prefix。当时真实 A/B 后默认是 **B**（eager + grouped guidance）；C（on-demand）未过 gate，见 [ab-on-demand-2026-12-19.md](ab-on-demand-2026-12-19.md)。注册快照逐字节不变。
   - 0.31.1：2026-12-16 审计遗留技术债收尾（73 工具、75 题、面板 0.1.21）：统一重复 helper、`$BROWSER` argv、phylo 的 unaligned NJ、清理无引用导出。
   - 0.31.0：路线图 #15 — `molbio_qpcr_curve`：扩充原始荧光 Cq（阈值/二阶导数）、4PL 拟合、熔解峰识别和 96 孔板配液/布局；工具 72 → 73，benchmark 74 → 75。
   - 0.30.0：2026-12-15 全面审计的修复版（72 工具、74 题不变；面板 0.1.19）：Windows auto-view 命令注入、双向/环状酶切、环状 Sanger 对齐、TaqMan/引物数值、发布 preflight 与工作流、解析/绘图/资源上限等。详见 [CHANGELOG.md](../CHANGELOG.md)。
@@ -56,8 +60,8 @@
 
 ### 按需工具箱的缓存优化（暂缓，2026-12-19）
 
-**状态**：0.32.0 默认是 **B**（eager + grouped guidance，73 工具全可见）；on-demand 保留为
-`toolLoading: on-demand` 可选，未过 gate。post-gating C 真实 A/B（full 75×3）：218/225（96.9%）、
+**旧状态（2026-12-20 前）**：0.32.0 当时默认是 **B**（eager + grouped guidance，73 工具全可见）；
+on-demand 当时保留为 `toolLoading: on-demand` 可选，未过 gate。post-gating C 真实 A/B（full 75×3）：218/225（96.9%）、
 平均 3.49 步；重评的 A 是 223/225、2.40 步。C cacheRead 占比 92.94% vs A 98.86%。
 
 逐 step 看：step1 93.6% → step2 **82.6%** → step3 95.8% → step5 98.4%。前缀缓存没有坏；
@@ -84,9 +88,29 @@
 总费用（0.02 / 1 / 4 元每 M：C ¥3.86 vs A ¥2.81）、每步命中率与 load 次数。
 把 load 的新增 miss 全部消掉，C 也仅约 ¥2.86（输出更贵），所以还要同时压 steps/output。
 
-**下一轮**：C variant（每次只改上表一项）对比重评的 A/B，full 75 × ≥3 重复；gate 沿用
-（成功率不降、平均步数 +≤1、初始可见 ≤30,000、无泄漏、73 工具可达）。过 gate 才把 preset 从 B
-切到 on-demand（B 永远保留为回滚）。详见 [ab-on-demand-2026-12-19.md](ab-on-demand-2026-12-19.md)。
+**2026-12-20 进展**：首轮预取已接入 on-demand 的 opt-in `prefetchMode: 'rule'`（默认 off）；同日 full
+75×3 实测 C2 **220/225、2.48 步、¥2.87**（loader 调用 181→10），仍低于 B 的 222/225、2.22 步、
+¥2.46；且预取后首轮 53/75 题超过旧 30,000 字符预算。**按原 gate 当时尚不升默认（B 保持）**。
+离线回放见 [prefetch-replay-2026-12-20.md](prefetch-replay-2026-12-20.md)，真实模型实验见
+[ab-prefetch-2026-12-20.md](ab-prefetch-2026-12-20.md)。
+
+**同日工具级 / 0-starter 回放与真实模型**：`scoreTools` / `predictTools`（73 工具，中英文 cues）已接入
+opt-in `prefetchMode: 'tools'`；配 `initialToolboxes: []` 即 0-starter。离线 top-2 覆盖 73/73 个
+expect_tools 集合，0-starter 首轮声明均值 **3,451**、最大 **7,466**、0/75 超 30,000。随后真实 full 75×3：
+**ST（starter + tools）221/225、2.453 步、19 loader、¥2.9538；ZT（0-starter + tools）221/225、
+2.324 步、36 loader、¥2.6796**。同日 B 为 222/225、2.222 步、¥2.4589，因此**当时仍未过成功率 gate，
+B 保持默认**。见 [prefetch-tools-replay-2026-12-20.md](prefetch-tools-replay-2026-12-20.md) 与
+[ab-tools-2026-12-20.md](ab-tools-2026-12-20.md)。
+
+**默认基线迁移（2026-12-20 晚）**：用户接受 +9.0% 费用并把 −0.44pp 视为波动，决定把 `molbio-lab`
+默认改为 0-starter + `prefetchMode: 'tools'`（`initialToolboxes: []`）。失败归因确认 8 个失败中无
+预取漏召/工具选错；详见 [default-baseline-2026-12-20.md](default-baseline-2026-12-20.md) 与
+[ab-tools-failure-analysis-2026-12-20.md](ab-tools-failure-analysis-2026-12-20.md)。这是产品取舍，
+旧 gate 的成功率点估计仍为 FAIL，不回写为通过；旧 B、C2 保留为回滚。
+
+**后续**：以 0-starter+tools 为默认基线继续；先按已定位的判分误伤（`present` 后 final、
+`restraint-clarify` 正则、`crispr-cas13` 断言）统一口径，再做下一轮 full 75×3 对比。
+[ab-on-demand-2026-12-19.md](ab-on-demand-2026-12-19.md) 的旧 gate 文本仅作历史记录。
 
 ## 3. 已知限制与技术债
 

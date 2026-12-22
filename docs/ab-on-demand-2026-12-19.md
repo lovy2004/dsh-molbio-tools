@@ -2,7 +2,11 @@
 
 > 状态：**实验完成；C（on-demand）未过验收门槛，不设为默认。** molbio-lab 的默认从 C 改为 B
 > （eager，全 73 工具可见，Route-by-question 拆为 `MCP_SERVERS` 组级 guidance）。
+> **后续（2026-12-20 晚）**：默认已改到 0-starter + 精确工具预取；本报告保留当时的三臂结果和旧 gate 判定。
+> 见 [default-baseline-2026-12-20.md](default-baseline-2026-12-20.md)。
 > 聚合结果见 [ab-on-demand-2026-12-19.json](ab-on-demand-2026-12-19.json)。
+> 下表是**首轮**结果（当时 C 的 guidance 只在整组可见时渲染）；修判分并按可见工具名过滤 guidance
+> 后的复评见本文「后续复评」。
 
 ## 结论
 

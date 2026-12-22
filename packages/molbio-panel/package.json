@@ -36,7 +36,9 @@
         "0.2.2-rc.5": "unknown",
         "0.2.3-alpha.2": "unknown",
         "0.3.0-rc.1": "compatible",
-        "0.3.0-rc.2": "compatible"
+        "0.3.0-rc.2": "compatible",
+        "0.3.0-rc.3": "unknown",
+        "0.3.0-rc.4": "compatible"
       }
     },
     "bundle": {

@@ -39,7 +39,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { benchmarkProfileRows, resolveDisabled, SKIPPED_ROWS } from '../benchmark/profile.mjs';
-import { findHarnessRoot, readComposition } from '../benchmark/harness.mjs';
+import { findHarnessRoot, loaderYaml, readComposition } from '../benchmark/harness.mjs';
 import { presetPlugins } from './preset-rows.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -86,11 +86,31 @@ async function main() {
     process.exit(2);
   }
 
+  try {
+    const { dump } = await loaderYaml(harnessRoot);
+    const probe = dump([{ id: 'probe' }]);
+    if (typeof probe !== 'string' || !probe.includes('id: probe')) failures.push('loaderYaml dump did not round-trip a probe entry');
+  } catch (error) {
+    failures.push(`loaderYaml dump is not available on this harness: ${String(error)}`);
+  }
+
   const document = await readComposition(PRESET, harnessRoot);
   const presetRows = presetPlugins(document);
   if (presetRows.length === 0) {
     console.error(`benchmark-profile FAILED: ${PRESET} declares no rows — the guard would pass vacuously`);
     process.exit(1);
+  }
+
+  // The shipped baseline: initial visibility is the loader only; concrete tools
+  // are prefetched from the user message. Changing this is a project-level
+  // decision (see docs/ab-tools-2026-12-20.md and the default-baseline record).
+  const defaultConfig = presetRows.find((row) => row?.id === 'tool-molbio')?.config;
+  if (defaultConfig?.toolLoading !== 'on-demand'
+    || defaultConfig?.guidanceMode !== 'grouped'
+    || defaultConfig?.prefetchMode !== 'tools'
+    || !Array.isArray(defaultConfig?.initialToolboxes)
+    || defaultConfig.initialToolboxes.length !== 0) {
+    failures.push(`tool-molbio must default to 0-starter + prefetchMode tools; got ${JSON.stringify(defaultConfig)}`);
   }
 
   const { kept, skipped } = benchmarkProfileRows(presetRows);

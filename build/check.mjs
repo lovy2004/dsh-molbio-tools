@@ -58,6 +58,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const strict = process.argv.includes('--strict');
 const withSuites = process.argv.includes('--suites');
 const selfTestOnly = process.argv.includes('--self-test');
+// The npm tarball deliberately excludes packages/ (a second DSH manifest in
+// one tarball is ambiguous). Repository-only panel checks must report that they
+// were skipped there instead of crashing on a missing file.
+const hasPanelPackage = existsSync(join(ROOT, 'packages', 'molbio-panel', 'package.json'));
 
 const read = (relative) => readFileSync(join(ROOT, relative), 'utf8');
 const normalize = (text) => text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
@@ -211,9 +215,11 @@ export async function runCoreChecks() {
   const tools = toolNamesOf(pluginSourceText());
 
   // 1. tool count vs every document that states it
-  const toolProblems = countMismatches(toolClaims, read, tools.length);
+  const activeToolClaims = hasPanelPackage ? toolClaims : toolClaims.filter((claim) => !claim.file.startsWith('packages/molbio-panel/'));
+  const skippedClaims = toolClaims.length - activeToolClaims.length;
+  const toolProblems = countMismatches(activeToolClaims, read, tools.length);
   record('工具数 / 文档计数', toolProblems.length === 0 ? 'ok' : 'fail',
-    toolProblems.length === 0 ? `${tools.length} tools; ${toolClaims.length} claims match`
+    toolProblems.length === 0 ? `${tools.length} tools; ${activeToolClaims.length} claims match${skippedClaims > 0 ? ` (${skippedClaims} panel-only claim(s) skipped: no packages/molbio-panel)` : ''}`
       : toolProblems.map((p) => `${p.file} ${p.label}: ${p.found.join('/')} (expected ${p.expected})`).join('; '),
     'docs 里的数字必须与 index.mjs 注册的工具数一致；改工具数就同步这 9 处。');
 
@@ -248,7 +254,7 @@ export async function runCoreChecks() {
   // 3. committed artifacts vs sources
   const artifacts = [];
   const generator = await createGenerator({ entry: join(ROOT, 'build', 'client-entry.mjs'), baseDir: ROOT });
-  for (const targetRoot of [ROOT, join(ROOT, 'packages', 'molbio-panel')]) {
+  for (const targetRoot of [ROOT, ...(hasPanelPackage ? [join(ROOT, 'packages', 'molbio-panel')] : [])]) {
     const manifest = JSON.parse(readFileSync(join(targetRoot, 'package.json'), 'utf8'));
     const clientRel = typeof manifest.exports?.['./client'] === 'string'
       ? manifest.exports['./client']
@@ -285,12 +291,12 @@ export async function runCoreChecks() {
 
   // 4. version + CHANGELOG
   const manifest = JSON.parse(read('package.json'));
-  const panel = JSON.parse(read('packages/molbio-panel/package.json'));
+  const panel = hasPanelPackage ? JSON.parse(read('packages/molbio-panel/package.json')) : undefined;
   const section = changelogSection(read('CHANGELOG.md'), manifest.version);
-  const panelProblem = versionShapeProblem(panel.version);
+  const panelProblem = panel === undefined ? undefined : versionShapeProblem(panel.version);
   const versionOk = section.found && panelProblem === undefined;
   record('版本与 CHANGELOG', versionOk ? 'ok' : 'fail',
-    versionOk ? `${manifest.version} has a CHANGELOG section; panel ${panel.version}`
+    versionOk ? `${manifest.version} has a CHANGELOG section${panel === undefined ? '; panel-only package not in this tarball' : `; panel ${panel.version}`}`
       : [!section.found ? `CHANGELOG has no section for ${manifest.version}` : '',
         panelProblem ? `panel version: ${panelProblem}` : ''].filter(Boolean).join('; '),
     '改版本号必须同时写 CHANGELOG 该版本段落；面板版本必须是 x.y.z。');

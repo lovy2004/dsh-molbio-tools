@@ -274,8 +274,10 @@ check('an order collision with a shipped preset is caught, a free number is not'
 check('a manifest that does not declare the installed harness is caught', () => {
   const version = JSON.parse(readFileSync(join(harnessRoot, 'package.json'), 'utf8')).version;
   const real = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
-  const panel = JSON.parse(readFileSync(join(repoRoot, 'packages', 'molbio-panel', 'package.json'), 'utf8'));
-  assert.deepEqual(compatibilityProblems([real, panel], version), [], 'the shipped manifests declare the harness under test');
+  const panelPath = join(repoRoot, 'packages', 'molbio-panel', 'package.json');
+  const shipped = [real];
+  if (existsSync(panelPath)) shipped.push(JSON.parse(readFileSync(panelPath, 'utf8')));
+  assert.deepEqual(compatibilityProblems(shipped, version), [], 'the shipped manifest(s) declare the harness under test');
   const absent = JSON.parse(JSON.stringify(real));
   delete absent.dsh.compatibility.dshReleases[version];
   assert.match(compatibilityProblems([absent], version).join('\n'), /declares dsh \S+ as absent/);
@@ -287,10 +289,14 @@ check('a manifest that downgrades the installed harness to unknown is caught', (
   const downgraded = JSON.parse(JSON.stringify(real));
   downgraded.dsh.compatibility.dshReleases[version] = 'unknown';
   assert.match(compatibilityProblems([downgraded], version).join('\n'), /as "unknown"/);
-  // A manifest from another package (the panel) is checked independently.
-  const panel = JSON.parse(readFileSync(join(repoRoot, 'packages', 'molbio-panel', 'package.json'), 'utf8'));
-  panel.dsh.compatibility.dshReleases[version] = 'compatible';
-  assert.deepEqual(compatibilityProblems([panel], version), []);
+  // A manifest from another package (the panel) is checked independently when
+  // the repository copy is present; a root npm tarball intentionally omits it.
+  const panelPath = join(repoRoot, 'packages', 'molbio-panel', 'package.json');
+  if (existsSync(panelPath)) {
+    const panel = JSON.parse(readFileSync(panelPath, 'utf8'));
+    panel.dsh.compatibility.dshReleases[version] = 'compatible';
+    assert.deepEqual(compatibilityProblems([panel], version), []);
+  }
 });
 
 console.log('');

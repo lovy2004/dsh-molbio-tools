@@ -150,10 +150,11 @@ console.log(`prompt audit: 5 properties hold; ${mutations.length} mutations caug
 // ── the on-demand surface: the global section PLUS every group's guidance ───
 //
 // In on-demand mode the Route text is no longer in the global section: it lives
-// on each toolbox's shared guidance, which DSH renders only while the group is
-// visible. The audit therefore runs over the union of the global section and
-// the fully-visible group guidance texts — one document that must still name
-// all 74 registered tools (73 domain tools + molbio_toolbox).
+// on each toolbox's shared guidance, which DSH filters by the visible tool
+// names. The audit therefore runs over the union of the global section and the
+// full-group guidance texts (partial-visibility filtering is tested in
+// test/toolboxes.mjs) — one document that must still name all 74 registered
+// tools (73 domain tools + molbio_toolbox).
 
 const odRegistered = [];
 const odSections = [];

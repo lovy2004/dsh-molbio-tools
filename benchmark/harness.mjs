@@ -130,9 +130,11 @@ export async function loaderYaml(harnessRoot) {
   // round-trips as `{ __jsExpr }`. Reading without the tag turns an expression
   // into a plain string; writing without it cannot put the tag back — and the
   // profile patch carries `disabled: !!js ...` rows, so BOTH halves are needed.
-  const dump = entryListSchema === undefined
-    ? () => { throw new Error('benchmark: this harness exposes no entryListSchema to serialize a profile patch with'); }
-    : (document) => yaml.dump(document, { schema: entryListSchema, noRefs: true, lineWidth: -1 });
+  const dump = typeof include.stringifyEntryYaml === 'function'
+    ? (document) => include.stringifyEntryYaml(document, { lineWidth: -1 })
+    : entryListSchema === undefined
+      ? () => { throw new Error('benchmark: this harness exposes neither stringifyEntryYaml nor entryListSchema to serialize a profile patch with'); }
+      : (document) => yaml.dump(document, { schema: entryListSchema, noRefs: true, lineWidth: -1 });
   if (typeof include.parseEntryYaml === 'function') {
     return { parse: include.parseEntryYaml, dump, describe: 'yaml@2 (Include.parseEntryYaml)' };
   }

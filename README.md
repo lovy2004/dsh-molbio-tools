@@ -146,25 +146,41 @@ dsh plugin --profile <profile> add dsh-molbio-panel
 
 ### 按需工具箱（molbio_toolbox）
 
-**2026-12-19 的真实模型三臂 A/B 后，`molbio-lab` 的默认是 B 臂：73 个工具始终可见（eager）+ 组级
-guidance（`MCP_SERVERS`）。** C 臂（on-demand）在 full 75×3 上成功率 98.7%→94.7%、平均步数 2.40→3.80，
-未过「成功率不降 / 平均步数增量 ≤1」门槛，**不作为默认**；完整结果与门槛判定见
-[docs/ab-on-demand-2026-12-19.md](docs/ab-on-demand-2026-12-19.md)。`guidanceMode: legacy` 一键回到 A 臂的旧提示段。
+**当前默认（2026-12-20 起）是 0-starter + 精确工具预取。** `molbio-lab` 的 `tool-molbio` 配置为
+`toolLoading: on-demand` + `initialToolboxes: []` + `guidanceMode: grouped` + `prefetchMode: 'tools'`：
+初始只有 `molbio_toolbox`（loader，668 字符）；直接用户消息进入 inbox 后、下一步 ToolStep 被捕获前，
+`predictTools` 取 top-2 具体工具加入可见集（不把整组标成 loaded），未命中仍可调用 loader。full 75×3
+真实模型结果是 **221/225、平均 2.32 步、36 次 loader、¥2.68**；相对旧 B（222/225、2.22 步、¥2.46）
+接受 −0.44pp（CI 含 0）和 +9% 费用。决定与回滚见
+[docs/default-baseline-2026-12-20.md](docs/default-baseline-2026-12-20.md)，失败归因见
+[docs/ab-tools-failure-analysis-2026-12-20.md](docs/ab-tools-failure-analysis-2026-12-20.md)。
 
-on-demand 仍是完整可选能力：`toolLoading: on-demand` 时只常驻 14 个 starter 工具（benchmark core 样本）
-加 `molbio_toolbox` 加载器；其余工具在所属工具箱被加载前，其 description、parameters schema 与 guidance
-都不进入模型上下文。
+这是按原 gate 点估计失败后作出的产品取舍，不是“旧 gate 已通过”。2026-12-19 三臂 A/B 曾把
+B 设为默认、C 未过 gate；2026-12-20 的 C2（on-demand + `prefetchMode:'rule'`）为 220/225、2.48 步、
+¥2.87，随后 starter+工具与 0-starter+工具各 221/225。完整历史见
+[docs/ab-on-demand-2026-12-19.md](docs/ab-on-demand-2026-12-19.md) 与
+[docs/ab-prefetch-2026-12-20.md](docs/ab-prefetch-2026-12-20.md)。
 
-- 加载器自己的 guidance 就是目录：10 个 toolbox 的 id、标题、一句话用途与工具数。调用
-  `molbio_toolbox({"toolboxes": ["protein"]})` 加载一组；**下一次模型步骤起**才可调用该组工具
-  （同一响应里紧接着调用会 UNKNOWN_TOOL）。加载**累积**、到该 Agent 结束；同组重复加载幂等；
-  任一 id 无效则整次失败。
-- 组级 Route-by-question guidance 只在**整组可见**时渲染（`text(visibleNames)`）；组内所有工具
-  共享同一份 guidance 对象，`order` 用 DSH 的 `MCP_SERVERS`（3100）。
-- 恢复 / fork 从 starter 重新开始（不继承已加载组），并注入一条重载提示；加载只影响调用方 Agent。
-- **配置**：`toolLoading: eager | on-demand`（默认 eager），`guidanceMode: legacy | grouped`
-  （eager 默认 legacy；on-demand 固定 grouped），`initialToolboxes` 默认 `["starter"]`
-  （14 个 core 样本工具；也可写 toolbox id）。程序化 `apply(ctx)` 不传 config 也是 eager+legacy。
+on-demand 是当前默认路线：`molbio_toolbox` 的 guidance 就是 10 组 toolbox 目录（id、标题、一句话用途、
+工具数）；其余工具的 description 与 parameters schema 在所属 toolbox 加载前不进入模型上下文。组级
+guidance 按当前可见工具名过滤：只保留至少提到一个可见工具的主题行并裁剪名单，隐藏工具名不出现，
+整组加载后恢复原文。
+
+- 加载器：`molbio_toolbox({"toolboxes": ["protein"]})` 加载一组；**下一次模型步骤起**才可调用该组工具
+  （同一响应里紧接着调用会 UNKNOWN_TOOL）。加载**累积**、到该 Agent 结束；同组重复加载幂等；任一 id
+  无效则整次失败。
+- 首轮预取：`prefetchMode: 'rule' | 'tools'`（仅 on-demand，schema 默认 off）会在直接用户消息进入 inbox、
+  下一步 ToolStep 被捕获之前提前显示。`rule` 预测最多两个 toolbox，`tools` 预测最多两个具体工具
+  （`scoreTools` / `predictTools`，73 工具）。预测错只多带 schema，仍可调用 loader 兜底；不会调用模型，
+  也不注入额外对话消息。**当前预设用 `tools`。**
+- 当前 0-starter 组合：初始只有 loader（668 字符）；具体工具只加入可见集、不把整组标为 loaded，仍可
+  由 loader 补全。旧 B 臂（`toolLoading: eager` + `guidanceMode: grouped`）、C2 与 starter+工具都保留为
+  回滚配置；`guidanceMode: legacy` 回到 A。
+- 恢复 / fork 从配置的初始可见集重新开始（当前默认为空，只有 loader；若 `initialToolboxes` 写 `starter`
+  则回到 14 个 core 样本），不继承已加载组，并注入一条重载提示；加载只影响调用方 Agent。
+- **配置**：`toolLoading: eager | on-demand`、`guidanceMode: legacy | grouped`、`initialToolboxes`、
+  `prefetchMode: off | rule | tools`。当前 `molbio-lab` 预设设 `on-demand` + `[]` + `grouped` + `tools`；
+  schema 的 bare `validateConfig`/`apply(ctx)` 无参默认仍是 eager+legacy+off（兼容路径）。
 
 ### 1. 序列分析与酶切（11）
 

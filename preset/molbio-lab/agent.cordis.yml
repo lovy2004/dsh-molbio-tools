@@ -44,7 +44,7 @@
 # This row list is a COPY of the DSH-shipped `standard` preset with TWO
 # intentional differences: the `persona` prefix is molecular-biology-specific
 # (the only allowed config deviation; every other key still equals upstream) and
-# the trailing `tool-molbio` row carries the molbio-lab toolbox config (2026-12-19 A/B: default eager + grouped guidance; on-demand opt-in). Everything
+# the trailing `tool-molbio` row carries the molbio-lab toolbox config (since 2026-12-20: default on-demand with initialToolboxes [] + prefetchMode tools, the 0-starter concrete-tool baseline). Everything
 # else — every row, every config key, in upstream's ORDER — is upstream's
 # `config.plugins:` block, de-indented by ten spaces. This release's upstream
 # list carries no comments of its own, so none appear below; provenance and the
@@ -54,12 +54,12 @@
 # assistant powered by the {{model}} model." `test/preset-health.mjs` allows ONLY
 # this exact prefix; a suffix or any other config change is still drift.
 #
-# Baseline: the `standard` preset of dsh 0.3.0-rc.2 (the installed desktop
+# Baseline: the `standard` preset of dsh 0.3.0-rc.4 (the installed desktop
 # runtime, `resources/app.asar` →
 # `dsh/node_modules/@deepseek-ai/dsh-web-app/presets/standard.patch.yml`,
 # 7247 B, sha256 c218f397…; rows live under the `preset-standard` row's
-# `config.plugins:`). 0.3.0-rc.2 keeps the rc.1 preset rows and file bytes
-# unchanged, so no row was touched for this baseline. 0.3.0-rc.1 differs from
+# `config.plugins:`). The 0.3.0-rc.4 standard file is byte-identical to the
+# rc.1/rc.2 rows, so no row was touched for this baseline. 0.3.0-rc.1 differs from
 # 0.2.3-alpha.2 in exactly two rows, both absorbed verbatim below: `tool-office`
 # (`@deepseek-ai/dsh-tool-office`) became `tool-document`
 # (`@deepseek-ai/dsh-tool-document`, whose tools are `document_render` /
@@ -75,7 +75,7 @@
 #
 # The preset's `order` moved 5 → 6 in the 0.3.0-rc.1 bump: that release ships
 # five presets (standard=1, chat=2, ptc=3, minimal=4, cordis=5) and the registry
-# sorts by `order`, so 5 would have tied with `cordis`. 0.3.0-rc.2 ships the
+# sorts by `order`, so 5 would have tied with `cordis`. 0.3.0-rc.4 ships the
 # same five, so 6 remains collision-free. `order` is hard-coded
 # in `build/preset-patch.mjs`.
 #
@@ -263,9 +263,12 @@
 # relative file URL, which a resolved package name does not have.
 - id: tool-molbio
   name: 'dsh-molbio-tools'
-  # 2026-12-19 three-arm A/B: C (on-demand) failed the success-rate / steps gate.
-  # Default is B: all 73 tools visible (eager) with grouped guidance at MCP_SERVERS.
-  # `guidanceMode: legacy` reverts to A; `toolLoading: on-demand` opts back into C.
+  # 2026-12-20 default: 0-starter + concrete-tool prefetch. Only molbio_toolbox is
+  # initially visible; each direct user message reveals up to two predicted tools.
+  # `toolLoading: eager` + grouped guidance is the old B arm and remains available
+  # as rollback; `guidanceMode: legacy` reverts to A.
   config:
-    toolLoading: eager
+    toolLoading: on-demand
+    initialToolboxes: []
     guidanceMode: grouped
+    prefetchMode: tools

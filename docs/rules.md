@@ -250,11 +250,28 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 该组工具必须变成未覆盖。
 
 **toolbox 不变量（0.32.0 起）**：每个 `molbio_*` 工具必须且只能属于一个 toolbox；同组所有工具
-必须共享同一份 `guidance` 对象（`order: 'MCP_SERVERS'`），`text(visibleNames)` 只在**整组可见**时
-返回 Route 文案；新工具必须先归组，再由 `test/toolboxes.mjs` 的初始预算（声明 ≤30,000 字符）与
-loader/掩码测试看守。未加载组不进入常驻预算——这正是按需工具箱的收益来源。
+必须共享同一份 `guidance` 对象（`order: 'MCP_SERVERS'`）。`text(visibleNames)` 按可见工具名渲染：
+整组可见时返回原文，部分可见时只保留至少提到一个可见工具的主题行，并把名单裁到可见成员（隐藏工具名
+不出现），没有任何可见成员时为空。新工具必须先归组，再由 `test/toolboxes.mjs` 的初始预算（声明
+≤30,000 字符）与 loader/掩码测试看守。没有可见工具的组 guidance 为空，不进入常驻预算——这正是按需
+工具箱的收益来源。
 
 出处：0.28.0 的 editing-outcome 基准题跑出 10 次调用（5×`editing_outcome` + 2×`translate` +
 1×`pwsh`），而该工具描述早已写着“不要用 translate / shell 重算”——1,067 字符单行末尾的禁令
 没有生效；同一时期 `molbio_protein_charge`、`molbio_dotplot`、`molbio_alignment_postprocess`
 三个工具从未在段落里出现。
+
+## 11. 默认基线固定为 0-starter + 精确工具预取（2026-12-20 起）
+
+`preset/molbio-lab/agent.cordis.yml` 的 `tool-molbio.config` 必须保持：`toolLoading: on-demand`、
+`initialToolboxes: []`、`guidanceMode: grouped`、`prefetchMode: 'tools'`。初始只可见 `molbio_toolbox`，
+直接用户消息进入 inbox 后、下一步 ToolStep 被捕获前按消息预取 top-2 具体工具；loader 始终可兜底。
+`test/benchmark-profile.mjs` 断言这四个字段，`benchmark/profile.mjs` 从同一 preset 生成 `molbio-bench` profile。
+
+这是 2026-12-20 的**产品取舍决定**（按 0-starter+工具真实 full75×3 的 221/225、2.32 步、36 loader、¥2.68），
+不是旧 gate 已通过：旧 B 为 222/225、2.22 步、¥2.46；团队接受 +9% 费用并把 −0.44pp 视作波动。依据见
+[default-baseline-2026-12-20.md](default-baseline-2026-12-20.md) 与
+[ab-tools-failure-analysis-2026-12-20.md](ab-tools-failure-analysis-2026-12-20.md)。后续改动先以这个基线比较；
+要改默认必须同时更新决策记录和回归断言。旧 B（eager+grouped）与 C2（on-demand + rule）保留为回滚，不是当前基线。
+程序化 `validateConfig(undefined)`/`apply(ctx)` 无 config 的 eager 兼容默认不受此规则影响（那是库层兼容路径，
+不是 `molbio-lab` 预设和 benchmark 的默认）。

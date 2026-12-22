@@ -73,7 +73,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           # The declared `engines.node` floor and the Node that DSH
-          # 0.3.0-rc.2 embeds; the publish job runs on the runtime users get.
+          # 0.3.0-rc.4 embeds; the publish job runs on the runtime users get.
           node-version: '24'
           # NO `registry-url`, deliberately. It makes setup-node write an
           # `.npmrc` with a `//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}`
@@ -143,7 +143,7 @@ jobs:
           "
 
       - name: Install the DSH baseline the guards compare against
-        run: npm install --global --no-audit --no-fund @deepseek-ai/dsh@0.3.0-rc.2
+        run: npm install --global --no-audit --no-fund @deepseek-ai/dsh@0.3.0-rc.4
 
       # Same derivation as test.yml: on a runner npm's global prefix is the Node
       # toolchain directory, and several guards resolve the harness through

@@ -33,6 +33,8 @@ node test/panel-render.mjs  # 面板组件：最小钩子宿主里跑真实组�
 node test/map-card.mjs      # 调用卡（图谱 + logo/gRNA）：跨界 meta 投影断言
 node test/client-mount.mjs  # 客户端挂载：复刻宿主侧图扫描，核对 web profile 的行与依赖
 node test/toolboxes.mjs     # on-demand 工具箱：结构、掩码、隔离、恢复提示、guidance 门控与初始预算
+node test/prefetch.mjs      # 首轮预取的本地规则预测：单测 + 75 题隐藏工具组的离线覆盖回放
+node test/prefetch-tools.mjs # 工具级预测：73 工具 top-2 覆盖 + starter 保留 / 0-starter 首轮声明预算模拟
 node test/contract.mjs      # DSH 契约：官方是否改了规则或 API
 node test/preset-health.mjs # 组合：逐行按该包自己的 Config schema 校验 preset 可挂载性
 node test/drift-probe.mjs   # 组合漂移守卫：用变异组合证明 preset-health 的比对会失败
@@ -43,7 +45,7 @@ node benchmark/run.mjs --offline # benchmark 的期望值是否仍等于工具�
 ```
 
 `npm test` 依次跑全部套件：`test:unit`（smoke、svgpng、svgio、charts、structure 与客户端四套件）、
-`prompt`、`toolboxes`、`contract`、`drift-probe`、`preset-health`、`release`、`benchmark-profile`、
+`prompt`、`toolboxes`、`prefetch`、`prefetch-tools`、`contract`、`drift-probe`、`preset-health`、`release`、`benchmark-profile`、
 `benchmark-score`、`benchmark-coverage`、`benchmark-changed`、`benchmark-jobs` 与 `bench:offline`。
 脚本用 `node --run` 串联而不是裸 `&&`——`&&` 是 npm 的 shell 语法、不是 node 的，
 在 Windows 的 cmd/PowerShell 下 `npm test` 会失败。
@@ -467,7 +469,7 @@ git status --short           # lib/client.js 与 packages/molbio-panel/lib/clien
 ### DSH 升级后：preset 组合的维护（必做）
 
 `preset/molbio-lab/agent.cordis.yml` 是官方 `standard` 预设的**行清单**副本 + 末尾一行
-`tool-molbio`（当前基线：**dsh 0.3.0-rc.2**）。它不会自动跟随 DSH 升级，因此每次升级
+`tool-molbio`（当前基线：**dsh 0.3.0-rc.4**）。它不会自动跟随 DSH 升级，因此每次升级
 DSH 后：
 
 1. 取新版的 shipped `standard`：
