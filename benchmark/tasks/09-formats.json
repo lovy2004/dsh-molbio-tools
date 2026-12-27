@@ -56,7 +56,7 @@
       "covers": [
         "molbio_phylogenetic_tree"
       ],
-      "instruction": "Build a phylogenetic tree from these four sequences with neighbour joining, and tell me the topology: which two sequences group together most closely? Give me the p-distances between them as well.\n\nACGTACGTACGTACGTACGTACGTACGTACGT\nACGTACGTACGTACGTACGTACGTACGTACGA\nTTTTGGGGCCCCAAAATTTTGGGGCCCCAAAA\nTTTTGGGGCCCCAAAATTTTGGGGCCCCAAAT",
+      "instruction": "The four sequences are in the workspace file `phylo.fa` with ids a, b, c and d. Build a phylogenetic tree with neighbour joining, and tell me the topology: which two sequences group together most closely? Give me the p-distances between them as well. Use the file path rather than retyping the sequences.",
       "timeout_ms": 300000,
       "expect_tools": [
         "molbio_phylogenetic_tree"

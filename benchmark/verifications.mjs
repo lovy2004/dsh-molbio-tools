@@ -25,6 +25,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { FIXTURES, V28_EDIT_READS, V28_EDIT_REF, NAMED_SEQUENCES, QPCR_TEMPLATE, makeTemplate, reverseComplementOf } from './sequences.mjs';
+import { sequenceFilesFor } from './sequence-fixtures.mjs';
 
 /** The committed GenBank fixture's text, read once at module scope. */
 const GENBANK_TEXT = readFileSync(
@@ -37,12 +38,6 @@ const GENBANK_TEXT = readFileSync(
 
 /** Inputs behind the v0.28.0 tasks; the same literals the task instructions carry. */
 const V28_INSULIN = 'MALWMRLLPLLALLALWGPDPAAAFVNQHLCGSHLVEALYLVCGERGFFYTPKTRREAEDLQVGQVELGGGPGAGSLQPLALEGSLQKRGIVEQCCTSICSLYQLENYCN';
-const V28_ASSEMBLY_REF = 'GCGTGGTTATAATACAAGTTGAGCATATAAGGTTTGACAGCCTCTGACGCCTGCGGCGAAGGCCCATAATGGTACCGGAAGACTTCCGCCTCGATGCATCACTCACATCGGTGTCACCTGTTGTCGTCCGTTAACAAGTAGCAGGTTAGATCCGATCCGCGTCTAGGAGTGATCCTTATCAAATTGACTCAAAGGCGATATACAGCGAAAACATCAACCGTGGACTTCAGGAACACGGTGTGAGGGTTGGTCTCTTTTGAGAGATATTACAGACACTTTCTGGAGGACAACCGTGGTTTGGAACTGAATTGTCAAGGCGACATTACCTTAAAGCGTAGTTGGGTGGTGACTTTGAGCTGATGATAACGTAGGGACCAGCAATGTTTATACCGAACATGGA';
-const V28_ASSEMBLY_READS = [
-  { name: 'r1', sequence: V28_ASSEMBLY_REF.slice(0, 220) },
-  { name: 'r2', sequence: V28_ASSEMBLY_REF.slice(150, 370) },
-  { name: 'r3', sequence: 'TCCATGTTCGGTATAAACATTGCTGGTCCCTACGTTATCATCAGCTCAAAGTCACCACCCAACTACGCTTTAAGGTAATGTCGCCTTGACAATTCAGTTCCAAACCACGGTTGTCCTCCA' },
-];
 
 /** The plasmid sequence, loaded once per offline run. */
 let puc118;
@@ -94,7 +89,7 @@ const FILE_SETUPS = {
  * @returns {Record<string, string>} workspace-relative path → text content.
  */
 export function setupFor(task) {
-  return FILE_SETUPS[task.id] ?? {};
+  return { ...(FILE_SETUPS[task.id] ?? {}), ...sequenceFilesFor(task.id) };
 }
 
 /** The workspace-root-relative path a tool argument should use. */
@@ -187,7 +182,7 @@ export function invocationsFor(task) {
       { tool: 'molbio_gc_composition', args: { sequence: NAMED_SEQUENCES.puc118_cpg_region, criteria: 'gardiner', min_length: 200, gc_threshold: 50, cpg_oe_threshold: 0.6 } },
     ],
     'translate-orf': () => [
-      { tool: 'molbio_translate', args: { sequence: 'GGGATGGCTGCTGCTGCTGCTGCTGCTGCTGCTTAACCC', frames: '1', min_orf_aa: 5 } },
+      { tool: 'molbio_translate', args: { sequence_path: at('orf.fa'), frames: '1', min_orf_aa: 5 } },
     ],
     'enzyme-catalog': () => [{ tool: 'molbio_enzyme_lookup', args: { enzymes: ['BsaI', 'EcoRI'] } }],
 
@@ -268,7 +263,7 @@ export function invocationsFor(task) {
       { tool: 'molbio_protein_charge', args: { sequence: FIXTURES.DIGEST_PEPTIDE, output_path: at('charge.svg') } },
     ],
     dotplot: () => [
-      { tool: 'molbio_dotplot', args: { sequence: FIXTURES.DOTPLOT_SEQUENCE, word: 5, output_path: at('dot.svg') } },
+      { tool: 'molbio_dotplot', args: { sequence_path: at('sequence.fa'), word: 5, output_path: at('dot.svg') } },
     ],
     'contamination-screen': () => [
       { tool: 'molbio_contamination_screen', args: { sequence: FIXTURES.CONTAMINATION_SEQUENCE } },
@@ -313,7 +308,7 @@ export function invocationsFor(task) {
 
     // alignment and composition
     'msa-align': () => [
-      { tool: 'molbio_msa_align', args: { sequences: [FIXTURES.CONSTRUCT.slice(0, 60), `${FIXTURES.CONSTRUCT.slice(0, 59)}G`, FIXTURES.CONSTRUCT.slice(0, 58)] } },
+      { tool: 'molbio_msa_align', args: { fasta_path: at('seqs.fa') } },
     ],
     conservation: () => [
       { tool: 'molbio_conservation', args: { sequences: ['ACGTACGTAC', 'ACGTACGTAC', 'ACGTTCGTAC'] } },
@@ -387,16 +382,7 @@ export function invocationsFor(task) {
     'phylogeny': () => [
       {
         tool: 'molbio_phylogenetic_tree',
-        args: {
-          sequences: [
-            'ACGTACGTACGTACGTACGTACGTACGTACGT',
-            'ACGTACGTACGTACGTACGTACGTACGTACGA',
-            'TTTTGGGGCCCCAAAATTTTGGGGCCCCAAAA',
-            'TTTTGGGGCCCCAAAATTTTGGGGCCCCAAAT',
-          ],
-          ids: ['a', 'b', 'c', 'd'],
-          method: 'nj',
-        },
+        args: { path: at('phylo.fa'), method: 'nj' },
       },
     ],
     'genbank-parse': () => [
@@ -428,7 +414,7 @@ export function invocationsFor(task) {
       { tool: 'molbio_sequence_edit', args: { sequence: 'AACCGGTT', operation: 'rotate', position: 3 } },
     ],
     'sanger-assemble': () => [
-      { tool: 'molbio_sanger_assemble', args: { reads: V28_ASSEMBLY_READS, min_overlap: 40, trim_quality: 0 } },
+      { tool: 'molbio_sanger_assemble', args: { paths: [at('reads.fa')], min_overlap: 40, trim_quality: 0 } },
     ],
     'editing-outcome': () => [
       {

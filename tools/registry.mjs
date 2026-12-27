@@ -12,6 +12,7 @@ import * as alignment from './alignment.mjs';
 import * as crispr from './crispr.mjs';
 import * as records from './records.mjs';
 import * as bench from './bench.mjs';
+import { SEQUENCE_FILE_INPUTS, withSequenceFileInput } from './sequence-input.mjs';
 
 /**
  * Every domain tool, in the original registration order, with its toolbox id.
@@ -115,10 +116,14 @@ export function createToolEntries(ctx) {
     // sequencing
     { toolbox: 'sequencing', factory: sequencing.sangerAssembleTool },
     { toolbox: 'sequencing', factory: sequencing.editingOutcomeTool },
-  ].map(({ toolbox, factory }) => ({
-    toolbox,
-    definition: typeof factory === 'function' ? factory(ctx) : factory,
-  }));
+  ].map(({ toolbox, factory }) => {
+    const definition = typeof factory === 'function' ? factory(ctx) : factory;
+    const input = SEQUENCE_FILE_INPUTS[definition.name];
+    return {
+      toolbox,
+      definition: input === undefined ? definition : withSequenceFileInput(ctx, definition, input),
+    };
+  });
 }
 
 /** Every tool definition in the original registration order (eager mode). */

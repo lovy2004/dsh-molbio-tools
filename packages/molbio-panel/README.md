@@ -48,9 +48,10 @@ dsh plugin --profile <profile> add D:\path\to\packages\molbio-panel   # 本地�
 
 ## 限制
 
-- **只读**：只列目录第一层，不写文件。
+- **只读**：一次列一层，可进入子目录、返回上级、按名称过滤当前目录并手动刷新；不递归扫描、不写文件。
 - 完整文件读取受部署的 `workspaceFiles` 上限约束（`maxFileBytes` 默认 **32 MiB**，
   `maxEntries` 默认 **2000**）；列表与读取的错误会原样显示在面板里。
+- 文献库第一页渲染 100 条，点 “Show more” 每次再取 100 条；搜索/标签过滤会重置到第一页。
 - 特征表最多渲染 200 行（图谱本身按渲染器上限画）。
 - 面板用宿主提供的 `remote` 与插槽服务；在缺少右栏（`dsh-client-ui-sidebar-right`）的
   组合里不会出现。

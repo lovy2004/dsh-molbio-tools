@@ -26,8 +26,8 @@
 
 - **包**：`dsh-molbio-tools`，零依赖 DSH 插件包，**73 个 `molbio_*` 工具**（其中
   `molbio_plot` 一个工具承载 8 种图表）。
-- **版本与基线**：根包 1.0.0；DSH 基线 **0.3.0-rc.4**（桌面运行时内嵌 Node 24.22.3 / Electron 44.11.5）；
-  面板包 `dsh-molbio-panel` 独立版本线 0.1.21。
+- **版本与基线**：根包 1.1.0；DSH 基线 **0.4.0-rc.1**（桌面运行时内嵌 Node 24.22.3 / Electron 44.11.5）；
+  面板包 `dsh-molbio-panel` 独立版本线 0.1.22。
 - **两条分发渠道**：根包（工具 + 面板）与 `packages/molbio-panel`（只面板），两条独立的 npm 版本线。
 - **按需工具箱（当前默认，2026-12-20 起）**：`molbio-lab` 默认使用 0-starter + 精确工具预取（`toolLoading: on-demand`、`initialToolboxes: []`、`guidanceMode: grouped`、`prefetchMode: 'tools'`）；初始只可见 `molbio_toolbox`，用户消息到来时预取最多两个具体工具，loader 仍可补全。旧 B 臂（eager + grouped）与 C2（`prefetchMode: rule`）保留为回滚；程序化 `apply(ctx)` 无参默认仍是 eager+legacy。决策与依据见 [default-baseline-2026-12-20.md](default-baseline-2026-12-20.md) 和 [ab-tools-failure-analysis-2026-12-20.md](ab-tools-failure-analysis-2026-12-20.md)；实现见 `tools/toolboxes.mjs` 与 `tools/toolbox-runtime.mjs`。
 - **工具只在专属模式里出现**：bundle 的 `cordis.patch.yml` 只插一行惰性宿主锚点（`molbio-client` →

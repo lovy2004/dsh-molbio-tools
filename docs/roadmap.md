@@ -1,6 +1,6 @@
 # 路线图（Roadmap）
 
-> 更新：2026-12-22 · 当前包版本 **1.0.0** · DSH 基线 **0.3.0-rc.4**
+> 更新：2026-12-27 · 当前包版本 **1.1.0** · DSH 基线 **0.4.0-rc.1**
 
 本文只回答“接下来做什么”。已经完成的版本、事故与教训见 [history.md](history.md) 和
 [CHANGELOG.md](../CHANGELOG.md)；候选能力的评分依据、外部来源与不可行原因见
@@ -11,9 +11,9 @@
 
 ## 1. 当前状态
 
-- **版本与接口**：根包 `dsh-molbio-tools` 1.0.0（73 个 `molbio_*` 工具 + on-demand `molbio_toolbox` loader，零运行时依赖）；
-  `dsh-molbio-panel` 独立版本线 0.1.21。`engines.dsh` 覆盖 0.3.0-rc.1 至 0.3.0-rc.4，CI pin 到 rc.4。
-- **DSH 基线**：0.3.0-rc.4（桌面运行时 Electron 44.11.5 / Node 24.22.3）。
+- **版本与接口**：根包 `dsh-molbio-tools` 1.1.0（73 个 `molbio_*` 工具 + on-demand `molbio_toolbox` loader，零运行时依赖）；
+  `dsh-molbio-panel` 独立版本线 0.1.22。`engines.dsh` 覆盖 0.4.0-rc.1 起的 0.4.x，CI pin 到 rc.1。
+- **DSH 基线**：0.4.0-rc.1（桌面运行时 Electron 44.11.5 / Node 24.22.3）。
 - **默认架构（2026-12-20 起）**：`molbio-lab` 使用 0-starter + 精确工具预取——`toolLoading: on-demand`、
   `initialToolboxes: []`、`guidanceMode: grouped`、`prefetchMode: 'tools'`。见
   [default-baseline-2026-12-20.md](default-baseline-2026-12-20.md)。
@@ -24,6 +24,7 @@
 - **Computer Use 是宿主能力**：DSH 0.3.0-rc.1+ 在“插件 → 内置插件配置”里提供“自动电脑操作”（默认关闭、按 profile 保存）；开启后标准类（非 PTC）预设的 Agent 得到宿主的 `cua_run_code`。本包不注册 provider、不新增 `molbio_*` 工具，也不把 GUI 操作当确定性计算或文件写入路径。
 - **benchmark**：75 题覆盖 73/73 个工具、14 道 core 题；真实模型评测按需运行，不进入 `npm test` 或 CI。
 - **最近交付**：
+  - 1.1.0：适配 DSH 0.4.0-rc.1 — 预设吸收 `progress-updates` 并移除 workflow/Ralph；右侧栏改用 `useProjection`/`useSession` 与 WorkspaceLocation 形状的 `workspaceFiles`，服务键迁到 `remote:workspaceFiles`；面板 0.1.22；25 个序列工具补 `*_path`，长序列 benchmark 题面迁到工作区文件并加 schema/题面守卫；真实模型复测 5/5；统一 vector/alignment/bench/sequence/primers 的序列文件解析；面板改为完整文件读取，并支持目录导航、当前目录过滤、刷新和文献库分页。
   - 1.0.0：首个稳定版 — 0-starter + 精确工具预取成为默认、DSH 0.3.0-rc.4 基线与兼容声明；修 fork/resume 可见性提示与预取、prefetch 词边界和 tarball 自检。
   - 0.32.0：结构重构 — thin index + `tools/` 领域模块、on-demand 按需工具箱（starter 14 + `molbio_toolbox`，`MCP_SERVERS` guidance）、benchmark `--jobs` + `benchmark/.workspace`、persona prefix。当时真实 A/B 后默认是 **B**（eager + grouped guidance）；C（on-demand）未过 gate，见 [ab-on-demand-2026-12-19.md](ab-on-demand-2026-12-19.md)。注册快照逐字节不变。
   - 0.31.1：2026-12-16 审计遗留技术债收尾（73 工具、75 题、面板 0.1.21）：统一重复 helper、`$BROWSER` argv、phylo 的 unaligned NJ、清理无引用导出。
@@ -58,7 +59,9 @@
 下一批的建议（未锁定）：偏“日常实验台”先看 #16/#17；偏“蛋白/RNA”先看 #22/#24。0.31.0 已交付 #15。
 任何新工具或新参数都按 [rules.md](rules.md) 第 6 条加入测试、benchmark 题，并按需跑一次真实模型评测。
 
-### 按需工具箱的缓存优化（暂缓，2026-12-19）
+### 按需工具箱的缓存优化（暂缓，2026-12-19；下一轮再评估）
+
+> **2026-12-27 状态：** 本轮按用户决定先做真实模型复测、统一解析入口和浏览器面板；**声明载荷与缓存预取优化留到下一轮，本轮不实施**。当前预算为全局 prompt 5986/6000、初始声明载荷 23470/30000、prefetch 最大载荷 29904/30000，任何新增 starter 或 schema 字段都必须先减载/重定预算。`expected_length` / `expected_sha256` 完整性校验已明确**不考虑**。
 
 **旧状态（2026-12-20 前）**：0.32.0 当时默认是 **B**（eager + grouped guidance，73 工具全可见）；
 on-demand 当时保留为 `toolLoading: on-demand` 可选，未过 gate。post-gating C 真实 A/B（full 75×3）：218/225（96.9%）、

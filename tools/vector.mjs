@@ -1,9 +1,7 @@
 // dsh-molbio-tools/tools/vector.mjs — shared vector-file resolution.
 
-import { parseGenBank } from '../genbank.mjs';
 import { normalizeSequence, MolbioInputError } from '../lib.mjs';
-import { parseSnapGeneBytes } from '../snapgene.mjs';
-import { readFileBytes } from './workspace.mjs';
+import { loadSequenceFromPath } from './sequence-input.mjs';
 
 /** Resolve a vector from either a raw sequence or a .dna/.gb file. */
 async function resolveVector(ctx, exec, args, pathKey = 'vector_path') {
@@ -21,22 +19,13 @@ async function resolveVector(ctx, exec, args, pathKey = 'vector_path') {
   }
   const path = args[pathKey];
   if (path === undefined || path === '') throw new MolbioInputError('provide an inline sequence (vector/sequence/reference) or ' + pathKey + ' (a .dna/.gb/.fa file)');
-  const bytes = await readFileBytes(ctx, exec, path);
-  const lower = path.toLowerCase();
-  if (lower.endsWith('.dna')) {
-    const parsed = parseSnapGeneBytes(bytes);
-    return { sequence: parsed.sequence, features: parsed.features, name: parsed.name, circular: parsed.topology !== 'linear' };
-  }
-  if (lower.endsWith('.gb') || lower.endsWith('.gbk') || lower.endsWith('.genbank')) {
-    const parsed = parseGenBank(new TextDecoder().decode(bytes));
-    return { sequence: parsed.sequence, features: parsed.features, name: parsed.name, circular: parsed.topology !== 'linear' };
-  }
-  if (lower.endsWith('.fa') || lower.endsWith('.fasta') || lower.endsWith('.txt')) {
-    const text = new TextDecoder().decode(bytes);
-    const sequence = normalizeSequence(text.replace(/^>.*$/gm, ''), 'reference');
-    return { sequence, features: [], name: 'reference', circular: true };
-  }
-  throw new MolbioInputError('unsupported vector file type; expected .dna / .gb / .gbk / .fa');
+  const loaded = await loadSequenceFromPath(ctx, exec, path, { record: args.record, label: 'vector' });
+  return {
+    sequence: loaded.sequence,
+    features: loaded.features ?? [],
+    name: loaded.name ?? 'reference',
+    circular: loaded.circular ?? true,
+  };
 }
 
 export { resolveVector };

@@ -16,7 +16,8 @@
  *      which is what turns the root hook `sessions` into the `useSessions` prop
  *      the panel body destructures;
  *   2. the tab-body props and services the shipped packages already use for the
- *      same seats — `sessionId`, `useSessions`, `ctx.remote.workspaceFiles`;
+ *      same seats — `sessionId`, `useProjection`, `useSession`, and the
+ *      `remote:workspaceFiles` namespace;
  *   3. the `workspaceFiles` methods the panel calls, in BOTH the host Remote and
  *      the client-side call sites;
  *   4. this package's own bundle: the exact registrations and calls it makes;
@@ -298,26 +299,24 @@ check('the shell derives hook props as use<Capitalised(Source)>', () => {
 
 // ── 2. the props and services the shipped packages use for these seats ──────
 
-check('a session-scope tab body receives sessionId + useSessions (official precedent)', () => {
+check('a session-scope tab body receives sessionId + workspace projections (official precedent)', () => {
   const files = clientBundle('@deepseek-ai/dsh-client-ui-sidebar-files');
   assert.ok(files !== undefined, 'ui-sidebar-files is installed');
-  // 0.2.2-rc.1 renamed the tab body (`FilesBody` -> `FileNavigator`) without
-  // changing what the runtime injects into it. The CONTRACT is the props, not
-  // the function's name, so match the destructuring rather than one identifier.
+  // DSH 0.4.0's tab bodies read useTabInfo, sessionId, useSession and
+  // useProjection. The CONTRACT is the props, not the function's name, so
+  // match the destructuring rather than one identifier.
   assert.match(
     files.text,
-    /function [A-Za-z_$][\w$]*\(\{(?=[^}]*\buseTabInfo\b)(?=[^}]*\bsessionId\b)(?=[^}]*\buseSessions\b)/,
-    'the official tab body receives useTabInfo + sessionId + useSessions from its props',
+    /function [A-Za-z_$][\w$]*\(\{(?=[^}]*\buseTabInfo\b)(?=[^}]*\bsessionId\b)(?=[^}]*\buseProjection\b)(?=[^}]*\buseSession\b)/,
+    'the official tab body receives useTabInfo + sessionId + useProjection + useSession from its props',
   );
-  // 0.2.3 replaced the direct `byId[sessionId].cwd` read with a shared
-  // projection-first selector. The official bundle is MINIFIED, so pin the
-  // RULE the host now states, not one spelling of the call: the selector
-  // exists, and it consults the `workingDirectory` session projection before
-  // the summary fields. Reading `cwd` alone is what this package did and what
-  // made the panel empty on sessions whose directory is projection-only.
-  assert.match(files.text, /function selectSessionDirectory\(/, 'the official tab body resolves the session directory through the shared selector');
-  assert.match(files.text, /projectionsBySession/, 'and reads the workingDirectory session projection first');
-  assert.match(files.text, /projectionValues/, 'then the summary projection values, before falling back to cwd');
+  // 0.4.0 exposes the Session's absolute workspace as two projections plus the
+  // Session summary fallback. The official bundle is MINIFIED, so pin the
+  // calls, not one spelling of their surrounding function.
+  assert.match(files.text, /useProjection\(\s*[`"']workingDirectoryHost[`"']\s*\)/, 'the official body reads the workingDirectoryHost projection');
+  assert.match(files.text, /useProjection\(\s*[`"']workingDirectory[`"']\s*\)/, 'and the workingDirectory projection');
+  assert.match(files.text, /useSession\(\s*[A-Za-z_$][\w$]*\s*=>\s*[A-Za-z_$][\w$]*\.cwd\s*\)/, 'and the Session summary cwd as its final fallback');
+  assert.ok(files.text.includes('remote:workspaceFiles'), 'and injects the colon-associated workspaceFiles namespace');
   assert.match(files.text, /["'\x60]slots["'\x60]/, 'and injects the slot registry');
   assert.match(files.text, /["'\x60]sidebarRightTabs["'\x60]/, 'and the right-sidebar tab registry');
 });
@@ -370,12 +369,11 @@ check('workspaceFiles exposes list / read / readBytes on the host Remote', () =>
     assert.ok(host.text.includes(method), `the host Remote implements ${method.trim()}`);
   }
   assert.ok(host.text.includes('workspace-file/not-found'), 'the wire still carries the not-found code the empty-library state keys on');
-  // The byte window the panel asks for, and the field it decodes. A window
-  // above `maxBytes` is REFUSED rather than shortened, so the panel's fixed
-  // 8 MiB request is a real contract with the deployment caps: if the default
-  // cap ever drops below it, `readBytes` starts failing, and only this
-  // assertion would notice before a user did.
-  assert.ok(/offset:\s*0/.test(host.text) || host.text.includes('readBytes'), 'readBytes serves the byte window the panel requests');
+  // The panel now asks for the complete file by omitting `options.range`; the
+  // host applies its configured maxFileBytes cap (32 MiB by default) and
+  // returns an explicit too-large failure above it. Pin that the cap exists on
+  // the installed host so the complete-read contract has a real limit behind it.
+  assert.ok(host.text.includes('maxFileBytes'), 'readBytes exposes the complete-file cap used when options.range is omitted');
   const gateway = hostHalf('@deepseek-ai/dsh-api-gateway');
   assert.ok(gateway !== undefined, 'api-gateway is installed (it owns the byte attachment encoding)');
   assert.ok(
@@ -386,11 +384,12 @@ check('workspaceFiles exposes list / read / readBytes on the host Remote', () =>
 
 check('official client packages call the same workspaceFiles methods', () => {
   const files = clientBundle('@deepseek-ai/dsh-client-ui-sidebar-files');
-  assert.match(files.text, /workspaceFiles\.list\(\s*sessionId\s*,\s*path\s*,\s*signal\s*\)/, 'ui-sidebar-files calls list(sessionId, path, signal)');
+  assert.match(files.text, /workspaceFiles\.list\(\s*sessionId\s*,\s*location\s*,\s*signal\s*\)/, 'ui-sidebar-files calls list(sessionId, location, signal)');
   const docPreview = clientBundle('@deepseek-ai/dsh-client-ui-sidebar-documentpreview');
   if (docPreview !== undefined) {
     const usesRead = /workspaceFiles\.read(All|Bytes)?\(/.exec(docPreview.text);
     assert.ok(usesRead !== null, 'ui-sidebar-documentpreview reads through the same namespace');
+    assert.match(docPreview.text, /workspaceFiles\.read\(\s*sessionId\s*,\s*location\s*,\s*\{\s*offset\s*\}\s*,\s*signal\s*\)/, 'and passes the WorkspaceLocation + range object the 0.4 Remote declares');
   }
 });
 
@@ -407,13 +406,12 @@ check('the built bundle registers the seats and services the framework expects',
   const declaration = /const inject = \[([^\]]*)\]/.exec(bundle);
   assert.ok(declaration !== null, 'the bundle declares its inject list');
   const declared = declaration[1].split(',').map((entry) => entry.trim().replace(/^['"]|['"]$/g, ''));
-  // `remote.workspaceFiles` is a namespace SUB-service: every shipped consumer
-  // injects it beside `remote`, and the panel reads the namespace on first
-  // render. Declaring only `remote` was a race (0.2.3) and, on this harness,
-  // the concrete reason the tab could come up without a usable Remote.
+  // DSH 0.4 names associated Cordis services with a colon: every shipped
+  // consumer injects `remote:workspaceFiles` beside `remote`, and the panel
+  // reads the namespace on first render. Property access stays dotted.
   assert.deepEqual(
     declared,
-    ['slots', 'sidebarRightTabs', 'remote', 'remote.workspaceFiles'],
+    ['slots', 'sidebarRightTabs', 'remote', 'remote:workspaceFiles'],
     'and injects the registries plus the Remote and its workspaceFiles namespace',
   );
 
@@ -424,33 +422,29 @@ check('the built bundle registers the seats and services the framework expects',
   }
   assert.ok(bundle.includes('sidebarRightTabs.register'), 'the bundle registers its tab types');
 
-  // The panel's own calls, with the argument the host Remote declares: the
-  // FIRST parameter is the SessionId lookup (`workspaceFileScopeId`, strict
-  // string codec), which the gateway resolves to the Session's workspace root.
-  // An object there (`{ sessionId }`, the shape this bundle used until 0.27.1)
-  // fails decoding and makes every listing empty, so pin the string form —
-  // and pin that the object form is gone, because a regex that only checks the
-  // method name would keep passing while the panel could open nothing.
-  assert.ok(/workspaceFiles\.readBytes\(sessionId, path, \{ offset: 0, length: [^}]+\}, signal\)/.test(bundle), 'the panel calls readBytes(sessionId, path, window, signal)');
-  // The host's `read()` destructures `range.offset`, so the third argument
-  // must be an OBJECT even when the caller wants the page defaults. A
-  // `undefined` there is not a shorthand: it throws before the file is touched,
-  // which is how the Papers tab stayed empty while every unit test (whose stub
-  // ignored the argument) stayed green.
-  assert.ok(/workspaceFiles\.read\(sessionId, path, \{\}, signal\)/.test(bundle), 'the panel calls read(sessionId, path, {}, signal)');
-  assert.ok(!/workspaceFiles\.read\(sessionId, path, undefined, signal\)/.test(bundle), 'and never passes undefined for the range object');
-  assert.ok(/workspaceFiles\.list\(sessionId, path, signal\)/.test(bundle), 'the panel calls list(sessionId, path, signal)');
+  // DSH 0.4: the first argument is the SessionId lookup (a string) and the
+  // second is a WorkspaceLocation with an absolute path and optional hostId.
+  // readBytes now omits options.range to request the complete file under the
+  // host maxFileBytes cap; read's third argument is still the required range
+  // object. Pin all three calls so a relative-path or old-window shape cannot
+  // silently make every listing empty again.
+  assert.ok(/workspaceFiles\.readBytes\(sessionId, location, \{\}, signal\)/.test(bundle), 'the panel calls readBytes(sessionId, location, {}, signal)');
+  assert.ok(!/workspaceFiles\.readBytes\(sessionId, location, \{ range:/.test(bundle), 'the panel no longer requests a fixed byte window');
+  assert.ok(/workspaceFiles\.read\(sessionId, location, \{\}, signal\)/.test(bundle), 'the panel calls read(sessionId, location, {}, signal)');
+  assert.ok(!/workspaceFiles\.read\(sessionId, location, undefined, signal\)/.test(bundle), 'and never passes undefined for the range object');
+  assert.ok(/workspaceFiles\.list\(sessionId, location, signal\)/.test(bundle), 'the panel calls list(sessionId, location, signal)');
+  for (const method of ['list', 'read', 'readBytes']) {
+    assert.ok(!bundle.includes(`workspaceFiles.${method}(sessionId, path`), `${method} no longer takes a bare relative path`);
+  }
   assert.ok(!/workspaceFiles\.(list|read|readBytes|readAll)\(\{ sessionId \}/.test(bundle), 'no workspaceFiles call passes a scope object as its first argument');
 
-  // The props the body reads must be the ones the rule produces.
-  assert.ok(/function MolbioPanel\(\{ sessionId, remote, useSessions \}\)/.test(bundle), 'the body destructures sessionId / remote / useSessions');
-  assert.ok(/function PapersPanel\(\{ sessionId, remote, useSessions \}\)/.test(bundle), 'the papers body does too');
-  assert.ok(
-    bundle.includes('useSessions((state) => selectSessionDirectory(state, sessionId))'),
-    'and reads the workspace root through the projection-first selector',
-  );
-  assert.ok(bundle.includes('function selectSessionDirectory('), 'the selector ships in the bundle');
-  assert.ok(bundle.includes("'workingDirectory'"), 'and names the workingDirectory projection');
+  // The props the bodies read must be the ones DSH 0.4's slot runtime provides.
+  assert.ok(/function MolbioPanel\(\{ sessionId, remote, useProjection, useSession \}\)/.test(bundle), 'the body destructures sessionId / remote / useProjection / useSession');
+  assert.ok(/function PapersPanel\(\{ sessionId, remote, useProjection, useSession \}\)/.test(bundle), 'the papers body does too');
+  assert.ok(bundle.includes("useProjection('workingDirectoryHost')"), 'and reads the workingDirectoryHost projection');
+  assert.ok(bundle.includes("useProjection('workingDirectory')"), 'plus the workingDirectory projection');
+  assert.ok(bundle.includes('useSession((state) => state.cwd)'), 'and falls back to the Session summary cwd');
+  assert.ok(bundle.includes('function resolveSessionWorkspace('), 'the workspace-location resolver ships in the bundle');
   // The inject factory must hand over exactly the services the framework does
   // NOT provide, so it can never shadow sessionId or a synthesised hook.
   assert.ok(/inject: \(\) => \(\{ remote \}\)/.test(bundle), 'the body injects only the Remote face');
@@ -463,7 +457,7 @@ check('the built bundle registers the seats and services the framework expects',
   for (const call of ['credentials.describe(', 'credentials.set(', 'credentials.unset(']) {
     assert.ok(bundle.includes(call), `the key section calls ${call}…)`);
   }
-  assert.ok(bundle.includes("ctx.inject(['remote.credentials']"), 'the key section declares the credentials FIBER INJECTION (a plain property is undefined)');
+  assert.ok(bundle.includes("ctx.inject(['remote:credentials']"), 'the key section declares the credentials FIBER INJECTION (a plain property is undefined)');
   const manager = clientBundle('@deepseek-ai/dsh-client-ui-plugin-manager');
   assert.ok(manager !== undefined && manager.text.includes('plugins.detail.section'), 'the plugin manager still declares plugins.detail.section');
   const settings = hostHalf('@deepseek-ai/dsh-api-settings-controller');

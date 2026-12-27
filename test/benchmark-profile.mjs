@@ -34,12 +34,13 @@
  * Exit code non-zero = do not ship.
  */
 
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { benchmarkProfileRows, resolveDisabled, SKIPPED_ROWS } from '../benchmark/profile.mjs';
-import { findHarnessRoot, loaderYaml, readComposition } from '../benchmark/harness.mjs';
+import { findHarnessRoot, launcherCommand, loaderYaml, readComposition } from '../benchmark/harness.mjs';
 import { presetPlugins } from './preset-rows.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -92,6 +93,14 @@ async function main() {
     if (typeof probe !== 'string' || !probe.includes('id: probe')) failures.push('loaderYaml dump did not round-trip a probe entry');
   } catch (error) {
     failures.push(`loaderYaml dump is not available on this harness: ${String(error)}`);
+  }
+
+  try {
+    const launcher = await launcherCommand(harnessRoot);
+    if (!existsSync(launcher.entry)) failures.push(`benchmark launcher entry does not exist: ${launcher.entry}`);
+    else notes.push(`launcher resolves to ${launcher.entry}`);
+  } catch (error) {
+    failures.push(`benchmark launcher cannot be resolved: ${String(error)}`);
   }
 
   const document = await readComposition(PRESET, harnessRoot);

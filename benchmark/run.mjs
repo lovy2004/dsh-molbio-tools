@@ -34,7 +34,8 @@ import { PROFILE_NAME } from './profile.mjs';
 import { changedFiles, resolveChanged } from './changed.mjs';
 import { foldEvents, loadTasks, renderInstruction, scoreSuiteOffline, scoreTrace, tasksForTier } from './score.mjs';
 import { makeWorkspace, pruneWorkspaces } from './tools.mjs';
-import { FIXTURES, v28EditReadsFasta } from './sequences.mjs';
+import { FIXTURES } from './sequences.mjs';
+import { sequenceFilesFor } from './sequence-fixtures.mjs';
 
 /** Default width of the model-run worker pool (`--jobs N` overrides it). */
 export const DEFAULT_JOBS = 5;
@@ -91,8 +92,8 @@ const FILE_FIXTURES = {
   'chart-volcano': { 'de.csv': FIXTURES.DE_CSV },
   'chart-heatmap': { 'expression.tsv': FIXTURES.HEATMAP_TSV },
   'fastq-trim': { 'reads.fq': FIXTURES.TRIM_FASTQ_TEXT },
-  // Long, repeat-rich reads: inline them and the model retypes them (and drops a base).
-  'editing-outcome': { 'reads.fa': v28EditReadsFasta() },
+  // Long sequences live in SEQUENCE_FILE_FIXTURES (sequence-fixtures.mjs),
+  // shared with the offline grader so both modes seed identical files.
 };
 
 /** Where reports land. Gitignored: a report is a measurement, not a source. */
@@ -772,7 +773,7 @@ async function main() {
       for (const [relative, source] of Object.entries(task.fixtures ?? {})) {
         await copyFile(resolve(import.meta.dirname, '..', source), join(cwd, relative));
       }
-      for (const [relative, text] of Object.entries(FILE_FIXTURES[task.id] ?? {})) {
+      for (const [relative, text] of Object.entries({ ...(FILE_FIXTURES[task.id] ?? {}), ...sequenceFilesFor(task.id) })) {
         await writeFile(join(cwd, relative), text, 'utf8');
       }
       process.stderr.write(`[${task.id}] start\n`);

@@ -117,14 +117,16 @@ check('a phantom provider package is caught (v17: dsh-workflow-worker-thread)', 
   // The real defect replaced the row wholesale: a different id AND a different
   // package name. The guard has no row to pair it with, so it must report the
   // pair (a row upstream no longer finds, and a row upstream does not ship) —
-  // which is exactly how an operator reads the two packages in the diff.
-  const mutated = withRow('workflow-ptc', {
-    id: 'workflow-worker-thread',
-    name: '@deepseek-ai/dsh-workflow-worker-thread',
+  // which is exactly how an operator reads the two packages in the diff. The
+  // mutated row is whichever upstream row exists today; dsh 0.4.0-rc.1 adds
+  // `progress-updates`, so the phantom replaces that one.
+  const mutated = withRow('progress-updates', {
+    id: 'updates-worker-thread',
+    name: '@deepseek-ai/dsh-updates-worker-thread',
   });
   const text = driftText(mutated);
-  assert.match(text, /missing row "workflow-ptc" \(shipped standard has it\)/, text);
-  assert.match(text, /extra row "workflow-worker-thread" \(not in shipped standard\)/, text);
+  assert.match(text, /missing row "progress-updates" \(shipped standard has it\)/, text);
+  assert.match(text, /extra row "updates-worker-thread" \(not in shipped standard\)/, text);
 });
 
 check('an upstream `disabled: true` that was dropped is caught (v17: tool-plugin-manager)', () => {
@@ -170,8 +172,11 @@ check('the persona prefix is the one narrow allowed config deviation', () => {
 
 
 check('a changed isolate realm is caught', () => {
-  const mutated = mineRows.map((row) => (row?.id === 'delegation' ? { ...row, isolate: {} } : row));
-  assert.match(driftText(mutated), /row "delegation": isolate realm differs/, driftText(mutated));
+  // 0.4.0-rc.1 dropped the `delegation` group; `planning` still carries an
+  // isolate realm, so mutate the realm mechanism there without depending on a
+  // row the upstream release removed.
+  const mutated = mineRows.map((row) => (row?.id === 'planning' ? { ...row, isolate: {} } : row));
+  assert.match(driftText(mutated), /row "planning": isolate realm differs/, driftText(mutated));
 });
 
 check('a dropped upstream row is caught', () => {

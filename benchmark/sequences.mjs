@@ -154,6 +154,42 @@ export const PUCI18_CPG_REGION = 'TCGCGCGTTTCGGTGATGACGGTGAAAACCTCTGACACATGCAGCT
 /** 1-based mutation the searched mutagenesis template admits a pair for. */
 export const MUTAGENESIS_MUTATION = FIXTURES.MUTAGENESIS_MUTATION;
 
+/** The 39 bp template of the core translate/ORF task. */
+export const TRANSLATE_TEMPLATE = 'GGGATGGCTGCTGCTGCTGCTGCTGCTGCTGCTTAACCC';
+
+/** Exact six-column MSA task input: two 60 nt rows and one 57 nt truncation. */
+export const MSA_SEQUENCES = [
+  'AGGTGACCTCGCCCCTGCACTGTTACTGAAGTTTCTTTGCATGCATGCTACGCTAGAGTA',
+  'AGGTGACCTCGCCCCTGCACTGTTACTGAAGTTTCTTTGCATGCATGCTACGCTAGAGTG',
+  'AGGTGACCTCGCCCCTGCACTGTTACTGAAGTTTCTTTGCATGCATGCTACGCTAGA',
+];
+
+/** The four 32 nt rows and their ids for the neighbour-joining task. */
+export const PHYLO_SEQUENCES = [
+  'ACGTACGTACGTACGTACGTACGTACGTACGT',
+  'ACGTACGTACGTACGTACGTACGTACGTACGA',
+  'TTTTGGGGCCCCAAAATTTTGGGGCCCCAAAA',
+  'TTTTGGGGCCCCAAAATTTTGGGGCCCCAAAT',
+];
+export const PHYLO_IDS = ['a', 'b', 'c', 'd'];
+
+/**
+ * The v0.28.0 Sanger assembly reference and its three reads. The reads are
+ * derived from the reference so the full-contig expectation cannot drift; the
+ * task's `reads.fa` file is rendered from this same array.
+ */
+export const V28_ASSEMBLY_REF = 'GCGTGGTTATAATACAAGTTGAGCATATAAGGTTTGACAGCCTCTGACGCCTGCGGCGAAGGCCCATAATGGTACCGGAAGACTTCCGCCTCGATGCATCACTCACATCGGTGTCACCTGTTGTCGTCCGTTAACAAGTAGCAGGTTAGATCCGATCCGCGTCTAGGAGTGATCCTTATCAAATTGACTCAAAGGCGATATACAGCGAAAACATCAACCGTGGACTTCAGGAACACGGTGTGAGGGTTGGTCTCTTTTGAGAGATATTACAGACACTTTCTGGAGGACAACCGTGGTTTGGAACTGAATTGTCAAGGCGACATTACCTTAAAGCGTAGTTGGGTGGTGACTTTGAGCTGATGATAACGTAGGGACCAGCAATGTTTATACCGAACATGGA';
+export const V28_ASSEMBLY_READS = [
+  { name: 'r1', sequence: V28_ASSEMBLY_REF.slice(0, 220) },
+  { name: 'r2', sequence: V28_ASSEMBLY_REF.slice(150, 370) },
+  { name: 'r3', sequence: 'TCCATGTTCGGTATAAACATTGCTGGTCCCTACGTTATCATCAGCTCAAAGTCACCACCCAACTACGCTTTAAGGTAATGTCGCCTTGACAATTCAGTTCCAAACCACGGTTGTCCTCCA' },
+];
+
+/** Render `{name|id, sequence}` records as FASTA text. */
+export function fastaText(records) {
+  return records.map((record, index) => `>${record.id ?? record.name ?? `seq${index + 1}`}\n${record.sequence}`).join('\n') + '\n';
+}
+
 /**
  * The named zero-argument sequences, addressable as `{seq:name}`.
  *

@@ -54,38 +54,33 @@ export function extensionOf(name) {
 }
 
 /**
- * The session's workspace root, read the way DSH 0.2.3+ exposes it.
+ * Resolve the Session's workspace as the absolute WorkspaceLocation DSH 0.4
+ * requires, following the same hooks as the shipped right-sidebar bodies.
  *
- * 0.2.3 moved the directory into a Session projection: the shipped tab bodies
- * (`dsh-client-ui-sidebar-files` and `dsh-client-ui-workspace`) now call a
- * shared `selectSessionDirectory(state, sessionId)` that reads
- * `projectionsBySession[sessionId].values.workingDirectory` first, then the
- * summary's `projectionValues.workingDirectory`, and only then the summary's
- * `cwd`. Reading `byId[sessionId].cwd` alone — this package's previous
- * behaviour — worked only while the store happened to materialise `cwd`; a
- * session whose directory exists only as a projection produced an empty panel.
+ * `useProjection('workingDirectoryHost')` is the only source that carries a
+ * non-local execution host: it supplies both `{ hostId, cwd }`. Otherwise the
+ * `workingDirectory` projection wins over the Session summary's `cwd`, and the
+ * location is local (`hostId` omitted). Empty/non-string values are absent.
  *
- * The order is mirrored exactly, because it is the host's contract, not this
- * package's preference. Every step is optional and every value is type-checked
- * so the same bundle still runs on the older DSH releases this package
- * supports (where `projectionsBySession` does not exist and `cwd` is the only
- * source). An empty string counts as "no root" because the panels key their
- * loading state on `cwd === undefined`.
- *
- * @param {object} state the `useSessions` store snapshot.
- * @param {string} sessionId the slot's session id.
- * @returns {string|undefined} the workspace root, when the store has one.
+ * @param {unknown} projected `useProjection('workingDirectory')` value.
+ * @param {unknown} host `useProjection('workingDirectoryHost')` value.
+ * @param {unknown} sessionCwd `useSession(state => state.cwd)` value.
+ * @returns {{ path: string, hostId?: string } | undefined}
  */
-export function selectSessionDirectory(state, sessionId) {
-  const projected = (values, key) => {
-    if (values === null || typeof values !== 'object') return undefined;
-    const value = Reflect.get(values, key);
-    return typeof value === 'string' && value !== '' ? value : undefined;
-  };
-  const summary = state?.byId?.[sessionId];
-  return projected(state?.projectionsBySession?.[sessionId]?.values, 'workingDirectory')
-    ?? projected(summary?.projectionValues, 'workingDirectory')
-    ?? (typeof summary?.cwd === 'string' && summary.cwd !== '' ? summary.cwd : undefined);
+export function resolveSessionWorkspace(projected, host, sessionCwd) {
+  const text = (value) => (typeof value === 'string' && value !== '' ? value : undefined);
+  const remoteHost = host !== null && typeof host === 'object'
+    && typeof host.id === 'string' && host.id !== ''
+    && typeof host.cwd === 'string' && host.cwd !== ''
+    ? host : undefined;
+  const path = text(remoteHost?.cwd) ?? text(projected) ?? text(sessionCwd);
+  if (path === undefined) return undefined;
+  return remoteHost === undefined ? { path } : { hostId: remoteHost.id, path };
+}
+
+/** Build the wire WorkspaceLocation for an absolute path on a Session's host. */
+export function workspaceLocationOf(path, hostId) {
+  return typeof hostId === 'string' && hostId !== '' ? { hostId, path } : { path };
 }
 
 /**
@@ -526,17 +521,13 @@ const PAPER_FIELDS = [
  *   A missing file is not an error: an absent `papers.json` is simply an empty
  *   library, which is what the molbio_paper_list tool reports too.
  */
-export async function readWorkspaceText(remote, sessionId, path, signal) {
+export async function readWorkspaceText(remote, sessionId, location, signal) {
   let result;
   try {
-    // First argument: the SessionId lookup (a string), not `{ sessionId }`.
-    // The gateway decodes it with a strict string codec before resolving the
-    // Session's workspace root, so an object fails the call outright.
-    // Third argument: the line window. It is REQUIRED to be an object — the
-    // host's `read()` destructures `range.offset`, so `undefined` threw
-    // "Cannot read properties of undefined (reading 'offset')" and the Papers
-    // tab could never load a library. `{}` takes the page defaults.
-    result = await remote.workspaceFiles.read(sessionId, path, {}, signal);
+    // DSH 0.4: the second argument is a WorkspaceLocation ({ path, hostId? })
+    // with an absolute path; the third is the required line-window object
+    // (`{}` takes the page defaults, while `undefined` throws in the host).
+    result = await remote.workspaceFiles.read(sessionId, location, {}, signal);
   } catch (error) {
     return { kind: 'error', message: String(error?.message ?? error) };
   }
@@ -547,7 +538,7 @@ export async function readWorkspaceText(remote, sessionId, path, signal) {
     if (result.value?.eof === false) {
       return {
         kind: 'error',
-        message: `${path} is longer than one preview page (${result.value?.lines ?? 0} lines); open it directly to read the whole library`,
+        message: `${location.path} is longer than one preview page (${result.value?.lines ?? 0} lines); open it directly to read the whole library`,
       };
     }
     return { kind: 'text', text: result.value?.text ?? '' };

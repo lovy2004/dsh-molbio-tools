@@ -3,18 +3,17 @@
 import { CONSENSUS_MODES, ALIGN_POST_LIMITS, alignmentPostprocess } from '../align-post.mjs';
 import { smithWaterman } from '../align.mjs';
 import { BATCH_LIMITS, globMatches, detectBatchFormat, analyzeSequenceFile, batchColumns, batchTable } from '../batch.mjs';
-import { parseGenBank } from '../genbank.mjs';
 import { MolbioInputError, normalizeSequence, round1, gcPercentOf, GENETIC_CODES, ENZYME_NAMES } from '../lib.mjs';
 import { columnComposition, renderSequenceLogo } from '../logo.mjs';
 import { normalizeMsaSequence, normalizeAlignedRow, progressiveAlign, pairwiseIdentities, conservationAnalysis } from '../msa.mjs';
 import { workspaceFilePath, writeWorkspaceFile } from '../papers.mjs';
-import { parseFasta, toFasta, parseFastq, entryStats } from '../seqio.mjs';
-import { parseSnapGeneBytes } from '../snapgene.mjs';
+import { toFasta, entryStats } from '../seqio.mjs';
 import { relative, sep } from 'node:path';
 import { cardSvgFor, figureCardMeta, rememberCardSvg } from './cards.mjs';
 import { writeSvgFile } from './picture.mjs';
 import { ATTACHED_IMAGE_SCHEMA, PICTURE_OUTPUT_PARAMS, define, imageNote, mergePictureOutputs, requiredString } from './toolkit.mjs';
-import { fsService, readFileBytes, resolveSandboxPolicy } from './workspace.mjs';
+import { loadSequenceFromPath, loadSequenceRecords } from './sequence-input.mjs';
+import { fsService, resolveSandboxPolicy } from './workspace.mjs';
 
 const alignTool = (ctx) => define({
   name: 'molbio_align',
@@ -85,11 +84,7 @@ const alignTool = (ctx) => define({
       const hasPath = path !== undefined && path !== '';
       if (hasSequence === hasPath) throw new MolbioInputError(`provide exactly one of ${label} (a sequence) or ${pathLabel} (a workspace file)`);
       if (hasSequence) return sequence;
-      const bytes = await readFileBytes(ctx, exec, path);
-      if (String(path).toLowerCase().endsWith('.dna')) return parseSnapGeneBytes(bytes).sequence;
-      const text = new TextDecoder().decode(bytes).replace(/^\uFEFF/, '');
-      if (/^LOCUS\s/.test(text.trimStart())) return parseGenBank(text).sequence;
-      return text.trimStart().startsWith('>') ? parseFasta(text)[0].sequence : text;
+      return (await loadSequenceFromPath(ctx, exec, path, { label })).sequence;
     };
     const a = normalizeSequence(await readSide(args.sequence1, args.path1, 'sequence1', 'path1'), 'sequence1');
     const b = normalizeSequence(await readSide(args.sequence2, args.path2, 'sequence2', 'path2'), 'sequence2');
@@ -134,10 +129,11 @@ async function msaEntries(ctx, exec, args, toolName) {
     if (args.sequences.length < 2) throw new MolbioInputError(`${toolName} needs at least 2 sequences (got ${args.sequences.length})`);
     return args.sequences.map((raw, k) => ({ id: `seq${k + 1}`, sequence: normalizeMsaSequence(raw, `sequences[${k}]`) }));
   }
-  const bytes = await readFileBytes(ctx, exec, args.fasta_path);
-  const text = new TextDecoder().decode(bytes).replace(/^\uFEFF/, '');
-  const parsed = parseFasta(text);
-  if (parsed.length < 2) throw new MolbioInputError(`${toolName}: the FASTA file must contain at least 2 sequences (got ${parsed.length})`);
+  const loaded = await loadSequenceRecords(ctx, exec, args.fasta_path, { label: 'FASTA' });
+  const parsed = loaded.records;
+  if (loaded.format !== 'fasta' || parsed.length < 2) {
+    throw new MolbioInputError(`${toolName}: the FASTA file must contain at least 2 sequences (got ${loaded.format === 'fasta' ? parsed.length : 0})`);
+  }
   return parsed.map((entry) => ({ id: entry.id, sequence: normalizeMsaSequence(entry.sequence, `FASTA entry ${JSON.stringify(entry.id)}`) }));
 }
 
@@ -676,12 +672,12 @@ const fastaFastqTool = (ctx) => define({
   },
   async execute(args, exec) {
     const action = args.action ?? 'stats';
-    const bytes = await readFileBytes(ctx, exec, args.path);
-    const text = new TextDecoder().decode(bytes);
-    const first = text.replace(/^\uFEFF/, '').trimStart();
-    const isFasta = first.startsWith('>');
-    const parsed = isFasta ? parseFasta(text) : parseFastq(text);
-    const format = isFasta ? 'fasta' : 'fastq';
+    const loaded = await loadSequenceRecords(ctx, exec, args.path, { label: 'input' });
+    if (loaded.format !== 'fasta' && loaded.format !== 'fastq') {
+      throw new MolbioInputError('expected a FASTA or FASTQ file');
+    }
+    const parsed = loaded.records;
+    const format = loaded.format;
     if (action === 'qc' && format !== 'fastq') throw new MolbioInputError('action=qc needs a FASTQ file');
     let savedTo = '';
     const fs = fsService(ctx);

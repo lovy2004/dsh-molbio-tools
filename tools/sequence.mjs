@@ -4,12 +4,12 @@ import { screenContamination } from '../contamination.mjs';
 import { dotplot, renderDotplot } from '../dotplot.mjs';
 import { complement, normalizeSequence, reverseComplement, baseCounts, MolbioInputError, GENETIC_CODES, translateFrames, ENZYME_NAMES, digest, enzymeCatalog } from '../lib.mjs';
 import { analyzeMethylation, planDoubleDigest } from '../methylation.mjs';
-import { parseFastq, parseFasta } from '../seqio.mjs';
 import { exportFeatures, editSequence } from '../sequence-ops.mjs';
 import { writeSvgFile } from './picture.mjs';
 import { ATTACHED_IMAGE_SCHEMA, PICTURE_OUTPUT_PARAMS, define, imageNote, mergePictureOutputs, requiredString } from './toolkit.mjs';
 import { resolveVector } from './vector.mjs';
-import { readFileBytes, sanitizeFastaName, wrapFasta, writeTextOutput } from './workspace.mjs';
+import { loadSequenceRecords } from './sequence-input.mjs';
+import { sanitizeFastaName, wrapFasta, writeTextOutput } from './workspace.mjs';
 
 // ── tools ───────────────────────────────────────────────────────────────────
 
@@ -759,18 +759,18 @@ const contaminationScreenTool = (ctx) => define({
       entries = [{ id: 'input', sequence: normalizeSequence(args.sequence, 'sequence') }];
       inputType = 'sequence';
     } else {
-      const bytes = await readFileBytes(ctx, exec, args.path);
-      const text = new TextDecoder().decode(bytes).replace(/^\uFEFF/, '');
-      const first = text.trimStart();
-      if (first.startsWith('@')) {
-        entries = parseFastq(text);
+      const loaded = await loadSequenceRecords(ctx, exec, args.path, { label: 'sequence' });
+      if (loaded.format === 'fastq') {
+        entries = loaded.records;
         inputType = 'fastq';
-      } else if (first.startsWith('>')) {
-        entries = parseFasta(text);
+      } else if (loaded.format === 'fasta') {
+        entries = loaded.records;
         inputType = 'fasta';
-      } else {
-        entries = [{ id: 'input', sequence: normalizeSequence(text, 'sequence') }];
+      } else if (loaded.format === 'text') {
+        entries = [{ id: 'input', sequence: loaded.records[0].sequence }];
         inputType = 'sequence';
+      } else {
+        throw new MolbioInputError('the input file must be FASTA, FASTQ or a plain sequence file');
       }
     }
     const result = screenContamination(entries, {

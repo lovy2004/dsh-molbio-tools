@@ -12,6 +12,7 @@ import { TREE_METHODS, DISTANCE_MODELS, LAYOUTS, coverageShortfall, PHYLO_LIMITS
 import { CODON_HOSTS } from '../protein.mjs';
 import { parseFasta, parseFastq, toFasta, toFastq } from '../seqio.mjs';
 import { writeSvgFile } from './picture.mjs';
+import { loadSequenceFromPath, loadSequenceRecords } from './sequence-input.mjs';
 import { ATTACHED_IMAGE_SCHEMA, PICTURE_OUTPUT_PARAMS, define, imageNote, mergePictureOutputs, requiredString } from './toolkit.mjs';
 import { fsService, readFileBytes, resolveSandboxPolicy } from './workspace.mjs';
 
@@ -209,8 +210,7 @@ const pcrSimulateTool = (ctx) => define({
     if (args.template !== undefined && args.template !== '') {
       templateText = args.template;
     } else {
-      const text = new TextDecoder().decode(await readFileBytes(ctx, exec, args.path));
-      templateText = text.replace(/^\uFEFF/, '').trimStart().startsWith('>') ? parseFasta(text)[0].sequence : text;
+      templateText = (await loadSequenceFromPath(ctx, exec, args.path, { label: 'template' })).sequence;
     }
     const outcome = simulatePcr(templateText, args.primer_pairs ?? [], {
       mismatches: args.max_mismatches ?? PCR_DEFAULTS.mismatches,
@@ -373,8 +373,7 @@ const gcCompositionTool = (ctx) => define({
     if (args.sequence !== undefined && args.sequence !== '') {
       text = args.sequence;
     } else {
-      const raw = new TextDecoder().decode(await readFileBytes(ctx, exec, args.path));
-      text = raw.replace(/^\uFEFF/, '').trimStart().startsWith('>') ? parseFasta(raw)[0].sequence : raw;
+      text = (await loadSequenceFromPath(ctx, exec, args.path, { label: 'sequence' })).sequence;
     }
     const report = gcComposition(text, {
       ...args.window === undefined ? {} : { window: args.window },
@@ -1075,8 +1074,8 @@ const phylogeneticTreeTool = (ctx) => define({
     } else if (args.fasta !== undefined) {
       entries = parseFasta(args.fasta).map((entry) => ({ id: entry.id, sequence: entry.sequence.replace(/U/g, 'T') }));
     } else if (args.path !== undefined) {
-      const text = new TextDecoder().decode(await readFileBytes(ctx, exec, args.path));
-      entries = parseFasta(text).map((entry) => ({ id: entry.id, sequence: entry.sequence.replace(/U/g, 'T') }));
+      const loaded = await loadSequenceRecords(ctx, exec, args.path, { label: 'FASTA' });
+      entries = loaded.records.map((entry) => ({ id: entry.id, sequence: entry.sequence.replace(/U/g, 'T') }));
     } else {
       throw new MolbioInputError('provide sequences, fasta or path');
     }

@@ -13,7 +13,7 @@
  *     `useRef`) with React's actual semantics for the parts these components
  *     use: state persists across renders, effects run after a render and see
  *     that render's values, a setter schedules a re-render, `useMemo` is keyed;
- *   - stub services: the slot framework's `sessionId`/`useSessions`/`remote`;
+ *   - stub services: the slot framework's `sessionId`/`useProjection`/`useSession`/`remote`;
  *   - a DOM stub for the SVG effect (`document.createElement` returning a node
  *     with `replaceChildren`/`append`, and `DOMParser` parsing the real markup
  *     my renderer produced).
@@ -259,7 +259,11 @@ const markup = (tree) => texts(tree).join('\n');
 
 const CWD = 'D:\\work';
 const SESSION = 'session-1';
-const useSessions = (selector) => selector({ byId: { [SESSION]: { cwd: CWD } }, current: SESSION });
+const PAPERS_PATH = `${CWD}/${DEFAULT_LIBRARY_FILE}`;
+const sessionHooks = {
+  useProjection: (key) => (key === 'workingDirectory' ? CWD : undefined),
+  useSession: (selector) => selector({ cwd: CWD }),
+};
 
 const pdbText = [
   'HEADER    TEST PROTEIN',
@@ -273,17 +277,19 @@ const pdbText = [
 const puc118Bytes = new Uint8Array(await readFile(new URL('./fixtures/pUC118.dna', import.meta.url)));
 
 /**
- * The Remote's first argument is the SessionId `lookup`, a STRING.
- *
- * The host declares it as `workspaceFileScopeId` with a strict string codec and
- * resolves it to the Session's workspace root server-side. Passing a scope
- * object there (this bundle's shape until 0.27.1) is rejected by the gateway,
- * so the panel lists nothing and reports nothing — the exact defect a real
- * browser session surfaced on every extension, .fasta/.pdb/.cif included.
- * The stub enforces the wire shape so the tests cannot drift back to it.
+ * The Remote's first argument is the SessionId `lookup`, a STRING; the second
+ * is a WorkspaceLocation with an ABSOLUTE path and an optional hostId (DSH
+ * 0.4). The stub enforces the wire shape so the tests cannot drift back to the
+ * old `(sessionId, relativePath)` form.
  */
 function assertSessionId(value) {
   assert.equal(typeof value, 'string', 'the workspaceFiles first argument is the SessionId lookup (a string), not a scope object');
+}
+function assertLocation(location) {
+  assert.ok(location !== null && typeof location === 'object', 'the workspaceFiles second argument is a WorkspaceLocation object');
+  const absolute = typeof location.path === 'string' && (location.path.startsWith('/') || location.path.startsWith('\\\\') || /^[A-Za-z]:[/\\]/.test(location.path));
+  assert.ok(absolute, `the workspaceFiles location path is absolute (got ${JSON.stringify(location.path)})`);
+  if (location.hostId !== undefined) assert.equal(typeof location.hostId, 'string', 'hostId is a string when present');
 }
 
 /**
@@ -294,25 +300,30 @@ function assertSessionId(value) {
 function remote(tree) {
   return {
     workspaceFiles: {
-      async list(sessionId, path) {
+      async list(sessionId, location) {
         assertSessionId(sessionId);
-        const entries = tree[path];
-        if (entries === undefined) return { ok: true, value: { path, entries: [], truncated: false } };
-        return { ok: true, value: { path, entries, truncated: false } };
+        assertLocation(location);
+        const entries = tree[location.path];
+        if (entries === undefined) return { ok: true, value: { path: location.path, entries: [], truncated: false } };
+        return { ok: true, value: { path: location.path, entries, truncated: false } };
       },
       // Native bytes: the gateway lifts the Uint8Array into a base64 attachment.
-      async readBytes(sessionId, path) {
+      async readBytes(sessionId, location, options) {
         assertSessionId(sessionId);
-        const value = tree[path];
-        if (value === undefined) return { ok: false, error: { code: 'workspace-file/not-found', message: `${path} does not exist` } };
+        assertLocation(location);
+        assert.ok(options !== null && typeof options === 'object', 'readBytes receives an options object');
+        assert.equal(options.range, undefined, 'the panel requests the complete file under the host maxFileBytes cap');
+        const value = tree[location.path];
+        if (value === undefined) return { ok: false, error: { code: 'workspace-file/not-found', message: `${location.path} does not exist` } };
         return { ok: true, value: { data: new Uint8Array(typeof value === 'string' ? Buffer.from(value, 'utf8') : value) } };
       },
-      async read(sessionId, path, range) {
+      async read(sessionId, location, range) {
         assertSessionId(sessionId);
+        assertLocation(location);
         assert.ok(range !== null && typeof range === 'object', 'read receives a range object; the host destructures it, so undefined throws');
-        const value = tree[path];
-        if (value === undefined) return { ok: false, error: { code: 'workspace-file/not-found', message: `"${path}" does not exist` } };
-        if (typeof value !== 'string') return { ok: false, error: { code: 'workspace-file/not-text', message: `${path} is not text` } };
+        const value = tree[location.path];
+        if (value === undefined) return { ok: false, error: { code: 'workspace-file/not-found', message: `"${location.path}" does not exist` } };
+        if (typeof value !== 'string') return { ok: false, error: { code: 'workspace-file/not-text', message: `${location.path} is not text` } };
         return { ok: true, value: { text: value } };
       },
     },
@@ -395,18 +406,20 @@ const PapersPanel = bodyFor('dsh-molbio-tools/papers');
     [`${CWD}/single.fasta`]: '>solo\nACGTACGTACGTACGT\n',
     [`${CWD}/prot.fasta`]: '>p1\nMKTAYIAK\n>p2\nMKTGYIAK\n',
     [`${CWD}/tiny.pdb`]: pdbText,
+    [`${CWD}/subdir`]: [{ name: 'nested.fasta', type: 'file' }],
+    [`${CWD}/subdir/nested.fasta`]: '>deep\nACGTACGT\n',
   });
   globalThis.__molbioTestHooks = mount(MolbioPanel);
   const harness = globalThis.__molbioTestHooks;
-  harness.setProps({ sessionId: SESSION, remote: files, useSessions });
+  harness.setProps({ sessionId: SESSION, remote: files, ...sessionHooks });
   await harness.render();
 
   let rendered = markup(harness.tree ?? null);
-  // The list shows openable files, not directories, and not unrelated types.
+  // The list shows openable files and directories, not unrelated file types.
   assert.ok(rendered.includes('pUC118.dna'), 'a .dna file is listed');
   assert.ok(rendered.includes('reads.fasta'), 'a .fasta file is listed');
   assert.ok(rendered.includes('tiny.pdb'), 'a .pdb structure is listed');
-  assert.ok(!rendered.includes('subdir'), 'directories are not offered');
+  assert.ok(rendered.includes('subdir/'), 'directories are listed and marked');
   assert.ok(!rendered.includes('notes.md'), 'unopenable files are not offered');
   assert.ok(rendered.includes('Pick a file to draw it here.'), 'the empty state invites a selection');
 
@@ -509,34 +522,85 @@ const PapersPanel = bodyFor('dsh-molbio-tools/papers');
   await harness.render();
   assert.ok(canvas.props.ref.current.puts > before, 'dragging repaints the canvas');
 
+  // Directory navigation: enter the subfolder, list its file, go back up.
+  const folderRow = elements(harness.tree, 'div').filter((node) => node.props?.title?.startsWith('subdir (folder)'));
+  assert.equal(folderRow.length, 1, 'the folder row is clickable');
+  folderRow[0].props.onClick();
+  await harness.render();
+  rendered = markup(harness.tree);
+  assert.ok(rendered.includes('nested.fasta'), 'entering a folder lists its openable files');
+  assert.ok(!rendered.includes('pUC118.dna'), 'root files are not shown inside a subfolder');
+  const up = elements(harness.tree, 'button').find((node) => node.props?.title === 'Up one folder');
+  assert.ok(up !== undefined, 'a subfolder offers an Up control');
+  up.props.onClick();
+  await harness.render();
+  rendered = markup(harness.tree);
+  assert.ok(rendered.includes('pUC118.dna'), 'Up returns to the workspace root');
+
+  // The current-folder filter narrows files and folders without changing directory.
+  const filterInput = elements(harness.tree, 'input').find((node) => node.props?.['aria-label'] === 'Filter files and folders');
+  assert.ok(filterInput !== undefined, 'the Molbio panel offers a current-folder filter');
+  filterInput.props.onChange({ target: { value: 'reads' } });
+  await harness.render();
+  rendered = markup(harness.tree);
+  assert.ok(rendered.includes('reads.fasta'), 'the matching file stays visible');
+  assert.ok(!rendered.includes('pUC118.dna'), 'non-matching files are filtered out');
+  assert.ok(!rendered.includes('subdir/'), 'non-matching folders are filtered out');
+  const refresh = elements(harness.tree, 'button').find((node) => node.props?.title === 'Refresh listing and selected file');
+  assert.ok(refresh !== undefined, 'the Molbio panel offers a Refresh control');
+  refresh.props.onClick();
+  await harness.render();
+  assert.ok(markup(harness.tree).includes('reads.fasta'), 'refreshing keeps the current view usable');
+
   harness.unmount();
 }
 
-// ── Molbio panel: no cwd in the snapshot still lists the workspace root ─────
+// ── Molbio panel: absent workspace root is reported, not guessed ───────────
 //
-// A session-scope body can receive a list snapshot whose summary carries no
-// `cwd` (or arrives after first render). The panel must still list the
-// workspace — the host resolves '.' against the Session's workspace root —
-// instead of sitting in a waiting state, because "waiting" and "no files" look
-// identical to a user, which is how a missing cwd survived a restart.
+// DSH 0.4 removed the relative '.' fallback in Workspace Files: every location
+// must carry an absolute path. With no workingDirectoryHost, workingDirectory,
+// or summary cwd, the panel must say so instead of issuing a relative call.
 
 {
-  const files = remote({
-    '.': [
-      { name: 'pUC118.dna', type: 'file' },
-      { name: 'reads.fasta', type: 'file' },
-    ],
-    'pUC118.dna': puc118Bytes,
-  });
+  const files = remote({});
   globalThis.__molbioTestHooks = mount(MolbioPanel);
   const harness = globalThis.__molbioTestHooks;
-  const noCwd = (selector) => selector({ byId: {}, projectionsBySession: {} });
-  harness.setProps({ sessionId: SESSION, remote: files, useSessions: noCwd });
+  const noWorkspace = { useProjection: () => undefined, useSession: (selector) => selector({}) };
+  harness.setProps({ sessionId: SESSION, remote: files, ...noWorkspace });
   await harness.render();
   const rendered = markup(harness.tree ?? null);
-  assert.ok(rendered.includes('pUC118.dna'), 'the root listing is used when the store has no cwd');
-  assert.ok(rendered.includes('reads.fasta'), 'and every openable root file is listed');
-  assert.ok(rendered.includes('session workspace'), 'the header says the absolute path is unresolved');
+  assert.ok(rendered.includes('No workspace directory is available for this session'), 'the panel reports that no absolute workspace location is available');
+  assert.ok(rendered.includes('session workspace'), 'the header marks the workspace as unresolved');
+  harness.unmount();
+}
+
+// ── Molbio panel: a non-local host sends its hostId and absolute cwd ───────
+
+{
+  const REMOTE_CWD = '/remote/work';
+  const calls = [];
+  const files = {
+    workspaceFiles: {
+      async list(sessionId, location) {
+        assertSessionId(sessionId);
+        assertLocation(location);
+        calls.push(location);
+        return { ok: true, value: { path: location.path, entries: [{ name: 'remote.fasta', type: 'file' }], truncated: false } };
+      },
+      async readBytes() { throw new Error('no file opened in this test'); },
+    },
+  };
+  globalThis.__molbioTestHooks = mount(MolbioPanel);
+  const harness = globalThis.__molbioTestHooks;
+  harness.setProps({
+    sessionId: SESSION,
+    remote: files,
+    useProjection: (key) => (key === 'workingDirectoryHost' ? { id: 'exec-7', cwd: REMOTE_CWD } : key === 'workingDirectory' ? '/ignored' : undefined),
+    useSession: (selector) => selector({ cwd: '/ignored-session' }),
+  });
+  await harness.render();
+  assert.deepEqual(calls, [{ hostId: 'exec-7', path: REMOTE_CWD }], 'workingDirectoryHost wins and contributes hostId');
+  assert.ok(markup(harness.tree ?? null).includes('remote.fasta'), 'the remote directory listing is rendered');
   harness.unmount();
 }
 
@@ -566,7 +630,7 @@ const PapersPanel = bodyFor('dsh-molbio-tools/papers');
   });
   globalThis.__molbioTestHooks = mount(MolbioPanel);
   const harness = globalThis.__molbioTestHooks;
-  harness.setProps({ sessionId: SESSION, remote: files, useSessions });
+  harness.setProps({ sessionId: SESSION, remote: files, ...sessionHooks });
   await harness.render();
   elements(harness.tree, 'div').find((node) => node.props?.title?.startsWith('pMANY.gb')).props.onClick();
   await harness.render();
@@ -594,7 +658,7 @@ const PapersPanel = bodyFor('dsh-molbio-tools/papers');
   };
   globalThis.__molbioTestHooks = mount(MolbioPanel);
   const harness = globalThis.__molbioTestHooks;
-  harness.setProps({ sessionId: SESSION, remote: failing, useSessions });
+  harness.setProps({ sessionId: SESSION, remote: failing, ...sessionHooks });
   await harness.render();
   elements(harness.tree, 'div').find((node) => node.props?.title?.startsWith('broken.dna')).props.onClick();
   await harness.render();
@@ -615,7 +679,7 @@ const PapersPanel = bodyFor('dsh-molbio-tools/papers');
   };
   globalThis.__molbioTestHooks = mount(MolbioPanel);
   const harness = globalThis.__molbioTestHooks;
-  harness.setProps({ sessionId: SESSION, remote: failing, useSessions });
+  harness.setProps({ sessionId: SESSION, remote: failing, ...sessionHooks });
   await harness.render();
   assert.ok(markup(harness.tree).includes('is a file'), 'a listing failure is displayed');
   harness.unmount();
@@ -648,10 +712,10 @@ const library = {
 };
 
 {
-  const files = remote({ [`${DEFAULT_LIBRARY_FILE}`]: JSON.stringify(library) });
+  const files = remote({ [PAPERS_PATH]: JSON.stringify(library) });
   globalThis.__molbioTestHooks = mount(PapersPanel);
   const harness = globalThis.__molbioTestHooks;
-  harness.setProps({ sessionId: SESSION, remote: files, useSessions });
+  harness.setProps({ sessionId: SESSION, remote: files, ...sessionHooks });
   await harness.render();
 
   let rendered = markup(harness.tree);
@@ -704,7 +768,7 @@ const library = {
   const files = remote({});
   globalThis.__molbioTestHooks = mount(PapersPanel);
   const harness = globalThis.__molbioTestHooks;
-  harness.setProps({ sessionId: SESSION, remote: files, useSessions });
+  harness.setProps({ sessionId: SESSION, remote: files, ...sessionHooks });
   await harness.render();
   const rendered = markup(harness.tree);
   assert.ok(rendered.includes('No papers.json in this workspace'), 'the empty state names the file');
@@ -714,14 +778,42 @@ const library = {
 
 // A corrupt library is an ERROR, never an empty list.
 {
-  const files = remote({ [`${DEFAULT_LIBRARY_FILE}`]: '{ this is not json' });
+  const files = remote({ [PAPERS_PATH]: '{ this is not json' });
   globalThis.__molbioTestHooks = mount(PapersPanel);
   const harness = globalThis.__molbioTestHooks;
-  harness.setProps({ sessionId: SESSION, remote: files, useSessions });
+  harness.setProps({ sessionId: SESSION, remote: files, ...sessionHooks });
   await harness.render();
   const rendered = markup(harness.tree);
   assert.ok(rendered.includes('not valid JSON'), 'a corrupt library is reported as an error');
   assert.ok(!rendered.includes('No papers in the library yet'), 'a corrupt library is not shown as empty');
+  harness.unmount();
+}
+
+// A large library renders a bounded first page and can reveal the rest.
+{
+  const many = {
+    papers: Array.from({ length: 150 }, (_, index) => ({
+      id: `title:Paper ${String(index + 1).padStart(3, '0')}:2024`,
+      title: `Paper ${String(index + 1).padStart(3, '0')}`,
+      added_at: '2024-01-01',
+    })),
+  };
+  const files = remote({ [PAPERS_PATH]: JSON.stringify(many) });
+  globalThis.__molbioTestHooks = mount(PapersPanel);
+  const harness = globalThis.__molbioTestHooks;
+  harness.setProps({ sessionId: SESSION, remote: files, ...sessionHooks });
+  await harness.render();
+  let rendered = markup(harness.tree);
+  assert.ok(rendered.includes('Paper 001'), 'the first page starts at the first paper');
+  assert.ok(!rendered.includes('Paper 150'), 'papers past the first page are not rendered yet');
+  assert.ok(rendered.includes('Show more (50 remaining)'), 'the remaining count is shown');
+  const more = elements(harness.tree, 'button').find((node) => texts(node).join('').startsWith('Show more'));
+  assert.ok(more !== undefined, 'the Show more button exists');
+  more.props.onClick();
+  await harness.render();
+  rendered = markup(harness.tree);
+  assert.ok(rendered.includes('Paper 150'), 'Show more reveals the next page');
+  assert.ok(!rendered.includes('Show more'), 'the button disappears once every row is shown');
   harness.unmount();
 }
 
@@ -820,10 +912,10 @@ const library = {
   await flush();
   sectionHarness.unmount();
 
-  const files = remote({ [`${DEFAULT_LIBRARY_FILE}`]: JSON.stringify(library) });
+  const files = remote({ [PAPERS_PATH]: JSON.stringify(library) });
   globalThis.__molbioTestHooks = mount(PapersPanel);
   const harness = globalThis.__molbioTestHooks;
-  harness.setProps({ sessionId: SESSION, remote: files, useSessions });
+  harness.setProps({ sessionId: SESSION, remote: files, ...sessionHooks });
   await harness.render();
   const badge = elements(harness.tree, 'div').find((node) => node.props?.['data-molbio-key-badge'] !== undefined);
   assert.ok(badge !== undefined, 'the papers tab carries a persistent PubMed key badge');
@@ -838,17 +930,19 @@ const library = {
   let aborted = 0;
   const slow = {
     workspaceFiles: {
-      async list(_scope, _path, signal) {
+      async list(sessionId, location, signal) {
+        assertSessionId(sessionId);
+        assertLocation(location);
         signal?.addEventListener('abort', () => {
           aborted++;
         });
-        return { ok: true, value: { path: CWD, entries: [], truncated: false } };
+        return { ok: true, value: { path: location.path, entries: [], truncated: false } };
       },
     },
   };
   globalThis.__molbioTestHooks = mount(MolbioPanel);
   const harness = globalThis.__molbioTestHooks;
-  harness.setProps({ sessionId: SESSION, remote: slow, useSessions });
+  harness.setProps({ sessionId: SESSION, remote: slow, ...sessionHooks });
   await harness.render();
   harness.unmount();
   assert.equal(aborted, 1, 'unmounting aborts the in-flight listing');

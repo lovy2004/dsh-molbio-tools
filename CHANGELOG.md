@@ -1,5 +1,40 @@
 # 变更日志（Changelog）
 
+## [1.1.0] — 2026-12-27（适配 DSH 0.4.0-rc.1）
+
+**DSH 基线升至 0.4.0-rc.1；molbio-lab 同步上游 `standard`（新增 `progress-updates`，移除 workflow/Ralph 组），客户端迁到 `WorkspaceLocation` 与 `remote:workspaceFiles` 服务键；长序列输入改为文件优先并真实模型复测 5/5；序列解析入口统一；面板 0.1.22 增加完整文件读取、目录导航/过滤/刷新和文献分页；73 个工具、75 题不变。**
+
+### 修复
+
+- 适配 DSH 0.4.0-rc.1：更新 preset 行清单、引擎下界、兼容性声明、CI pin 与 Store 证据。
+- 修复右侧栏 Molbio / Papers 标签在 DSH 0.4 中无法用旧调用形状列出或读取文件的问题：改用绝对 `WorkspaceLocation`、`options.range` 与新的会话投影 hooks。
+- 长序列输入改为文件优先：25 个序列/模板工具新增 `*_path` 与多记录 `record`，长序列 benchmark 题面迁到工作区文件，避免模型手抄遗漏。
+- 修复 benchmark 在桌面版 DSH 打包布局（`harnessRoot/node_modules/@deepseek-ai/dsh`）下找不到 launcher、导致无法执行真实模型复测的问题。
+
+### 内部（不计入 GitHub Release 说明）
+
+- preset 逐字吸收 0.4.0-rc.1 的 `standard` 差异：`persona` 后新增 `progress-updates`（`@deepseek-ai/dsh-progress-updates`）；移除 `delegation` 组、`workflow-ptc` 与 `tool-workflow`（workflow/Ralph 已被上游移除），`tool-subagent-control` / `tool-subagent` / `tool-subagent-fork` 改为顶层行；`order: 6` 仍无冲突。
+- 客户端：`inject` 从 `remote.workspaceFiles` 改为 `remote:workspaceFiles`，凭据门改为 `remote:credentials`（`ctx.remote.*` 属性访问保持点号）；Molbio/Papers 改用 `useProjection('workingDirectoryHost' | 'workingDirectory')` + `useSession(state => state.cwd)` 解析绝对路径，并把 `hostId` 带入每个 `workspaceFiles` 调用；没有绝对工作区时给出明确空态，不再发送相对 `'.'`。
+- 兼容性：两份 `package.json` 的 `engines.dsh` 抬到 `>=0.4.0-rc.1 <0.5.0-0`；0.3.x 的 `compatible` 全部下调为 `unknown`（新 preset 需要 0.4 的 `progress-updates`，客户端也依赖 0.4 契约）；新增 `0.3.0-rc.5: unknown` 与 `0.4.0-rc.1: compatible`。CI/release pin 到 `@deepseek-ai/dsh@0.4.0-rc.1`；preset 基线说明与 roadmap/maintainer/change-process/workflow/store-evidence/history 同步。
+- 测试：`contract` 改为钉住 0.4 的 tab hooks（`useTabInfo` / `sessionId` / `useProjection` / `useSession`）、`WorkspaceLocation` 调用与冒号服务键；`drift-probe` 的幽灵行改为 `progress-updates`、隔离域变异改为 `planning`；`client` / `panel-render` 覆盖绝对路径、`hostId`、`options.range` 与无工作区空态。
+- 长序列输入：新增 `tools/sequence-input.mjs` 共享解析器/包装器，为 25 个工具补 `sequence_path` / `template_path`（保留内联与原有校验），支持 `.fa/.fasta/.gb/.gbk/.dna/.txt/.seq/.fastq` 与 `record` id / 1-based 序号；无 `record` 的多记录 FASTA 报错而非静默取第一条。
+- benchmark：`translate-orf`、`dotplot`、`msa-align`、`phylogeny`、`sanger-assemble` 与 `editing-outcome` 共享 `benchmark/sequence-fixtures.mjs`（runner 与离线判分器写入同一文件），离线验证改走路径；新增 30 nt 以上题面字面序列守卫与 schema 覆盖率审计。
+- prompt/schema：全局约定提示工作区序列文件优先传 `*_path`、多记录用 `record`（全局段 5986/6000 字符）；新增 `test/sequence-input.mjs` 并加入 `test:unit`。73 工具 / 75 题不变；声明 payload 基线更新为 137032（starter 22802、初始 23470），prefetch 最大载荷 29904 < 30000。
+- 统一解析入口：`tools/sequence-input.mjs` 新增 `loadSequenceRecords`，`loadSequenceFromPath` 基于它实现；`vector.mjs`、`alignment.mjs`、`bench.mjs`、`sequence.mjs`、`primers.mjs` 的通用序列文件读取迁移到共享层，保留 GenBank/SnapGene 元数据与多记录显式 `record`；Sanger/AB1、FASTQ QC/trim 与 plasmid 格式专用读取仍留在原模块。
+- 浏览器面板：`readBytes` 改用空 options 读取完整文件（宿主 `maxFileBytes` 默认 32 MiB），Molbio 增加目录进入/返回上级/当前目录过滤/Refresh，Papers 第一页 100 条 + Show more 每次 100 条；两份 client bundle 已重建。
+- benchmark 复测工具：`benchmark/harness.mjs` 的 `launcherCommand` 支持桌面打包布局中的嵌套 CLI manifest，`test/benchmark-profile.mjs` 增加 launcher 解析断言。
+- 路线图：`docs/roadmap.md` 记录本轮不做声明载荷/缓存预取优化与完整性校验；下一轮再评估预算和缓存策略。
+- 版本：根包 1.0.0 → 1.1.0；面板 0.1.21 → 0.1.22；两份 client bundle 已重建。
+- 上游 `standard.patch.yml`（0.4.0-rc.1）：6878 B / sha256 `9319099c…`（0.3.0-rc.4 为 7247 B / `c218f397…`）。
+
+### 验收（2026-12-27）
+
+- 桌面版 DSH 0.4.0-rc.1（`resources/app.asar`，Electron 44.11.5 / Node 24.22.3）上：`build/check.mjs --strict` PASS，`preset-health`（30 行、零漂移）、`contract`（17）、`drift-probe`（18 个突变）、`client`、`panel-render`、`map-card`、`client-mount`、`smoke`（73 工具）、`prompt`、`toolboxes`、`prefetch` / `prefetch-tools`、`svgpng`（23）、`svgio`（16）、`charts`（26/26）、`structure`、`benchmark-profile`（18 行 / 73 工具）、`benchmark-score` / `coverage` / `changed` / `jobs` 与 `bench:offline`（75 题）全部通过；`test/sequence-input.mjs` 与 `test/release.mjs`（13 项）也通过。
+- 真实模型复测（2026-12-27，桌面 0.4.0-rc.1 / `molbio-bench` / `deepseek-flash`）：`translate-orf`、`dotplot`、`msa-align`、`phylogeny`、`sanger-assemble` 5/5 通过，合计 12 步、185,835 tokens；保留事件的运行确认 `msa-align` 使用 `fasta_path=seqs.fa`、`sanger-assemble` 使用 `paths=["reads.fa"]`。
+- 长序列回归：`test/sequence-input.mjs` 通过（文件路径、多记录选择、schema 覆盖率与题面长序列守卫）；`translate-orf` / `dotplot` / `msa-align` / `phylogeny` / `sanger-assemble` 的离线验证改走工作区文件且全部通过；prompt 全局段 5986/6000，`toolboxes` 初始载荷 23470，prefetch 最大载荷 29904 < 30000。
+- `release-preflight --tag v1.1.0 --offline` 通过；两份 client bundle 与 `cordis.patch.yml` 的生成检查通过。
+- 未重跑一次性 Profile 的安装 / 启动 / 卸载，也没有做浏览器 UI 点击验收（面板交互由 `test/panel-render.mjs` 在 Node 钩子宿主中覆盖）。
+
 ## [1.0.0] — 2026-12-22（首个稳定版：0-starter + 精确工具预取）
 
 **molbio-lab 的 `tool-molbio` 默认从 B 臂（eager + grouped）迁到 0-starter + 精确工具预取。73 个工具与 75 题不变；DSH 基线升至 0.3.0-rc.4。本版合并尚未单独发布的 0.31.1 与 0.32.0。**

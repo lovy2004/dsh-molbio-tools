@@ -13,7 +13,7 @@
       "category": "alignment",
       "tier": "full",
       "covers": ["molbio_msa_align"],
-      "instruction": "Align these three sequences — the third one is truncated at the end, so handle that — and give me the aligned block plus the mean pairwise identity.\n\nAGGTGACCTCGCCCCTGCACTGTTACTGAAGTTTCTTTGCATGCATGCTACGCTAGAGTA\nAGGTGACCTCGCCCCTGCACTGTTACTGAAGTTTCTTTGCATGCATGCTACGCTAGAGTG\nAGGTGACCTCGCCCCTGCACTGTTACTGAAGTTTCTTTGCATGCATGCTACGCTAGA",
+      "instruction": "Align these sequences from the workspace file `seqs.fa` — the third one is truncated at the end, so handle that — and give me the aligned block plus the mean pairwise identity. Use the file path rather than retyping the sequences.",
       "timeout_ms": 300000,
       "expect_tools": ["molbio_msa_align"],
       "assertions": [

@@ -118,7 +118,7 @@
       "category": "core-computation",
       "tier": "core",
       "covers": ["molbio_translate"],
-      "instruction": "Translate this DNA in frame 1 and find the open reading frames of at least 5 amino acids. Tell me the protein sequence and the length of the longest ORF in amino acids.\n\nGGGATGGCTGCTGCTGCTGCTGCTGCTGCTGCTTAACCC",
+      "instruction": "The DNA sequence is in the workspace file `orf.fa`. Read that file and translate it in frame 1, then find the open reading frames of at least 5 amino acids. Tell me the protein sequence and the length of the longest ORF in amino acids. Use the file path rather than retyping the sequence.",
       "timeout_ms": 120000,
       "expect_tools": ["molbio_translate"],
       "assertions": [

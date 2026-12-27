@@ -7,7 +7,8 @@ import { workspaceFilePath, writeWorkspaceFile } from '../papers.mjs';
 import { PROBE_CHEMISTRY, resolveProbeOptions, designTaqmanProbes, taqmanOrderRows, taqmanOrderCsv } from '../taqman.mjs';
 import { analyzeDuplex } from '../thermo.mjs';
 import { define, optionalNumber, requiredString } from './toolkit.mjs';
-import { fsService, readFileBytes, resolveSandboxPolicy } from './workspace.mjs';
+import { loadSequenceFromPath } from './sequence-input.mjs';
+import { fsService, resolveSandboxPolicy } from './workspace.mjs';
 
 // ── shared output fragments ─────────────────────────────────────────────────
 
@@ -1233,9 +1234,8 @@ const intronPrimersTool = (ctx) => define({
     if (args.genomic !== undefined && args.genomic !== '') {
       genomic = normalizeSequence(args.genomic, 'genomic');
     } else if (args.genomic_path !== undefined && args.genomic_path !== '') {
-      const bytes = await readFileBytes(ctx, exec, args.genomic_path);
-      const text = new TextDecoder().decode(bytes);
-      genomic = normalizeSequence(text.replace(/^>.*$/gm, ''), 'genomic');
+      const loaded = await loadSequenceFromPath(ctx, exec, args.genomic_path, { label: 'genomic' });
+      genomic = normalizeSequence(loaded.sequence, 'genomic');
     } else {
       throw new MolbioInputError('provide either `genomic` (a sequence) or `genomic_path` (a .fa/.fasta/.txt file)');
     }

@@ -177,13 +177,25 @@ export async function harnessVersion(harnessRoot) {
  * @returns {Promise<{entry: string, node: string}>}
  */
 export async function launcherCommand(harnessRoot) {
-  const manifest = JSON.parse(await readFile(join(harnessRoot, 'package.json'), 'utf8'));
-  const bin = manifest.bin;
-  const relative = typeof bin === 'string' ? bin : bin?.dsh;
+  // Installed npm layouts expose the CLI manifest at the harness root. The
+  // packaged Desktop runtime root is `@deepseek-ai/dsh-desktop-runtime` and
+  // carries the CLI one level down under node_modules/@deepseek-ai/dsh, so
+  // resolve that package when the root has no bin.dsh of its own.
+  let cliRoot = harnessRoot;
+  let manifest = JSON.parse(await readFile(join(cliRoot, 'package.json'), 'utf8'));
+  let relative = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.dsh;
   if (typeof relative !== 'string') {
-    throw new Error(`benchmark: ${harnessRoot}/package.json declares no \`bin.dsh\` entry`);
+    const nested = join(harnessRoot, 'node_modules', '@deepseek-ai', 'dsh');
+    if (existsSync(join(nested, 'package.json'))) {
+      cliRoot = nested;
+      manifest = JSON.parse(await readFile(join(nested, 'package.json'), 'utf8'));
+      relative = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.dsh;
+    }
   }
-  const entry = join(harnessRoot, relative);
+  if (typeof relative !== 'string') {
+    throw new Error(`benchmark: neither ${harnessRoot} nor its nested @deepseek-ai/dsh package declares a \`bin.dsh\` entry`);
+  }
+  const entry = join(cliRoot, relative);
   if (!existsSync(entry)) throw new Error(`benchmark: the dsh launcher entry is missing: ${entry}`);
   return { entry, node: process.execPath };
 }

@@ -83,6 +83,9 @@ function validateArgsAgainstSchema(schema, args) {
  * the model — the same mechanism the harness's own `read_image` tool uses. A
  * `png_path` in the value adds its path to the text projection.
  */
+/** Raw executor behind define(), used by input wrappers that validate a patched schema. */
+const RAW_EXECUTE = Symbol('molbio.rawExecute');
+
 function define({ name: toolName, description, parameters, outputSchema, render, presentationMeta, execute, safe = true }) {
   // Every tool rejects arguments it never declared. Leaving `additionalProperties`
   // out made the validator's unknown-argument branch unreachable, so a misspelled
@@ -91,7 +94,7 @@ function define({ name: toolName, description, parameters, outputSchema, render,
   const declaredParameters = parameters.additionalProperties === undefined
     ? { ...parameters, additionalProperties: false }
     : parameters;
-  return {
+  const definition = {
     name: toolName,
     description,
     parameters: declaredParameters,
@@ -111,6 +114,8 @@ function define({ name: toolName, description, parameters, outputSchema, render,
     },
     isConcurrencySafe: typeof safe === 'function' ? safe : () => safe,
   };
+  Object.defineProperty(definition, RAW_EXECUTE, { value: execute });
+  return definition;
 }
 
 /**
@@ -216,4 +221,4 @@ function optionalNumber(description) {
   return { type: 'number', description };
 }
 
-export { validateArgsAgainstSchema, define, imageBlockFor, attachImageWithoutPicture, imageNote, pngPathNote, PICTURE_OUTPUT_PARAMS, ATTACHED_IMAGE_SCHEMA, mergePictureOutputs, requiredString, optionalNumber };
+export { validateArgsAgainstSchema, define, RAW_EXECUTE, imageBlockFor, attachImageWithoutPicture, imageNote, pngPathNote, PICTURE_OUTPUT_PARAMS, ATTACHED_IMAGE_SCHEMA, mergePictureOutputs, requiredString, optionalNumber };

@@ -218,8 +218,8 @@ for (const row of rows) {
 }
 
 // The scan must have found the sidebar host and the Remote carrier: the panel
-// requires their exports, and the framework's `useSessions`/`remote` services
-// come from rows that are already in the graph.
+// requires their exports, and the framework's `useProjection`/`useSession`/`remote`
+// services come from rows that are already in the graph.
 assert.ok(graphEntries.has('@deepseek-ai/dsh-client-ui-sidebar-right'), 'the web profile mounts the right sidebar tab host');
 assert.ok(graphEntries.has('@deepseek-ai/dsh-client-connection'), 'the web profile mounts the client connection over the api gateway');
 

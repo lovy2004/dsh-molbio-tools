@@ -1,12 +1,12 @@
 {
   "name": "dsh-molbio-panel",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "description": "Browser panel for the DeepSeek Harness Web GUI: a Molbio tab in the right sidebar that draws plasmid maps and sequence logos from workspace sequence files, using the same computation modules as the dsh-molbio-tools plugin.",
   "type": "module",
   "main": "index.mjs",
   "engines": {
     "node": ">=24",
-    "dsh": ">=0.3.0-rc.1 <0.4.0-0"
+    "dsh": ">=0.4.0-rc.1 <0.5.0-0"
   },
   "exports": {
     ".": "./index.mjs",
@@ -35,10 +35,12 @@
         "0.2.2-rc.4": "unknown",
         "0.2.2-rc.5": "unknown",
         "0.2.3-alpha.2": "unknown",
-        "0.3.0-rc.1": "compatible",
-        "0.3.0-rc.2": "compatible",
+        "0.3.0-rc.1": "unknown",
+        "0.3.0-rc.2": "unknown",
         "0.3.0-rc.3": "unknown",
-        "0.3.0-rc.4": "compatible"
+        "0.3.0-rc.4": "unknown",
+        "0.3.0-rc.5": "unknown",
+        "0.4.0-rc.1": "compatible"
       }
     },
     "bundle": {

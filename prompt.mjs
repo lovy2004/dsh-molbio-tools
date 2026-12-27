@@ -44,7 +44,7 @@ const PROMPT_SECTION = [
   '8. Skip a tool call for a conceptual or literature-only question: these tools compute on real input, they are not needed to explain a method.',
   '',
   '## Conventions',
-  '- Prefer a *_path argument over retyping a sequence; workspace files are the normal input.',
+  '- Pass *_path for workspace sequence files instead of retyping; multi-FASTA needs record.',
   '- When the numbers are already in a file, pass data_path with columns naming the roles. Do not retype a column into a call.',
   '- The reading library, protocols and experiments persist in papers.json, protocols.json and experiments.json in the workspace; every other tool is a pure computation.',
   '- Literature tools need the network: molbio_pubmed_search uses E-utilities when it has an NCBI key (api_key, credential store or environment) and otherwise falls back to the harness search.',

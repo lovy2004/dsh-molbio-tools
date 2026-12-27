@@ -95,7 +95,7 @@ assert.equal(typeof module.apply, 'function', 'the materialized module exports a
 // prototype: compare contents, not identities.
 assert.deepEqual(
   [...module.inject],
-  ['slots', 'sidebarRightTabs', 'remote', 'remote.workspaceFiles'],
+  ['slots', 'sidebarRightTabs', 'remote', 'remote:workspaceFiles'],
   'the declared browser services (the workspaceFiles namespace is a sub-service)',
 );
 
@@ -163,7 +163,7 @@ assert.deepEqual(effects, [
   'molbio panel: NCBI key status',
   'molbio panel: NCBI key section',
 ]);
-assert.deepEqual(injectedDeps, [['remote.credentials']], 'the key section waits for the credentials Remote namespace');
+assert.deepEqual(injectedDeps, [['remote:credentials']], 'the key section waits for the credentials Remote namespace');
 assert.equal(tabTypes.length, 2, 'the package contributes two page tab types');
 assert.deepEqual(
   tabTypes.map((type) => [type.id, type.kind, type.title()]),
@@ -230,8 +230,8 @@ assert.equal(claim('tool.call.toolview', 'molbio_grna_design').registration.inje
 for (const key of ['dsh-molbio-tools', 'dsh-molbio-tools/papers']) {
   const face = claim('sidebar.right.pane.tab', key).registration.inject('session-1', {});
   assert.equal(typeof face.remote.workspaceFiles.list, 'function', 'the inject factory hands the body the workspace Remote');
-  // `sessionId` and `useSessions` come from the slot runtime, not from this
-  // factory: the framework turns every root hook source into a `use<Name>` prop.
+  // `sessionId`, `useProjection`, and `useSession` come from the slot runtime,
+  // not from this factory.
   assert.equal(Object.keys(face).join(','), 'remote', 'the body injects nothing the framework already provides');
 }
 // The map card needs no inject factory at all: its block carries the meta the
@@ -478,39 +478,41 @@ const remoteStub = (answer) => ({
   },
 });
 const readCalls = [];
+const LIBRARY_LOCATION = { path: '/work/papers.json' };
 const rangeAwareStub = {
   workspaceFiles: {
-    async read(sessionId, path, range) {
-      readCalls.push({ sessionId, path, range });
+    async read(sessionId, location, range) {
+      readCalls.push({ sessionId, location, range });
       return { ok: true, value: { text: JSON.stringify(library) } };
     },
   },
 };
-const okRead = await panelCore.readWorkspaceText(rangeAwareStub, 's1', 'papers.json');
+const okRead = await panelCore.readWorkspaceText(rangeAwareStub, 's1', LIBRARY_LOCATION);
 assert.equal(okRead.kind, 'text');
 assert.equal(typeof readCalls[0].sessionId, 'string', 'the SessionId lookup is a string');
+assert.deepEqual(readCalls[0].location, LIBRARY_LOCATION, 'read receives the WorkspaceLocation object as its second argument');
 assert.ok(readCalls[0].range !== null && typeof readCalls[0].range === 'object', 'the range argument is an object (the host destructures it)');
 assert.equal(
-  (await panelCore.readWorkspaceText(remoteStub({ ok: true, value: { text: '{"papers":[]}', eof: false, lines: 5000 } }), 's1', 'papers.json')).kind,
+  (await panelCore.readWorkspaceText(remoteStub({ ok: true, value: { text: '{"papers":[]}', eof: false, lines: 5000 } }), 's1', LIBRARY_LOCATION)).kind,
   'error',
   'a page that stops before EOF is an error, not a truncated library',
 );
 const missingRead = await panelCore.readWorkspaceText(
   remoteStub({ ok: false, error: { code: 'workspace-file/not-found', message: '"papers.json" does not exist' } }),
   's1',
-  'papers.json',
+  LIBRARY_LOCATION,
 );
 assert.equal(missingRead.kind, 'missing');
 const failedRead = await panelCore.readWorkspaceText(
   remoteStub({ ok: false, error: { code: 'workspace-file/too-large', message: 'too big' } }),
   's1',
-  'papers.json',
+  LIBRARY_LOCATION,
 );
 assert.equal(failedRead.kind, 'error');
 assert.match(failedRead.message, /too big/);
 const threwRead = await panelCore.readWorkspaceText({
   workspaceFiles: { async read() { throw new Error('socket closed'); } },
-}, 's1', 'papers.json');
+}, 's1', LIBRARY_LOCATION);
 assert.equal(threwRead.kind, 'error');
 assert.match(threwRead.message, /socket closed/);
 
@@ -569,44 +571,37 @@ assert.equal(panelCore.LIBRARY_FILE, 'papers.json');
 const { DEFAULT_LIBRARY_FILE } = await import('../papers.mjs');
 assert.equal(panelCore.LIBRARY_FILE, DEFAULT_LIBRARY_FILE);
 
-// ── 4. the workspace-root selector (DSH 0.2.3 session projections) ──────────
+// ── 4. the workspace location (DSH 0.4 session hooks) ───────────────────────
 //
-// 0.2.3 moved the session directory into a Session projection; the shipped tab
-// bodies read it `projectionsBySession → projectionValues → cwd`. The panel
-// follows that order so it cannot disagree with the workspace sidebar, and the
-// `cwd` fallback keeps the same bundle working on the older releases this
-// package's engines range still covers.
+// 0.4's tab bodies call `useProjection('workingDirectoryHost')`, then
+// `useProjection('workingDirectory')`, then `useSession(s => s.cwd)`. A
+// non-local host supplies both the hostId and the absolute cwd; every
+// workspaceFiles call now takes that `{ path, hostId? }` WorkspaceLocation.
 
-const SESSION = 'session-1';
-const withProjection = (value) => ({ values: { workingDirectory: value } });
-assert.equal(
-  panelCore.selectSessionDirectory(
-    { projectionsBySession: { [SESSION]: withProjection('/from-projection') }, byId: { [SESSION]: { cwd: '/from-cwd' } } },
-    SESSION,
-  ),
-  '/from-projection',
-  'the workingDirectory projection wins over the summary cwd',
+assert.deepEqual(
+  panelCore.resolveSessionWorkspace('/projected', undefined, '/from-cwd'),
+  { path: '/projected' },
+  'the workingDirectory projection wins over the Session summary cwd',
 );
-assert.equal(
-  panelCore.selectSessionDirectory(
-    { byId: { [SESSION]: { projectionValues: { workingDirectory: '/from-projection-values' }, cwd: '/from-cwd' } } },
-    SESSION,
-  ),
-  '/from-projection-values',
-  'the summary projection values are the second source, ahead of cwd',
+assert.deepEqual(
+  panelCore.resolveSessionWorkspace('/projected', { id: 'exec-7', cwd: '/remote' }, '/from-cwd'),
+  { hostId: 'exec-7', path: '/remote' },
+  'workingDirectoryHost wins and carries both hostId and absolute cwd',
 );
-assert.equal(
-  panelCore.selectSessionDirectory({ byId: { [SESSION]: { cwd: '/from-cwd' } } }, SESSION),
-  '/from-cwd',
-  'a store without projections (older DSH) still resolves through cwd',
+assert.deepEqual(
+  panelCore.resolveSessionWorkspace(undefined, undefined, '/from-cwd'),
+  { path: '/from-cwd' },
+  'the Session summary cwd is the final local fallback',
 );
-assert.equal(panelCore.selectSessionDirectory({ byId: {} }, SESSION), undefined, 'an unknown session has no root');
-assert.equal(
-  panelCore.selectSessionDirectory({ projectionsBySession: { [SESSION]: withProjection('') }, byId: {} }, SESSION),
-  undefined,
-  'an empty projection is not a root',
+assert.deepEqual(
+  panelCore.resolveSessionWorkspace('/projected', { id: '', cwd: '/remote' }, '/from-cwd'),
+  { path: '/projected' },
+  'an incomplete host projection is ignored',
 );
-assert.equal(panelCore.selectSessionDirectory(undefined, SESSION), undefined, 'a missing store is tolerated');
+assert.equal(panelCore.resolveSessionWorkspace('', undefined, ''), undefined, 'empty values are not a workspace');
+assert.equal(panelCore.resolveSessionWorkspace(undefined, undefined, undefined), undefined, 'no source means no workspace');
+assert.deepEqual(panelCore.workspaceLocationOf('/work/a', 'exec-7'), { hostId: 'exec-7', path: '/work/a' });
+assert.deepEqual(panelCore.workspaceLocationOf('/work/a', undefined), { path: '/work/a' });
 
 console.log('client bundle format checks passed');
 console.log('panel data path checks passed');

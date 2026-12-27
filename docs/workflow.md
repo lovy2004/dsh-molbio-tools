@@ -165,7 +165,7 @@ node benchmark/run.mjs --offline # benchmark 的期望值是否仍等于工具�
   YAML 方言），对每行复刻宿主扫描（最近 `package.json` + `dsh.client` + `exports["./client"]`
   存在性），断言本包走的分支与线上客户端包相同、`dsh.client.inject` 声明的包都是 graph 行、
   产物的 `require` 全部有答案。**没验证到的**：运行时才回答的三件事（插槽注入的
-  `sessionId`/`useSessions`、guide 胶囊、`workspaceFiles` 的 wire 形状），见
+  `sessionId` / `useProjection` / `useSession`、guide 胶囊、`workspaceFiles` 的实际往返），见
   [client-panel.md](client-panel.md) 第 5 节。
 
 - **`contract.mjs`** 盯的是**DSH 契约**：官方是否改了规则或 API。它直接调 harness 自己的
@@ -469,7 +469,7 @@ git status --short           # lib/client.js 与 packages/molbio-panel/lib/clien
 ### DSH 升级后：preset 组合的维护（必做）
 
 `preset/molbio-lab/agent.cordis.yml` 是官方 `standard` 预设的**行清单**副本 + 末尾一行
-`tool-molbio`（当前基线：**dsh 0.3.0-rc.4**）。它不会自动跟随 DSH 升级，因此每次升级
+`tool-molbio`（当前基线：**dsh 0.4.0-rc.1**）。它不会自动跟随 DSH 升级，因此每次升级
 DSH 后：
 
 1. 取新版的 shipped `standard`：

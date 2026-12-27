@@ -9,8 +9,8 @@
 
 | 落点 | 内容 | 数据来源 |
 | --- | --- | --- |
-| **Molbio**（右栏 tab） | 列出会话工作区里的序列与结构文件，选中即画：`.dna`/`.gb`/`.gbk` → 质粒图谱 + 特征表；`.fa`/`.fasta` → 单条序列直接按 FASTA 文本换行显示；2 条以上先比对再画序列标识图（图按**自然像素宽度**绘制，面板可横向滚动，并提供 −/+ 缩放）；**蛋白/非核苷酸 FASTA**（含 IUPAC 表之外的字母）不比对，按文本显示并注明；行内含 `-` 的预比对 FASTA 按原样接受；`.pdb`/`.ent`/`.cif`/`.mmcif`/`.sdf`/`.mol` → 可旋转的 3D ball-and-stick / space-filling 模型 | `workspaceFiles.readBytes(sessionId, …)`（二进制，含 SnapGene 与结构文件） |
-| **Papers**（右栏 tab） | 把 `molbio_paper_*` 工具维护的 `papers.json` 渲染成可搜索的阅读列表 + 详情面板（标题/作者/期刊/年份/PMID/URL/标签/笔记，标题链接到 PubMed 或原 URL） | `workspaceFiles.read(sessionId, 'papers.json', {}, signal)`：库路径是**工作区相对路径**（与工具写入口径一致），`range` 必须传对象（宿主会解构它） |
+| **Molbio**（右栏 tab） | 列出当前工作区目录的序列与结构文件，支持进入子目录、返回上级、按名称过滤当前目录、刷新；选中即画：`.dna`/`.gb`/`.gbk` → 质粒图谱 + 特征表；`.fa`/`.fasta` → 单条序列直接按 FASTA 文本换行显示；2 条以上先比对再画序列标识图（图按**自然像素宽度**绘制，面板可横向滚动，并提供 −/+ 缩放）；**蛋白/非核苷酸 FASTA**（含 IUPAC 表之外的字母）不比对，按文本显示并注明；行内含 `-` 的预比对 FASTA 按原样接受；`.pdb`/`.ent`/`.cif`/`.mmcif`/`.sdf`/`.mol` → 可旋转的 3D ball-and-stick / space-filling 模型 | `workspaceFiles.readBytes(sessionId, location, {}, signal)`（二进制，含 SnapGene 与结构文件；`location.path` 是绝对路径；空 options 按宿主 `maxFileBytes` 读取完整文件） |
+| **Papers**（右栏 tab） | 把 `molbio_paper_*` 工具维护的 `papers.json` 渲染成可搜索的阅读列表 + 详情面板（标题/作者/期刊/年份/PMID/URL/标签/笔记，标题链接到 PubMed 或原 URL） | `workspaceFiles.read(sessionId, location, {}, signal)`：从会话工作区解析**绝对路径**后拼接 `papers.json`（与工具写入口径一致），`range` 必须传对象（宿主会解构它） |
 | **图谱调用卡**（`tool.call.toolview`） | `molbio_plasmid_map` / `molbio_plasmid_map_file` 的调用卡：在对话里直接画出这次调用产出的图谱（摘要行 + 写入路径），失败时显示错误文本与 Inspect 入口 | 工具自己声明的 `output.presentationMeta`（见下） |
 | **图形调用卡**（`tool.call.toolview`） | `molbio_sequence_logo` / `molbio_grna_design` 的调用卡：logo 直接画图；gRNA 画 `map_path` 并列出前 5 条 guide（无 map 时仍有摘要与表格） | 同上，kind = `molbio-figure` |
 | **PubMed key 徽标**（Papers tab 顶部） | 常驻状态徽标：绿点「已配置（来源）」/ 灰点「未配置」/ 红点「状态不可读」，跟随 `credentials/reference-updated` 刷新；永不回显值 | `ctx.remote.credentials.describe`（经 `apply` 的 credentials 注入写进模块级快照） |
@@ -97,11 +97,11 @@ seed）、禁止动态 `import()`、禁止跨插件值导入。它自己只降�
 
 | 需要 | 从哪来 | 为什么不选替代 |
 | --- | --- | --- |
-| 文件字节 | `ctx.remote.workspaceFiles.readBytes(sessionId, path, {offset:0,length:8MiB})`（`Uint8Array` → base64 附件） | 面板只读；SnapGene 的 `.dna` 是二进制，`read()` 的行窗口拿不到。第一个参数是 **SessionId 字符串**（宿主按 `workspaceFileScopeId` lookup 解析成 workspace scope），**不是** `{sessionId}` 对象——传对象会被网关的参数 codec 拒绝 |
-| 文件文本 | `ctx.remote.workspaceFiles.read(sessionId, path, undefined, signal)`（行窗口） | `papers.json` 是文本；行窗口足够且省带宽。**"文件不存在"被单独识别**（wire 码 `workspace-file/not-found`）——不存在的库是"空库"，坏掉的库是"错误"，面板不让这两者看起来一样 |
-| 目录列表 | `ctx.remote.workspaceFiles.list(sessionId, path, signal)` | 返回 `{name, type, size?}`，路径用 `/` 拼接。取不到会话 `cwd` 时用 `'.'`（宿主按该会话的 workspace root 解析），面板头会显示实际列出的目录 |
-| 工作区根目录 | `useSessions((s) => selectSessionDirectory(s, sessionId))`（取不到时列表回退 `'.'`） | 框架**自动注入** `useSessions`：`slots.provideRoot({hooks:{sessions}})` 把每个 root hook 合成为 `use<Name>` prop，所以正文**不需要**自己声明它。取值顺序照抄 0.2.3 官方正文：`projectionsBySession[…].values.workingDirectory` → `byId[…].projectionValues.workingDirectory` → `byId[…].cwd`（后两步让同一 bundle 在旧版 DSH 上仍能取到根目录） |
-| 会话 id / actions | 插槽框架注入的 `sessionId` | 面板自己的 `inject` 工厂只需交出 `remote` |
+| 文件字节 | `ctx.remote.workspaceFiles.readBytes(sessionId, location, {}, signal)`（`Uint8Array` → base64 附件） | 面板只读；SnapGene 的 `.dna` 是二进制，`read()` 的行窗口拿不到。空 `options` 请求完整文件，由宿主 `maxFileBytes`（默认 32 MiB）限制；不再使用旧的固定 8 MiB 窗口。第一个参数是 **SessionId 字符串**；第二个是 DSH 0.4 的 `WorkspaceLocation { path, hostId? }`，`path` 必须绝对。旧的 `(sessionId, path, window)` 形状会被网关拒绝 |
+| 文件文本 | `ctx.remote.workspaceFiles.read(sessionId, location, {}, signal)`（行窗口） | `papers.json` 是文本；行窗口足够且省带宽。**"文件不存在"被单独识别**（wire 码 `workspace-file/not-found`）——不存在的库是"空库"，坏掉的库是"错误"，面板不让这两者看起来一样 |
+| 目录列表 | `ctx.remote.workspaceFiles.list(sessionId, location, signal)` | 返回 `{name, type, size?}`，路径用 `/` 拼接。`location` 来自会话工作区或当前进入的子目录（仍用绝对路径），不再发送相对 `'.'`；没有可解析的工作区时面板显示明确空态。面板可进入子目录、返回上级、过滤当前目录名称并用 Refresh 重新读取 |
+| 工作区位置 | `useProjection('workingDirectoryHost')` → `useProjection('workingDirectory')` → `useSession((state) => state.cwd)` | DSH 0.4 自动注入这两个 projection hook 和 `useSession`，正文不需要自己声明。`resolveSessionWorkspace` 按官方顺序解析：非本地宿主投影提供 `{hostId, cwd}`；否则工作目录投影优先于会话摘要的 `cwd`，并以本地 `{path}` 发出 |
+| 会话 id / actions | 插槽框架注入的 `sessionId`，以及 `useProjection` / `useSession` hooks | 面板自己的 `inject` 工厂只需交出 `remote` |
 | tab 类型注册 | `ctx.sidebarRightTabs.register({id, kind, title, guide})` | `patterns` 省略即"页类型"（按 kind 打开），第三方默认优先级带 `extension`；同一包注册两个页类型即两个 tab（各自一个 guide 胶囊，`order` 决定排布） |
 | 正文 / 标题 | keyed 座位 `sidebar.right.pane.tab` / `…tab.title`，key = 类型的 `id` | 座位**先 inject 再 register**，见下 |
 | 座位声明 | `ctx.slots.inject(座位名, () => ctx.slots.register({name: 座位名, …}, 组件))` | 裸 `register()` 在座位尚未被声明时**抛异常**；异常逃出 `apply()` = 加载器 entry 失败 = GUI 起不来（0.7.1 原样踩过，见 §4） |
@@ -124,20 +124,20 @@ seed）、禁止动态 `import()`、禁止跨插件值导入。它自己只降�
   `slot "tool.call.toolview" is not declared (a parent entry's children table must declare it)`
   直接让本包的加载器 entry 失败——症状是 HARNESS 顶栏 **Failed to load plugins**、整个 Web GUI
   起不来，而不是"少一个 tab"。`test/slots-stub.mjs` 与 `test/contract.mjs` 各钉一遍这条规则。
-- **文件大小**：面板按 `maxBytes` 的上限申请 **8 MiB** 的字节窗口（窗口大于上限会被**拒绝**而不是截短），
+- **文件大小**：面板用空 `options` 请求完整文件，受宿主 `maxFileBytes` 限制（默认 **32 MiB**）；
   `list` 的条目上限 `maxEntries`（默认 **2000**）；`read` 一次最多 `maxLines`（默认 5000）行。
   超限是明确的 wire 错误，面板原样显示。
-- **面板只读**：都只列目录第一层、不递归、不写文件（文献库面板写回的理由见上一节）。
+- **面板只读**：一次列一层、可导航进入子目录，但不递归扫描、不写文件（文献库面板写回的理由见上一节）。
 - **表格截断**：质粒特征表最多渲染 200 行（图谱本身画全部特征，`renderPlasmidMap` 自身上限 200）。
-- **文献库无分页**：整库渲染成一个列表；上千条时靠搜索/标签过滤，没有虚拟滚动。
+- **文献库分页**：第一页渲染 100 条，点 “Show more” 每次再取 100 条；搜索/标签过滤会重置到第一页。整个 JSON 仍在浏览器内存中解析，没有虚拟滚动。
 - **图片式交互**：SVG 里注入的是真实 DOM（可选中文本）；质粒图谱适配面板宽度，**多序列 logo 按自然宽度绘制并可缩放**（− / + / 100%，范围 10%–800%），长比对靠横向滚动查看而不是被压扁。没有点特征跳转之类的联动。
 - **CSS 内联**：产物刻意不注入样式表——`factory` 里的样式副作用要自己管拆除；
   内联样式让产物保持单文件、零生命周期负担。
 - **key 配置段只在「本包」的详情页出现**：`plugins.detail.section` 是 list 座位，条目自己判断
   `subject`；本包只在 `kind: bundle|row` 且 `pkg.name === 'dsh-molbio-tools'` 时渲染，其它插件页
   返回 `null`。它依赖宿主挂载了凭据 provider（默认组合都有）：没有时整段通过
-  `ctx.inject(['remote.credentials'], …)` 门控而不注册，工具仍会按「参数 → 凭据库 → 环境变量」
-  的顺序回退，不会因此不可用。**`remote.credentials` 是 fiber injection，不是普通属性**：
+  `ctx.inject(['remote:credentials'], …)` 门控而不注册，工具仍会按「参数 → 凭据库 → 环境变量」
+  的顺序回退，不会因此不可用。**`remote:credentials` 是 fiber injection，不是普通属性**（属性访问仍写作 `ctx.remote.credentials`）：
   官方设置页同样在 `inject` 里声明它；第一版漏了这一步，`ctx.remote.credentials` 是 `undefined`，
   点 Save 什么也没写（0.22.1 测试中发现并修掉）。**输入框只写不读**：`describe` 的返回里没有值，
   保存成功后输入框立即清空；写后仍报未配置、或 Remove 后仍报已配置，都会把不一致显示出来。
@@ -165,7 +165,7 @@ seed）、禁止动态 `import()`、禁止跨插件值导入。它自己只降�
    （harness 里有，浏览器里的 React 由 shell 播种）也没有 DOM，所以这个文件自带一套最小
    钩子宿主（`createElement`/`useState`/`useEffect`/`useMemo`/`useRef`，语义与 React 一致：
    状态跨渲染保留、副作用在渲染后执行、setter 触发重渲染、依赖比较用 `Object.is`）、
-   桩服务（`sessionId`/`useSessions`/`remote`）与 DOM/DOMParser 桩。然后断言用户能看到的东西：
+   桩服务（`sessionId`/`useProjection`/`useSession`/`remote`）与 DOM/DOMParser 桩。然后断言用户能看到的东西：
    文件列表（目录与不可打开的文件不出现）、点选 `.dna` → 元信息 + 特征表 + **SVG 真的被
    append 进宿主**（`svg` 元素、`viewBox` 属性）、点选 `.fasta` → logo 表头、读取失败与
    列目录失败的错误态、文献库的列表/搜索/标签过滤/详情/PubMed 链接回退、空库提示、坏库
@@ -187,15 +187,15 @@ seed）、禁止动态 `import()`、禁止跨插件值导入。它自己只降�
    宿主与官方客户端包的**实际代码**，而不是本仓库的假设：
    - shell 里钩子 prop 的命名规则（`standardHookPropName`：`use` + 首字母大写 + 其余），
      也就是把 root hook `sessions` 变成 prop `useSessions` 的那条规则；
-   - 官方同类包（`ui-sidebar-files`）的正文 props 与注入服务，证明 `sessionId` / `useSessions` /
-     `ctx.remote.workspaceFiles` 就是我用的那套；
+   - 官方同类包（`ui-sidebar-files`）的正文 props 与注入服务，证明 `sessionId` / `useProjection` /
+     `useSession` 与 `remote:workspaceFiles` 就是我用的那套；
    - `sessions` 这个 root hook **由谁提供**（`ui-session` 的 `slots.provideRoot`）以及它安装的
      session scope；
    - `workspaceFiles` 的 `list`/`read`/`readBytes` 在**宿主 Remote** 上的实现、`not-found` wire 码
-     与 base64 载荷，以及官方客户端包对同一命名空间的调用方式（首参是 SessionId 字符串）；
-   - 本包产物**自己那一侧**：inject 列表、两个 keyed 座位的注册、三个 Remote 调用的实参顺序、
+     与 base64 载荷，以及官方客户端包对同一命名空间的调用方式（首参是 SessionId 字符串，第二个是 WorkspaceLocation）；
+   - 本包产物**自己那一侧**：inject 列表（含 `remote:workspaceFiles`）、两个 keyed 座位的注册、三个 Remote 调用的实参顺序（SessionId + location + options.range）、
      正文解构的 props 名，以及"inject 工厂只交出 `remote`"（保证不会遮蔽框架注入的
-     `sessionId`/钩子）。
+     `sessionId` / `useProjection` / `useSession`）。
    - **座位声明纪律**（第 10 项）：shell 仍拒绝"未声明座位"的注册、slots 服务仍提供
      `inject(key, callback)`、官方包仍用它抢 `tool.call.toolview` / `sidebar.right.pane.tab`，
      并且**本包产物里每一处 `slots.register` 都落在对应座位的 `slots.inject` 里**（逐一配对，

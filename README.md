@@ -450,8 +450,8 @@ molbio_plasmid_map_file(path="pUC118.dna", png_path="map.png", attach_image=true
 
 | 落点 | 内容 |
 | --- | --- |
-| **Molbio**（右栏 tab） | 列出当前会话工作区的序列与结构文件，选中**当场在面板里画出来**：`.dna`/`.gb`/`.gbk` 出质粒图谱 + 特征表，`.fa`/`.fasta` 出序列标识图，`.pdb`/`.cif`/`.sdf` 等出可旋转的 3D ball-and-stick / space-filling 模型 |
-| **Papers**（右栏 tab） | 把 `papers.json` 渲染成可搜索的阅读列表（标题直达 PubMed/原 URL） |
+| **Molbio**（右栏 tab） | 列出当前目录的序列与结构文件，支持进入子目录、返回上级、过滤当前目录名称和手动刷新；选中**当场在面板里画出来**：`.dna`/`.gb`/`.gbk` 出质粒图谱 + 特征表，`.fa`/`.fasta` 出序列标识图，`.pdb`/`.cif`/`.sdf` 等出可旋转的 3D ball-and-stick / space-filling 模型 |
+| **Papers**（右栏 tab） | 把 `papers.json` 渲染成可搜索的阅读列表（标题直达 PubMed/原 URL）；第一页 100 条，可用 Show more 继续显示 |
 | **图谱调用卡**（对话内） | 画图谱的工具**直接在对话里画出这次产出的图谱**，不必再去开文件 |
 
 它走 bundle 渠道（安装见[只要浏览器面板](#只要浏览器面板)）；装上后**重启一次服务并刷新页面**。
@@ -483,6 +483,9 @@ molbio_plasmid_map_file(path="pUC118.dna", png_path="map.png", attach_image=true
 - 简并碱基在**酶切位点匹配**与**引物设计**中视为不匹配/不可用（不会"猜"）。
 - 坐标约定：特征与切点均为 **1-based 闭区间**；`strand: -1` 表示 complement 链。
 - `.dna` 是二进制文件，普通读文件工具读不了——直接给工具传**路径**即可。
+- **长序列请优先放工作区文件**，并传对应工具的 `sequence_path` / `template_path`（载体与多序列工具仍用 `vector_path` / `fasta_path`）；不要把长序列从题面重新抄进 `sequence` / `template`。内联输入仍支持。
+- 多记录 FASTA/FASTQ 用 `record` 指定记录 id 或 **1-based 序号**；没有 `record` 时会明确报错，不会静默取第一条。序列文件支持 `.fa/.fasta/.gb/.gbk/.dna/.txt/.seq/.fastq`。
+- benchmark 的长序列题目通过工作区 fixture 文件提供输入，衡量的是计算与工具使用，而不是模型逐字抄写长序列。
 
 ### 引物设计的模型与边界
 

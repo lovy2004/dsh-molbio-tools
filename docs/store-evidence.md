@@ -12,7 +12,7 @@
 ```jsonc
 "engines": {
   "node": ">=24",
-  "dsh": ">=0.3.0-rc.1 <0.4.0-0"
+  "dsh": ">=0.4.0-rc.1 <0.5.0-0"
 },
 "dsh": {
   "compatibility": {
@@ -28,21 +28,34 @@
       "0.2.2-rc.4": "unknown",
       "0.2.2-rc.5": "unknown",
       "0.2.3-alpha.2": "unknown",
-      "0.3.0-rc.1": "compatible",
-      "0.3.0-rc.2": "compatible",
+      "0.3.0-rc.1": "unknown",
+      "0.3.0-rc.2": "unknown",
       "0.3.0-rc.3": "unknown",
-      "0.3.0-rc.4": "compatible"
+      "0.3.0-rc.4": "unknown",
+      "0.3.0-rc.5": "unknown",
+      "0.4.0-rc.1": "compatible"
     }
   }
 }
 ```
 
-`dsh` 引擎范围的上界写成 `<0.4.0-0` 而不是 `<0.4.0`，是因为 DSH 用
+`dsh` 引擎范围的上界写成 `<0.5.0-0` 而不是 `<0.5.0`，是因为 DSH 用
 `semver.satisfies(..., { includePrerelease: true })` 判断（见
-`@deepseek-ai/dsh-app-boot` 的 `unmetRequirements`）：带 prerelease 选项时 `<0.3.0`
-会放行 `0.4.0-alpha.1`，而 `-0` 不会。
+`@deepseek-ai/dsh-app-boot` 的 `unmetRequirements`）：带 prerelease 选项时 `<0.5.0`
+会放行 `0.5.0-alpha.1`，而 `-0` 不会。
 
-### 为什么 0.3.0-rc.1、rc.2 与 rc.4 是 compatible，更早的版本及 rc.3 为 unknown
+### 为什么只有 0.4.0-rc.1 是 compatible，0.3.x 及更早为 unknown
+
+> **1.1.0 复核（2026-12-27）。** 本次验收到当前桌面版 DSH **0.4.0-rc.1**
+> （`@deepseek-ai/dsh` 0.4.0-rc.1，Electron 44.11.5 / Node 24.22.3）。
+> `standard.patch.yml` 为 **6878 B / sha256 `9319099C4137596BEE93CE923F8B87CCB5144D99EBDD8C72748CD8B70C834358`**；
+> 上游相对 0.3.0-rc.4 新增 `progress-updates` 行，移除 `delegation` 组、`workflow-ptc` 与
+> `tool-workflow`。客户端半改用 0.4 的 `WorkspaceLocation { path, hostId? }`（绝对路径）和
+> `remote:workspaceFiles` 服务键，并跟随 `useProjection` / `useSession` hooks。
+> 0.3.x 没有 `progress-updates` 包，也没有新的 `workspaceFiles` / hooks 契约，因此当前清单与
+> 客户端都不能在该系列成立：`engines.dsh` 下界抬到 `0.4.0-rc.1`，两份清单把 0.3.x 的
+> `compatible` 全部下调为 `unknown`。`preset-health`（30 行）、`contract` 17、`drift-probe`
+> 18 个突变与 `build/check.mjs --strict` 均已在桌面 asar 上通过。
 
 > **1.0.0 复核（2026-12-22）。** 本次验收到当前桌面版 DSH **0.3.0-rc.4**（`@deepseek-ai/dsh-desktop-runtime` 与
 > `@deepseek-ai/dsh` 都是 0.3.0-rc.4，Electron 44.11.5 / Node 24.22.3）。rc.4 的 `standard.patch.yml`
@@ -81,16 +94,18 @@
 | 0.2.2-rc.4 | unknown | 没有在真实安装上跑过（registry 上有该版本，本机未安装）；不能因为"补丁号在 `engines.dsh` 范围内"就写成 compatible |
 | 0.2.2-rc.5 | unknown | 0.25.3 的验收基线。桌面版 `app.asar`（`@deepseek-ai/dsh-desktop-runtime` 为 0.2.2-rc.5，Electron 44.7.0 / Node 24.21.0，338 个 `@deepseek-ai/*` 包全部 rc.5）实测：上游 `standard.patch.yml` **与 rc.3 / rc.2 逐字节一致**（7286 B，sha256 `E40BB192…`），因此 preset 零改动；守卫直接对 `resources/app.asar` 运行：`contract` 17 / `preset-health` 30 行 / `drift-probe` 18 项（17 个突变）/ `client-mount` / `smoke` 64 工具 / `bench:offline` 65 题全绿。宿主的 `evaluatePluginCompatibility()` 对两份清单返回接受。**未重跑**一次性 Profile 的安装 / 启动流程，证据截止到"守卫跑在真实 rc.5 asar 上" |
 | 0.2.3-alpha.2 | unknown | 0.27.1 的验收基线，也是 preset 头部与两份清单声明的基线。上游 `standard` 相对 0.2.2-rc.5 只变两处（新增 `tool-cordis` 行、`tool-plugin-manager` 改条件禁用），preset 逐字吸收；`dsh-tool-cordis` / `dsh-tool-office` 两个包在 0.2.2-rc.3 安装上均已存在，所以行可解析。**本机复核未通过**：2026-12-04 用 npm 全局 0.2.2-rc.3 跑 `preset-health` / `contract` 会报行清单与 `selectSessionDirectory` 差异——这是基线版本不符，不是本包缺陷；用 0.2.3-alpha.2 重跑才是这条声明的完整证据。**0.28.3 起下调为 unknown**：当前清单需要 `tool-document`，本版本只有 `tool-office` |
-| 0.3.0-rc.1 | compatible | 0.28.3 的验收基线（当时 preset 头部与两份清单声明的基线）。桌面版 `resources/app.asar`（`@deepseek-ai/dsh-desktop-runtime` 0.3.0-rc.1，Electron 44.11.5 / Node 24.22.3）与 npm `@deepseek-ai/dsh@0.3.0-rc.1` 两份安装的上游 `standard.patch.yml` **逐字节一致**（7247 B，sha256 `C218F397BD59DC25064388C06E0940D21D6BF303BB8E2575C23EDA283FBB6A2A`）。上游相对 0.2.3-alpha.2 只变两行：`tool-office` → `tool-document`、`tool-fs` 去掉 `applyPatch: false`（未设时跟随 `edit`）；preset 逐字吸收，内置预设新增 `chat` 占用 order 2 使 5 与 `cordis` 撞号，本包 order 改 6。守卫**直接对 `resources/app.asar` 运行**（`ELECTRON_RUN_AS_NODE=1` + `--dsh app.asar/dsh`）：`contract` 17、`preset-health`（31 行展开，零漂移）、`drift-probe`（17 个突变全抓到）、`client-mount`、`smoke`（72 工具）、`bench:offline` 全绿。**未重跑**一次性 Profile 的安装 / 启动流程，证据截止到「守卫跑在真实 0.3.0-rc.1 asar 上」 |
-| 0.3.0-rc.2 | compatible | 0.28.4 的验收基线；0.28.4 当时的 preset 头部与两份清单声明 rc.2 为 compatible。桌面版 `resources/app.asar`（`@deepseek-ai/dsh-desktop-runtime` 0.3.0-rc.2，Electron 44.11.5 / Node 24.22.3）实测：上游 `standard.patch.yml` 与 rc.1 **逐字节一致**（7247 B，sha256 `C218F397BD59DC25064388C06E0940D21D6BF303BB8E2575C23EDA283FBB6A2A`），preset 零改动；守卫直接对 asar 运行（`ELECTRON_RUN_AS_NODE=1` + `--dsh app.asar/dsh`）：`build/check.mjs --strict` PASS、`contract` 17、`preset-health`（31 行展开、零漂移）、`drift-probe`（17 个突变全部抓到）、`client-mount`（真实 desktop profile，`dsh-molbio-tools` 经 `./host.mjs` 可达）、`smoke`（72 工具）、`prompt`、`benchmark-profile`、`bench:offline`（0.28.4 时 73 题）全绿；宿主的 `evaluatePluginCompatibility()` 接受两份清单。**未重跑**一次性 Profile 的 npm 安装 / 启动 / 卸载流程，也没有做 UI 点击验收 |
+| 0.3.0-rc.1 | unknown | **1.1.0 起下调为 unknown**（当前清单需要 0.4 新增的 `progress-updates`，客户端也依赖 0.4 的 workspaceFiles/hooks 契约）。原依据：0.28.3 的验收基线（当时 preset 头部与两份清单声明的基线）。桌面版 `resources/app.asar`（`@deepseek-ai/dsh-desktop-runtime` 0.3.0-rc.1，Electron 44.11.5 / Node 24.22.3）与 npm `@deepseek-ai/dsh@0.3.0-rc.1` 两份安装的上游 `standard.patch.yml` **逐字节一致**（7247 B，sha256 `C218F397BD59DC25064388C06E0940D21D6BF303BB8E2575C23EDA283FBB6A2A`）。上游相对 0.2.3-alpha.2 只变两行：`tool-office` → `tool-document`、`tool-fs` 去掉 `applyPatch: false`（未设时跟随 `edit`）；preset 逐字吸收，内置预设新增 `chat` 占用 order 2 使 5 与 `cordis` 撞号，本包 order 改 6。守卫**直接对 `resources/app.asar` 运行**（`ELECTRON_RUN_AS_NODE=1` + `--dsh app.asar/dsh`）：`contract` 17、`preset-health`（31 行展开，零漂移）、`drift-probe`（17 个突变全抓到）、`client-mount`、`smoke`（72 工具）、`bench:offline` 全绿。**未重跑**一次性 Profile 的安装 / 启动流程，证据截止到「守卫跑在真实 0.3.0-rc.1 asar 上」 |
+| 0.3.0-rc.2 | unknown | **1.1.0 起下调为 unknown**（当前清单需要 0.4 新增的 `progress-updates`，客户端也依赖 0.4 的 workspaceFiles/hooks 契约）。原依据：0.28.4 的验收基线；0.28.4 当时的 preset 头部与两份清单声明 rc.2 为 compatible。桌面版 `resources/app.asar`（`@deepseek-ai/dsh-desktop-runtime` 0.3.0-rc.2，Electron 44.11.5 / Node 24.22.3）实测：上游 `standard.patch.yml` 与 rc.1 **逐字节一致**（7247 B，sha256 `C218F397BD59DC25064388C06E0940D21D6BF303BB8E2575C23EDA283FBB6A2A`），preset 零改动；守卫直接对 asar 运行（`ELECTRON_RUN_AS_NODE=1` + `--dsh app.asar/dsh`）：`build/check.mjs --strict` PASS、`contract` 17、`preset-health`（31 行展开、零漂移）、`drift-probe`（17 个突变全部抓到）、`client-mount`（真实 desktop profile，`dsh-molbio-tools` 经 `./host.mjs` 可达）、`smoke`（72 工具）、`prompt`、`benchmark-profile`、`bench:offline`（0.28.4 时 73 题）全绿；宿主的 `evaluatePluginCompatibility()` 接受两份清单。**未重跑**一次性 Profile 的 npm 安装 / 启动 / 卸载流程，也没有做 UI 点击验收 |
 | 0.3.0-rc.3 | unknown | registry 上有该发布，但本机未安装验证；不因在 `engines.dsh` 范围内就写成 compatible |
-| 0.3.0-rc.4 | compatible | 1.0.0 的验收基线。桌面版 `resources/app.asar`（`@deepseek-ai/dsh-desktop-runtime` 与 `@deepseek-ai/dsh` 0.3.0-rc.4，Electron 44.11.5 / Node 24.22.3）的 `standard.patch.yml` 与 rc.1/rc.2 **逐字节一致**（7247 B，sha256 `C218F397BD59DC25064388C06E0940D21D6BF303BB8E2575C23EDA283FBB6A2A`）；守卫直接对 asar 运行：`contract` 17、`preset-health`（31 行可加载）、`drift-probe`、`client-mount`、`smoke` 73 工具、`benchmark-profile`、`map-card` 全绿；`engines.dsh` 接受 rc.4。未重跑一次性 Profile 的安装/启动流程 |
+| 0.3.0-rc.4 | unknown | **1.1.0 起下调为 unknown**（当前清单需要 0.4 新增的 `progress-updates`，客户端也依赖 0.4 的 workspaceFiles/hooks 契约）。原依据：1.0.0 的验收基线。桌面版 `resources/app.asar`（`@deepseek-ai/dsh-desktop-runtime` 与 `@deepseek-ai/dsh` 0.3.0-rc.4，Electron 44.11.5 / Node 24.22.3）的 `standard.patch.yml` 与 rc.1/rc.2 **逐字节一致**（7247 B，sha256 `C218F397BD59DC25064388C06E0940D21D6BF303BB8E2575C23EDA283FBB6A2A`）；守卫直接对 asar 运行：`contract` 17、`preset-health`（31 行可加载）、`drift-probe`、`client-mount`、`smoke` 73 工具、`benchmark-profile`、`map-card` 全绿；`engines.dsh` 接受 rc.4。未重跑一次性 Profile 的安装/启动流程 |
+| 0.3.0-rc.5 | unknown | 0.3.0 系列的末版；1.1.0 起当前清单需要 0.4 才有的 `progress-updates`，且客户端改用 0.4 的 WorkspaceLocation/hooks，未在本版上验证 |
+| 0.4.0-rc.1 | compatible | 1.1.0 的验收基线。桌面版 `resources/app.asar` 的 `@deepseek-ai/dsh` 0.4.0-rc.1（Electron 44.11.5 / Node 24.22.3）；`standard.patch.yml` 6878 B / sha256 `9319099c…`（新增 `progress-updates`、移除 workflow/Ralph 组）；`preset-health` 30 行零漂移、`contract` 17、`drift-probe` 18 个突变、`build/check.mjs --strict` 通过；`engines.dsh` 与两份清单均声明 0.4.0-rc.1 compatible。未重跑一次性 Profile 的安装/启动流程 |
 
 ## 2. 环境
 
 | 项 | 值 |
 | --- | --- |
-| DSH | `0.3.0-rc.4`（桌面版 `app.asar`：`@deepseek-ai/dsh-desktop-runtime` 为 0.3.0-rc.4，Electron 44.11.5 / Node 24.22.3；上游 `standard.patch.yml` 与 rc.1 逐字节一致，7247 B / sha256 `c218f397…`） |
+| DSH | `0.4.0-rc.1`（桌面版 `app.asar`：`@deepseek-ai/dsh` 为 0.4.0-rc.1，Electron 44.11.5 / Node 24.22.3；上游 `standard.patch.yml` 6878 B / sha256 `9319099c…`） |
 | Node.js | `v26.12.1`（命令行验证；桌面运行时内嵌 `24.22.3`，Electron 44.11.5） |
 | pnpm | `12.15.0`（`dsh plugin` 安装用） |
 | 平台 | Windows（win32 x64） |
@@ -189,23 +204,27 @@ pnpm 的 hoisted linker 会在 `node_modules/` 留下一个指向仓库目录的
 （已不在 lockfile、dependencies、bundles 中，`--dump-config` 也不引用它）。这是 pnpm 对
 目录 link 的清理行为，不是插件状态残留；用 tarball 安装时该残留不出现。
 
-## 5. 仓库内验证（当前：1.0.0 / DSH 0.3.0-rc.4）
+## 5. 仓库内验证（当前：1.1.0 / DSH 0.4.0-rc.1）
 
 ```text
 node test/contract.mjs       → 17 checks passed（host 契约、client 产物、tarball 覆盖、声明回退的突变自检）
-node test/preset-health.mjs  → all 31 rows load on dsh 0.3.0-rc.4, both manifests declare it compatible
+node test/preset-health.mjs  → all 30 rows load on dsh 0.4.0-rc.1, both manifests declare it compatible
 node test/smoke.mjs          → registered 73 tools, all smoke tests passed
 node test/drift-probe.mjs    → 18 个突变全部被抓到（含"清单未声明该版本"与"降级为 unknown"）
 node benchmark/run.mjs --offline → 75 tasks checked against the shipped tools
-node test/release.mjs        → 13 checks passed（npm 版本探测需要可用的 npm；受限沙箱可能 EPERM）
+npm run test:release         → 13 checks passed（含 npm 版本探测）
 ```
 
 `build/check.mjs --strict` 在桌面版 asar 上 PASS；`lib/client.js` 与面板产物与源码一致。
-**1.0.0 没有重跑一次性 Profile 的安装 / 启动 / 卸载流程**；最近一次完整实测是第 3 节的
-0.23.0 记录（各版本具体验证范围见 [CHANGELOG.md](../CHANGELOG.md)）。
+`client`、`panel-render`、`client-mount`、`map-card`、`prompt`、`toolboxes`、`prefetch` / `prefetch-tools`、
+`svgpng`（23）、`svgio`（16）、`charts`（26/26）、`structure`、`benchmark-profile`（18 行 / 73 工具）、
+`benchmark-score` / `coverage` / `changed` / `jobs` 与离线 benchmark（75 题）也全部通过。
+**1.1.0 没有重跑一次性 Profile 的安装 / 启动 / 卸载流程，也没有做浏览器 UI 点击验收**；
+最近一次完整实测仍是第 3 节的 0.23.0 记录（各版本具体验证范围见 [CHANGELOG.md](../CHANGELOG.md)）。
 
-`test/release.mjs` 在完整权限的本地会话里整套通过（包括末尾的 npm 版本探测）；
-在受限沙箱里该探测会拿到 `EPERM`（Node 以管道捕获子进程输出被拒绝），属环境限制，不是插件问题。
+`test/release.mjs` 在完整权限的本地会话里用 `npm run test:release` 运行，13 项全部通过（包括末尾的 npm 版本探测）。
+在受限沙箱里直接用 Electron-as-Node 跑该文件，探测会拿到 `EPERM`（Node 以管道捕获子进程输出被拒绝），
+属环境限制，不是插件问题。
 
 ## 6. 上架路径
 

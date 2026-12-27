@@ -207,7 +207,7 @@
       "covers": [
         "molbio_dotplot"
       ],
-      "instruction": "I want to see the repeat structure of this 46 bp sequence. Draw a self dotplot with a 5-mer word, covering both direct and inverted repeats, and tell me how many direct and how many inverted matches it finds. Write the figure to dot.svg.\n\nTTAGGCACGTAGCTAGGCTAACGTTAGGCACGTAGCTAGGCTAACG",
+      "instruction": "I want to see the repeat structure of the 46 bp sequence in the workspace file `sequence.fa`. Draw a self dotplot with a 5-mer word, covering both direct and inverted repeats, and tell me how many direct and how many inverted matches it finds. Write the figure to dot.svg. Use the file path rather than retyping the sequence.",
       "timeout_ms": 240000,
       "expect_tools": [
         "molbio_dotplot"

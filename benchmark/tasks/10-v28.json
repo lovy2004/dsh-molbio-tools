@@ -218,7 +218,7 @@
       "covers": [
         "molbio_sanger_assemble"
       ],
-      "instruction": "Assemble these three Sanger reads into one contig (minimum overlap 40, no quality trimming) and tell me the coverage and whether every read placed.\n\nr1: GCGTGGTTATAATACAAGTTGAGCATATAAGGTTTGACAGCCTCTGACGCCTGCGGCGAAGGCCCATAATGGTACCGGAAGACTTCCGCCTCGATGCATCACTCACATCGGTGTCACCTGTTGTCGTCCGTTAACAAGTAGCAGGTTAGATCCGATCCGCGTCTAGGAGTGATCCTTATCAAATTGACTCAAAGGCGATATACAGCGAAAACATCAACCG\n\nr2: TCCGATCCGCGTCTAGGAGTGATCCTTATCAAATTGACTCAAAGGCGATATACAGCGAAAACATCAACCGTGGACTTCAGGAACACGGTGTGAGGGTTGGTCTCTTTTGAGAGATATTACAGACACTTTCTGGAGGACAACCGTGGTTTGGAACTGAATTGTCAAGGCGACATTACCTTAAAGCGTAGTTGGGTGGTGACTTTGAGCTGATGATAACGTA\n\nr3: TCCATGTTCGGTATAAACATTGCTGGTCCCTACGTTATCATCAGCTCAAAGTCACCACCCAACTACGCTTTAAGGTAATGTCGCCTTGACAATTCAGTTCCAAACCACGGTTGTCCTCCA",
+      "instruction": "The three Sanger reads are in the workspace file `reads.fa`. Assemble them into one contig (minimum overlap 40, no quality trimming) and tell me the coverage and whether every read placed. Use the file path rather than retyping the reads.",
       "timeout_ms": 300000,
       "expect_tools": [
         "molbio_sanger_assemble"

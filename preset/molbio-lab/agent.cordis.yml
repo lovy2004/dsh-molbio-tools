@@ -54,30 +54,22 @@
 # assistant powered by the {{model}} model." `test/preset-health.mjs` allows ONLY
 # this exact prefix; a suffix or any other config change is still drift.
 #
-# Baseline: the `standard` preset of dsh 0.3.0-rc.4 (the installed desktop
+# Baseline: the `standard` preset of dsh 0.4.0-rc.1 (the installed desktop
 # runtime, `resources/app.asar` →
 # `dsh/node_modules/@deepseek-ai/dsh-web-app/presets/standard.patch.yml`,
-# 7247 B, sha256 c218f397…; rows live under the `preset-standard` row's
-# `config.plugins:`). The 0.3.0-rc.4 standard file is byte-identical to the
-# rc.1/rc.2 rows, so no row was touched for this baseline. 0.3.0-rc.1 differs from
-# 0.2.3-alpha.2 in exactly two rows, both absorbed verbatim below: `tool-office`
-# (`@deepseek-ai/dsh-tool-office`) became `tool-document`
-# (`@deepseek-ai/dsh-tool-document`, whose tools are `document_render` /
-# `document_convert` / `document_recalculate`), and the `tool-fs` row lost
-# `applyPatch: false` because an unset `applyPatch` now takes the resolved
-# `edit` value, so `apply_patch` is offered beside `edit` by default.
-# Everything else matches the 0.2.3-alpha.2 list, whose changes from
-# 0.2.2-rc.5 were: a new `tool-cordis` row (`@deepseek-ai/dsh-tool-cordis`,
-# between `tool-web` and `present`), a new `tool-office` row,
-# `customSkillDirs` on `skill-filesystem` (the shipped
-# `@deepseek-ai/dsh-agent-preset/skills` directory), and `interrupt: false`
-# on `tool-subagent-control`.
+# 6878 B, sha256 9319099c…; rows live under the `preset-standard` row's
+# `config.plugins:`). 0.4.0-rc.1 differs from 0.3.0-rc.4 in two places, both
+# absorbed verbatim below: it adds `progress-updates`
+# (`@deepseek-ai/dsh-progress-updates`) after `persona`, and it removes the
+# workflow/Ralph surface — the `delegation` group, `workflow-ptc`, and
+# `tool-workflow` — leaving the three subagent rows top-level. The earlier
+# 0.3.0-rc.1 changes (`tool-office` → `tool-document`, and `tool-fs` dropping
+# `applyPatch: false`) remain in the list below.
 #
-# The preset's `order` moved 5 → 6 in the 0.3.0-rc.1 bump: that release ships
-# five presets (standard=1, chat=2, ptc=3, minimal=4, cordis=5) and the registry
-# sorts by `order`, so 5 would have tied with `cordis`. 0.3.0-rc.4 ships the
-# same five, so 6 remains collision-free. `order` is hard-coded
-# in `build/preset-patch.mjs`.
+# The preset's `order` stays 6: 0.4.0-rc.1 ships five presets
+# (standard=1, chat=2, ptc=3, minimal=4, cordis=5) and the registry sorts by
+# `order`, so 5 would tie with `cordis`. `order` is hard-coded in
+# `build/preset-patch.mjs`.
 #
 # History: 0.2.2-rc.1 was the first row change since 0.2.1-rc.2 dropped the
 # optional subagent providers and `tool-ralph`. It folded `list_agents` into
@@ -114,6 +106,8 @@
   name: '@deepseek-ai/dsh-persona'
   config:
     prefix: You are a molecular-biology research assistant powered by the {{model}} model.
+- id: progress-updates
+  name: '@deepseek-ai/dsh-progress-updates'
 - id: agent-instructions
   name: '@deepseek-ai/dsh-agent-instructions'
   config:
@@ -185,34 +179,22 @@
         thresholdChars: 8192
         headChars: 4096
         tailChars: 1024
-- id: delegation
-  name: cordis:group
-  group: true
-  isolate:
-    workflowEngine: true
+- id: tool-subagent-control
+  name: '@deepseek-ai/dsh-tool-subagent-control'
   config:
-    - id: tool-subagent-control
-      name: '@deepseek-ai/dsh-tool-subagent-control'
-      config:
-        interrupt: false
-    - id: tool-subagent
-      name: '@deepseek-ai/dsh-tool-subagent'
-      config:
-        provider: spawn
-        toolName: subagent
-        modelSelection: true
-        modelDiscovery: true
-    - id: tool-subagent-fork
-      name: '@deepseek-ai/dsh-tool-subagent'
-      config:
-        provider: fork
-        toolName: subagent_fork
-    - id: workflow-ptc
-      name: '@deepseek-ai/dsh-workflow-ptc'
-      config:
-        provider: spawn
-    - id: tool-workflow
-      name: '@deepseek-ai/dsh-tool-workflow'
+    interrupt: false
+- id: tool-subagent
+  name: '@deepseek-ai/dsh-tool-subagent'
+  config:
+    provider: spawn
+    toolName: subagent
+    modelSelection: true
+    modelDiscovery: true
+- id: tool-subagent-fork
+  name: '@deepseek-ai/dsh-tool-subagent'
+  config:
+    provider: fork
+    toolName: subagent_fork
 - id: tool-ask-user
   name: '@deepseek-ai/dsh-tool-ask-user'
 - id: tool-todo
