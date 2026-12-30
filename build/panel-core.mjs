@@ -124,25 +124,29 @@ export function childPath(parent, name) {
 /**
  * Normalise one workspace read into the raw bytes the parsers consume.
  *
- * Two transports reach this function and they do NOT agree on the spelling:
+ * Three transports reach this function and they do NOT agree on the spelling:
  *
  *   - pre-0.1.7 `readAll` answered `data` as a base64 STRING;
- *   - 0.1.7-alpha.1 `readBytes` answers `data` as a `Uint8Array`, because the
- *     gateway lifts native bytes into a base64 attachment and reassembles them
- *     client-side before the call resolves.
+ *   - 0.1.7-alpha.1 through 0.4.0 `readBytes` answered `data` as a
+ *     `Uint8Array`, because the gateway lifted native bytes into a base64
+ *     attachment and reassembled them client-side before the call resolved;
+ *   - 0.4.1-alpha.1 changed browser unary Remote results to carry binary data
+ *     as a `Blob` (the Host still returns `Uint8Array`), so it must be awaited
+ *     through `arrayBuffer()` on the parser's thread before parsing.
  *
- * Accepting both here is cheap insurance at one boundary: every supported
- * harness sends a `Uint8Array` (the panel calls `readBytes` directly), and a
- * base64 string from an older transport still decodes instead of producing a
- * wrong picture. A `Uint8Array` is passed through by reference (no copy), so a
- * large plasmid costs nothing extra.
+ * Accepting all three here is cheap insurance at one boundary. A `Uint8Array`
+ * is passed through by reference (no copy), so a large plasmid costs nothing
+ * extra.
  *
- * @param {string|Uint8Array} data the `data` field of a successful read.
- * @returns {Uint8Array} the file's raw bytes.
+ * @param {string|Uint8Array|Blob} data the `data` field of a successful read.
+ * @returns {Promise<Uint8Array>} the file's raw bytes.
  */
-export function decodeWorkspaceBytes(data) {
+export async function decodeWorkspaceBytes(data) {
   if (data instanceof Uint8Array) return data;
-  if (typeof data !== 'string') throw new MolbioInputError('expected base64 text or bytes from the workspace read');
+  if (data !== null && typeof data === 'object' && typeof data.size === 'number' && typeof data.arrayBuffer === 'function') {
+    return new Uint8Array(await data.arrayBuffer());
+  }
+  if (typeof data !== 'string') throw new MolbioInputError('expected base64 text, bytes or a Blob from the workspace read');
   const binary = atob(data);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);

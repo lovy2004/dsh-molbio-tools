@@ -307,7 +307,8 @@ function remote(tree) {
         if (entries === undefined) return { ok: true, value: { path: location.path, entries: [], truncated: false } };
         return { ok: true, value: { path: location.path, entries, truncated: false } };
       },
-      // Native bytes: the gateway lifts the Uint8Array into a base64 attachment.
+      // 0.4.1-alpha.1: the browser Remote returns binary data as a Blob (the
+      // Host still answers Uint8Array; the transport converts it client-side).
       async readBytes(sessionId, location, options) {
         assertSessionId(sessionId);
         assertLocation(location);
@@ -315,7 +316,8 @@ function remote(tree) {
         assert.equal(options.range, undefined, 'the panel requests the complete file under the host maxFileBytes cap');
         const value = tree[location.path];
         if (value === undefined) return { ok: false, error: { code: 'workspace-file/not-found', message: `${location.path} does not exist` } };
-        return { ok: true, value: { data: new Uint8Array(typeof value === 'string' ? Buffer.from(value, 'utf8') : value) } };
+        const raw = typeof value === 'string' ? Buffer.from(value, 'utf8') : value;
+        return { ok: true, value: { data: new Blob([new Uint8Array(raw)]) } };
       },
       async read(sessionId, location, range) {
         assertSessionId(sessionId);

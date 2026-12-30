@@ -137,25 +137,30 @@ assert.equal(visible.filter((name) => name === TOOLBOX_LOADER_NAME).length, 1);
 for (const name of STARTER_TOOL_NAMES) assert.ok(visible.includes(name), `starter ${name} is visible`);
 for (const entry of entries) if (!STARTER_TOOL_NAMES.includes(entry.definition.name)) assert.ok(!visible.includes(entry.definition.name), `${entry.definition.name} stays hidden`);
 
-// guidance gating: the sequence group is only 6/11 visible -> its section keeps
-// only topics that mention visible tools, and only the visible names.
+// guidance gating is cache-stable: a partially visible group renders NOTHING,
+// so prefetch/load can never rewrite a guidance section that was already sent.
 const gcDef = world.registered.find((definition) => definition.name === 'molbio_gc_content');
 const sequenceGuidance = gcDef.guidance;
-const starterSequenceNames = visible.filter((name) => membersByBox.get('sequence').includes(name)).sort();
-const partialSeqText = sequenceGuidance.text(starterSequenceNames);
-assert.ok(partialSeqText.includes('molbio_enzyme_lookup'), 'a partially visible group guidance shows topics for its visible tools');
-assert.ok(partialSeqText.includes('molbio_reverse_complement'), 'and the other fully-visible topic');
-assert.ok(!partialSeqText.includes('molbio_restriction_sites'), 'a hidden tool is never named in partial guidance');
-assert.ok(!partialSeqText.includes('molbio_dotplot'), 'hidden-topic lines are omitted');
-assert.match(partialSeqText, /sequence basics.*molbio_reverse_complement, molbio_gc_content, molbio_translate\.$/m, 'the tool list is trimmed to the visible members');
+const sequenceBox = TOOLBOXES.find((box) => box.id === 'sequence');
+const sequenceMembers = membersByBox.get('sequence').sort();
+const starterSequenceNames = visible.filter((name) => sequenceMembers.includes(name)).sort();
+assert.equal(sequenceGuidance.text(starterSequenceNames), '', 'a partially visible group renders no guidance');
+const visibilityStates = [];
+for (let count = 0; count <= sequenceMembers.length; count += 1) {
+  visibilityStates.push(sequenceGuidance.text(sequenceMembers.slice(0, count)));
+}
+assert.deepEqual([...new Set(visibilityStates.slice(0, -1))], [''], 'every partial visibility state renders the same empty text');
+assert.equal(new Set(visibilityStates).size, 2, 'a group only transitions once: empty -> fixed full text');
+assert.equal(sequenceGuidance.text(sequenceMembers), sequenceBox.guidance, 'the full group renders the fixed guidance text');
+assert.equal(sequenceGuidance.text([...sequenceMembers].reverse()), sequenceBox.guidance, 'rendering is order-independent and stable');
 for (const box of TOOLBOXES) {
   const vis = STARTER_TOOL_NAMES.filter((name) => membersByBox.get(box.id).includes(name)).sort();
   const group = world.registered.find((definition) => definition.guidance?.section?.endsWith(`:${box.id}`));
   const filtered = group.guidance.text(vis);
-  if (vis.length === 0) { assert.equal(filtered, ''); continue; }
-  assert.ok(filtered.length > 0, `${box.id} starter subset produces some guidance`);
-  for (const name of filtered.match(/molbio_[a-z0-9_]+/g) ?? []) {
-    assert.ok(vis.includes(name), `${box.id} partial guidance leaks hidden ${name}`);
+  if (vis.length < membersByBox.get(box.id).length) {
+    assert.equal(filtered, '', `${box.id} partially visible starter subset renders no guidance`);
+  } else {
+    assert.equal(filtered, box.guidance, `${box.id} fully visible starter subset renders its fixed guidance`);
   }
 }
 
@@ -204,11 +209,13 @@ assert.equal(mixed.loaded_tool_count, 24);
 assert.ok(world.visibleNames(agentA).includes('molbio_grna_design'));
 
 // Loading other groups does not change the sequence group's 6/11 partial guidance.
-assert.equal(sequenceGuidance.text(world.visibleNames(agentA).filter((name) => membersByBox.get('sequence').includes(name)).sort()), partialSeqText);
+assert.equal(sequenceGuidance.text(world.visibleNames(agentA).filter((name) => membersByBox.get('sequence').includes(name)).sort()), '', 'loading other groups leaves the partial sequence guidance empty and unchanged');
 const seq = await loader.execute({ toolboxes: ['sequence'] }, { agent: agentA });
 assert.deepEqual(seq.loaded, ['sequence']);
 assert.equal(seq.loaded_tool_count, 29, 'the sequence group overlaps 6 starter tools, so it adds 5');
-assert.equal(sequenceGuidance.text(membersByBox.get('sequence').sort()), gcDef.guidance.text(membersByBox.get('sequence').sort()), 'the whole group now shares (and renders) its guidance');
+const sequenceFullText = sequenceGuidance.text(membersByBox.get('sequence').sort());
+assert.equal(sequenceFullText, sequenceBox.guidance, 'the whole group now shares (and renders) its guidance');
+assert.equal(sequenceGuidance.text([...membersByBox.get('sequence'), ...membersByBox.get('protein')]), sequenceFullText, 'unrelated visible tools never alter a completed guidance section');
 
 // ── 5. only the calling agent changes; disposal cleans the state ────────────
 

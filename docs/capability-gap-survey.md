@@ -1,17 +1,16 @@
 # Capability-gap survey: what to build next in `dsh-molbio-tools`
 
-**Question answered:** given the 52 shipped, zero-dependency, pure-JS `molbio_*` tools, what does the
+**Question answered:** given the 52 shipped at the time of this survey (73 as of 1.2.0), zero-dependency, pure-JS `molbio_*` tools, what does the
 mainstream bioinformatics landscape offer that this toolset does **not**, and which of those gaps are
 (a) genuinely useful to bench/analysis work and (b) plausibly implementable as self-contained
 deterministic algorithms in a few hundred lines of dependency-free JS with **no external data files,
 binaries, network, or reference databases**?
 
-> **Status note (0.31.0).** This survey was written against the 52-tool package. As of 0.31.0,
-> rows 1–15, 21, 23, 27, 30, 31, 34, 40 and the Cas-family half of row 20 have shipped — row 15 as
-> `molbio_qpcr_curve` (0.31.0), row 9 as `molbio_duplex_thermo` (0.27.0), rows 10/13/14/21/27/31 in
-> 0.28.0, and the rest earlier; see [history.md](history.md). 0.29.0 added `png_path` (not a survey
-> row). Remaining rows are still candidates unless §3 names a blocker; current priorities live in
-> [roadmap.md](roadmap.md). Rankings are left as written so the original judgement can be audited.
+> **Status note (1.2.0).** This survey was written against the 52-tool package. The original delivery
+> list was rows 1–15, 21, 23, 27, 30, 31, 34, 40 and the Cas-family half of row 20; later releases
+> added more tools (current package: 73 tools; see [history.md](history.md)). Remaining rows are
+> still candidates unless §3 names a blocker; current priorities live in [roadmap.md](roadmap.md).
+> Rankings are left as written so the original judgement can be audited.
 
 **Method.** Surveyed nine source families (commercial plasmid/cloning suites; bench web calculators;
 Biopython/BioPerl/SeqKit/EMBOSS command-line toolkits; standard sequence/statistics analyses;
@@ -20,7 +19,7 @@ then filtered every candidate through the (a)/(b) test. Baseline coverage was ve
 the package itself**, not from the summary: `README.md`, `package.json`, `lib.mjs`, `protein.mjs`,
 `seqio.mjs`, `docs/maintainer.md`.
 
-Verified baseline facts that drive the rankings:
+Verified baseline facts at survey time that drive the rankings:
 
 - `package.json` declares **no `dependencies`** at all (two optional harness peerDeps only) — the
   zero-dependency claim holds.
@@ -31,9 +30,8 @@ Verified baseline facts that drive the rankings:
 - `seqio.mjs` FASTQ support is thin: entries + mean/min/max quality + a per-position mean truncated
   to 150 bp. There is **no** per-base quartile/boxplot, N content, GC distribution, duplication,
   adapter, overrepresentation or k-mer analysis.
-- `docs/maintainer.md` §Roadmap already lists v18 candidates (more Cas families, genome-scale
-  off-target, multiplex temperature balancing, TaqMan MGB/probe CSV, PNG output). Those are **not**
-  re-proposed here except where the survey independently ranks them.
+- [roadmap.md](roadmap.md) tracks current priorities; candidates shipped after the 52-tool baseline
+  are recorded in [history.md](history.md) and are not re-proposed here.
 
 Every row is tagged **[doc]** (verified against vendor/tool documentation, URLs in §5) or
 **[judgement]** (my own assessment of value or implementability). Feasibility verdicts are judgement

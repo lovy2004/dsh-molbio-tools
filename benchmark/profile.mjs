@@ -56,6 +56,7 @@ export const SKIPPED_ROWS = new Map([
   // Its model tools manage the profile's plugins — an operator action no benchmark
   // task performs, and a service the headless run does not need.
   ['tool-plugin-manager', 'admin-only: plugin management is an operator action, not a task step'],
+  ['tool-cua', 'native computer use is interactive; the one-shot benchmark tasks are computation only'],
 ]);
 
 /**

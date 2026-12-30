@@ -7,10 +7,11 @@ import { openDefaultViewer } from '../view.mjs';
 /**
  * Write exact bytes into the session workspace through the sandboxed fs seam.
  *
- * DSH 0.3.0-rc.1 added `ctx.fs.writeBytes`; passing the session's
- * sandboxPolicy as the fifth argument keeps this write under the same fence as
- * every other mutation. A provider that still cannot store bytes fails loudly
- * (the png_path contract), never silently writes text nor bypasses the seam.
+ * DSH 0.4.1-alpha.1 requires `writeBytes`'s third argument to be an
+ * FsWriteOptions object (`{ createMode }`); passing the session's sandboxPolicy
+ * as the fifth argument keeps this write under the same fence as every other
+ * mutation. A provider that still cannot store bytes fails loudly (the
+ * png_path contract), never silently writes text nor bypasses the seam.
  */
 async function writeWorkspaceBytes(ctx, exec, path, data) {
   const fs = fsService(ctx);
@@ -18,10 +19,10 @@ async function writeWorkspaceBytes(ctx, exec, path, data) {
   const file = workspaceFilePath(path, exec, policy?.workspaceRoot);
   try {
     if (typeof fs.writeBytes !== 'function') {
-      throw new Error('the filesystem provider does not implement writeBytes (DSH 0.3.0-rc.1 or newer is required)');
+      throw new Error('the filesystem provider does not implement writeBytes (DSH 0.4.1-alpha.1 or newer is required)');
     }
     const target = await fs.resolve(file);
-    await fs.writeBytes(target, data, undefined, undefined, policy);
+    await fs.writeBytes(target, data, { createMode: 0o644 }, undefined, policy);
     return file;
   } catch (error) {
     throw new MolbioInputError(`could not write ${file}: ${error instanceof Error ? error.message : String(error)}`);

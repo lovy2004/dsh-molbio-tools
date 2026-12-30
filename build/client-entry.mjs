@@ -83,7 +83,9 @@ const PAPERS_KIND = 'molbio-papers';
  * WorkspaceLocation `{ path, hostId? }` (absolute path) as the second. Empty
  * options request the complete file under the host's `maxFileBytes` cap (32 MiB
  * by default) instead of the old fixed 8 MiB client-side window, so larger
- * plasmid/structure files are no longer truncated before parsing.
+ * plasmid/structure files are no longer truncated before parsing. In the
+ * browser 0.4.1-alpha.1 delivers `data` as a Blob; decodeWorkspaceBytes awaits
+ * its `arrayBuffer()` before parsing.
  */
 async function readBytes(remote, sessionId, location, signal) {
   const result = await remote.workspaceFiles.readBytes(sessionId, location, {}, signal);
@@ -91,7 +93,7 @@ async function readBytes(remote, sessionId, location, signal) {
     const failure = result !== null && typeof result === 'object' ? result.error : undefined;
     throw new Error(failure?.message ?? `the workspace read of ${location.path} failed`);
   }
-  return decodeWorkspaceBytes(result.value.data);
+  return await decodeWorkspaceBytes(result.value.data);
 }
 
 /** List one directory, newest-first ordering rules applied by the caller. */

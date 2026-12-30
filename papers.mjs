@@ -24,11 +24,17 @@ export function libraryPath(args, exec, workspaceRoot) {
   return workspaceFilePath(args.file ?? DEFAULT_LIBRARY_FILE, exec, workspaceRoot);
 }
 
-/** Write one text file atomically through the fs service with the standing policy. */
+/**
+ * Write one text file atomically through the fs service with the standing policy.
+ *
+ * DSH 0.4.1-alpha.1 requires the third argument to be an FsWriteOptions object
+ * (instead of the old optional `expected` guard); workspace files stay
+ * group-readable with the 0o644 creation mode its migration guide prescribes.
+ */
 export async function writeWorkspaceFile(fs, path, content, sandboxPolicy) {
   try {
     const target = await fs.resolve(path);
-    await fs.writeText(target, content, undefined, undefined, sandboxPolicy);
+    await fs.writeText(target, content, { createMode: 0o644 }, undefined, sandboxPolicy);
     return target;
   } catch (error) {
     throw new MolbioInputError(`could not write ${path}: ${error instanceof Error ? error.message : String(error)}`);

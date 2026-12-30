@@ -12,7 +12,7 @@
 ```jsonc
 "engines": {
   "node": ">=24",
-  "dsh": ">=0.4.0-rc.1 <0.5.0-0"
+  "dsh": ">=0.4.1-alpha.1 <0.5.0-0"
 },
 "dsh": {
   "compatibility": {
@@ -33,7 +33,8 @@
       "0.3.0-rc.3": "unknown",
       "0.3.0-rc.4": "unknown",
       "0.3.0-rc.5": "unknown",
-      "0.4.0-rc.1": "compatible"
+      "0.4.0-rc.1": "unknown",
+      "0.4.1-alpha.1": "compatible"
     }
   }
 }
@@ -44,7 +45,18 @@
 `@deepseek-ai/dsh-app-boot` 的 `unmetRequirements`）：带 prerelease 选项时 `<0.5.0`
 会放行 `0.5.0-alpha.1`，而 `-0` 不会。
 
-### 为什么只有 0.4.0-rc.1 是 compatible，0.3.x 及更早为 unknown
+### 为什么只有 0.4.1-alpha.1 是 compatible，0.4.0-rc.1 及更早为 unknown
+
+> **1.2.0 复核（2026-12-30）。** 本次验收到当前桌面版 DSH **0.4.1-alpha.1**
+> （`@deepseek-ai/dsh` 0.4.1-alpha.1，Electron 44.11.5 / Node 24.22.3）。
+> `standard.patch.yml` 为 **7038 B / sha256 `f5e0924098716d3734353116584e615d0f2669012c90173c6b3edf025a19cc97`**；
+> 上游相对 0.4.0-rc.1 新增 `tool-cua` 行（`exposedTool: cua_run_code`），内置预设顺序改为
+> `ptc=1` / `chat=2` / `standard=3`（`availability: legacy`）/ `minimal=4`（`availability: hidden`），
+> 移除内置 `cordis`。客户端半的浏览器 `workspaceFiles.readBytes` 结果改为 `Blob`；`writeText` /
+> `writeBytes` 第三个参数改为必填的 FsWriteOptions（本包统一传 `{ createMode: 0o644 }`）。
+> 因此当前清单需要 0.4.1-alpha.1：`engines.dsh` 下界抬到 `0.4.1-alpha.1`，两份清单把
+> `0.4.0-rc.1` 下调为 `unknown`、新增 `0.4.1-alpha.1: compatible`。`preset-health`（31 行零漂移）、
+> `contract` 17、`drift-probe` 18 个突变、`build/check.mjs --strict` 与 `smoke`（73 工具）均已在桌面 asar 上通过。
 
 > **1.1.0 复核（2026-12-27）。** 本次验收到当前桌面版 DSH **0.4.0-rc.1**
 > （`@deepseek-ai/dsh` 0.4.0-rc.1，Electron 44.11.5 / Node 24.22.3）。
@@ -99,13 +111,14 @@
 | 0.3.0-rc.3 | unknown | registry 上有该发布，但本机未安装验证；不因在 `engines.dsh` 范围内就写成 compatible |
 | 0.3.0-rc.4 | unknown | **1.1.0 起下调为 unknown**（当前清单需要 0.4 新增的 `progress-updates`，客户端也依赖 0.4 的 workspaceFiles/hooks 契约）。原依据：1.0.0 的验收基线。桌面版 `resources/app.asar`（`@deepseek-ai/dsh-desktop-runtime` 与 `@deepseek-ai/dsh` 0.3.0-rc.4，Electron 44.11.5 / Node 24.22.3）的 `standard.patch.yml` 与 rc.1/rc.2 **逐字节一致**（7247 B，sha256 `C218F397BD59DC25064388C06E0940D21D6BF303BB8E2575C23EDA283FBB6A2A`）；守卫直接对 asar 运行：`contract` 17、`preset-health`（31 行可加载）、`drift-probe`、`client-mount`、`smoke` 73 工具、`benchmark-profile`、`map-card` 全绿；`engines.dsh` 接受 rc.4。未重跑一次性 Profile 的安装/启动流程 |
 | 0.3.0-rc.5 | unknown | 0.3.0 系列的末版；1.1.0 起当前清单需要 0.4 才有的 `progress-updates`，且客户端改用 0.4 的 WorkspaceLocation/hooks，未在本版上验证 |
-| 0.4.0-rc.1 | compatible | 1.1.0 的验收基线。桌面版 `resources/app.asar` 的 `@deepseek-ai/dsh` 0.4.0-rc.1（Electron 44.11.5 / Node 24.22.3）；`standard.patch.yml` 6878 B / sha256 `9319099c…`（新增 `progress-updates`、移除 workflow/Ralph 组）；`preset-health` 30 行零漂移、`contract` 17、`drift-probe` 18 个突变、`build/check.mjs --strict` 通过；`engines.dsh` 与两份清单均声明 0.4.0-rc.1 compatible。未重跑一次性 Profile 的安装/启动流程 |
+| 0.4.0-rc.1 | unknown | **1.2.0 起下调为 unknown**（当前 preset 需要 0.4.1-alpha.1 才有的 `tool-cua` 包，fs 写入改为必填 FsWriteOptions，浏览器二进制结果改为 Blob）。原依据：1.1.0 的验收基线。桌面版 `resources/app.asar` 的 `@deepseek-ai/dsh` 0.4.0-rc.1（Electron 44.11.5 / Node 24.22.3）；`standard.patch.yml` 6878 B / sha256 `9319099c…`（新增 `progress-updates`、移除 workflow/Ralph 组）；`preset-health` 30 行零漂移、`contract` 17、`drift-probe` 18 个突变、`build/check.mjs --strict` 通过；`engines.dsh` 与两份清单均声明 0.4.0-rc.1 compatible。未重跑一次性 Profile 的安装/启动流程 |
+| 0.4.1-alpha.1 | compatible | 1.2.0 的验收基线。桌面版 `resources/app.asar` 的 `@deepseek-ai/dsh` 0.4.1-alpha.1（Electron 44.11.5 / Node 24.22.3）；`standard.patch.yml` 7038 B / sha256 `f5e09240…`（新增 `tool-cua`），内置预设顺序改为 ptc=1 / chat=2 / standard=3（legacy）/ minimal=4（hidden）、移除内置 cordis；`preset-health` 31 行零漂移、`contract` 17、`drift-probe` 18 个突变、`build/check.mjs --strict`、`smoke` 73 工具、`client-mount`、`map-card`、`benchmark-profile` 通过；`engines.dsh` 与两份清单均声明 0.4.1-alpha.1 compatible。未重跑一次性 Profile 的安装/启动流程 |
 
 ## 2. 环境
 
 | 项 | 值 |
 | --- | --- |
-| DSH | `0.4.0-rc.1`（桌面版 `app.asar`：`@deepseek-ai/dsh` 为 0.4.0-rc.1，Electron 44.11.5 / Node 24.22.3；上游 `standard.patch.yml` 6878 B / sha256 `9319099c…`） |
+| DSH | `0.4.1-alpha.1`（桌面版 `app.asar`：`@deepseek-ai/dsh` 为 0.4.1-alpha.1，Electron 44.11.5 / Node 24.22.3；上游 `standard.patch.yml` 7038 B / sha256 `f5e09240…`） |
 | Node.js | `v26.12.1`（命令行验证；桌面运行时内嵌 `24.22.3`，Electron 44.11.5） |
 | pnpm | `12.15.0`（`dsh plugin` 安装用） |
 | 平台 | Windows（win32 x64） |
@@ -204,11 +217,11 @@ pnpm 的 hoisted linker 会在 `node_modules/` 留下一个指向仓库目录的
 （已不在 lockfile、dependencies、bundles 中，`--dump-config` 也不引用它）。这是 pnpm 对
 目录 link 的清理行为，不是插件状态残留；用 tarball 安装时该残留不出现。
 
-## 5. 仓库内验证（当前：1.1.0 / DSH 0.4.0-rc.1）
+## 5. 仓库内验证（当前：1.2.0 / DSH 0.4.1-alpha.1）
 
 ```text
 node test/contract.mjs       → 17 checks passed（host 契约、client 产物、tarball 覆盖、声明回退的突变自检）
-node test/preset-health.mjs  → all 30 rows load on dsh 0.4.0-rc.1, both manifests declare it compatible
+node test/preset-health.mjs  → all 31 rows load on dsh 0.4.1-alpha.1, both manifests declare it compatible
 node test/smoke.mjs          → registered 73 tools, all smoke tests passed
 node test/drift-probe.mjs    → 18 个突变全部被抓到（含"清单未声明该版本"与"降级为 unknown"）
 node benchmark/run.mjs --offline → 75 tasks checked against the shipped tools
@@ -219,7 +232,7 @@ npm run test:release         → 13 checks passed（含 npm 版本探测）
 `client`、`panel-render`、`client-mount`、`map-card`、`prompt`、`toolboxes`、`prefetch` / `prefetch-tools`、
 `svgpng`（23）、`svgio`（16）、`charts`（26/26）、`structure`、`benchmark-profile`（18 行 / 73 工具）、
 `benchmark-score` / `coverage` / `changed` / `jobs` 与离线 benchmark（75 题）也全部通过。
-**1.1.0 没有重跑一次性 Profile 的安装 / 启动 / 卸载流程，也没有做浏览器 UI 点击验收**；
+**1.2.0 没有重跑一次性 Profile 的安装 / 启动 / 卸载流程，也没有做浏览器 UI 点击验收**；
 最近一次完整实测仍是第 3 节的 0.23.0 记录（各版本具体验证范围见 [CHANGELOG.md](../CHANGELOG.md)）。
 
 `test/release.mjs` 在完整权限的本地会话里用 `npm run test:release` 运行，13 项全部通过（包括末尾的 npm 版本探测）。

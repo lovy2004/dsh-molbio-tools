@@ -169,21 +169,22 @@ function assertSaveImageDeclared(indexTypes) {
 }
 
 /**
- * The binary write 0.3.0-rc.1 added to the filesystem seam.
+ * The binary write the filesystem seam carries (0.3.0-rc.1; 0.4.1-alpha.1
+ * replaced the optional `expected` guard with a required FsWriteOptions object).
  *
  * v18 shipped every picture as an attachment because the seam could not store
  * bytes. That reason is gone: `FileSystem.writeBytes` is declared on the seam,
  * the base provider still refuses it by default, and `dsh-fs-local` implements
- * it under the same lock as the text writes. The guard pins the NEW contract so
- * the design decision (attachment hand-off as the only route) has to be
- * revisited deliberately — see docs/rules.md §5 and the CHANGELOG note —
- * instead of quietly staying stale.
+ * it under the same lock as the text writes. The guard pins the CURRENT contract
+ * (including the options object 0.4.1-alpha.1 requires) so the design decision
+ * (attachment hand-off as the only route) has to be revisited deliberately —
+ * see docs/rules.md §5 and the CHANGELOG note — instead of quietly staying stale.
  */
 function assertFsBinaryWrite(fsIndexText, localIndexText) {
   assert.match(
     fsIndexText,
-    /writeBytes\(target, data, expected, signal, sandboxPolicy\)\s*\{/,
-    'the filesystem seam still declares writeBytes(target, data, …)',
+    /writeBytes\(target, data, options, signal, sandboxPolicy\)\s*\{/,
+    'the filesystem seam still declares writeBytes(target, data, options, …)',
   );
   assert.ok(fsIndexText.includes('cannot write bytes'), 'and the base provider still refuses bytes by default');
   assert.match(localIndexText, /writeBytes\(/, 'the local backend implements the binary write');
@@ -835,7 +836,7 @@ check('a tool may show the model a picture the way read_image does', () => {
   assert.equal((index.match(/png_path: \{ type: 'string' \}/g) ?? []).length, 18, 'and the PNG output field');
   assert.equal((index.match(/\.\.\.PICTURE_OUTPUT_PARAMS/g) ?? []).length, 18, 'and offer the shared attach_image + png_path parameters');
   assert.match(index, /const PICTURE_OUTPUT_PARAMS = \{[\s\S]*?attach_image:[\s\S]*?png_path:/, 'the shared parameter block carries both picture outputs');
-  assert.match(index, /fs\.writeBytes\(target, data, undefined, undefined, policy\)/, 'png_path writes bytes through ctx.fs with the session sandboxPolicy');
+  assert.match(index, /fs\.writeBytes\(target, data, \{ createMode: 0o644 \}, undefined, policy\)/, 'png_path writes bytes through ctx.fs with FsWriteOptions and the session sandboxPolicy');
   assert.ok(/output\.render/.test(index) || index.includes('imageBlockFor(value)'), 'the block builder is wired into define()');
 });
 
@@ -904,7 +905,7 @@ check('the declaration guard still fails when a declaration moves (the build fal
   );
 
   assert.throws(
-    () => assertFsBinaryWrite(fsIndex.replace(/writeBytes\(target, data, expected, signal, sandboxPolicy\)/, 'writeText(target, data, expected, signal, sandboxPolicy)'), fsLocal),
+    () => assertFsBinaryWrite(fsIndex.replace(/writeBytes\(target, data, options, signal, sandboxPolicy\)/, 'writeText(target, data, options, signal, sandboxPolicy)'), fsLocal),
     'a moved writeBytes declaration is caught',
   );
   assert.throws(

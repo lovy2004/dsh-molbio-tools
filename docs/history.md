@@ -1,6 +1,6 @@
 # 版本历史与教训（History）
 
-> 更新：2026-12-27 · 当前包版本 **1.1.0**
+> 更新：2026-12-30 · 当前包版本 **1.2.0**
 
 本文记录已经发生的版本里程碑，以及反复验证过的教训。完整的逐版实现细节在
 [CHANGELOG.md](../CHANGELOG.md)；未来方向见 [roadmap.md](roadmap.md)；由事故换来的硬规则在
@@ -18,6 +18,7 @@
 
 | 版本 | 交付主题 | 工具数 |
 | --- | --- | --- |
+| 1.2.0 | 2026-12-30 适配 DSH 0.4.1-alpha.1：preset 吸收 `tool-cua` 行；工作区文本/PNG 写入改用必填 FsWriteOptions（`createMode: 0o644`）；浏览器面板解码 `workspaceFiles.readBytes` 的 `Blob` 结果；按需工具箱组级 guidance 改为整组可见后一次渲染，消除预取/加载反复改写提示段的缓存失效；兼容下界抬到 0.4.1-alpha.1、CI pin 与 Store 证据同步；面板 0.1.23 | 73 + loader |
 | 1.1.0 | 2026-12-27 适配 DSH 0.4.0-rc.1：preset 吸收 `progress-updates`、移除 workflow/Ralph 组；客户端改用 WorkspaceLocation（绝对路径 + hostId）与 `remote:workspaceFiles` 服务键，跟随 `useProjection`/`useSession` hooks；面板 0.1.22；兼容下界抬到 0.4.0-rc.1；25 个序列工具补文件路径与 `record`，长序列 benchmark 题面迁到工作区文件并加看守；真实模型复测 5/5；统一序列解析入口；面板支持大文件、目录导航/过滤/刷新与文献分页 | 73 + loader |
 | 1.0.0 | 2026-12-22 首个稳定版：0-starter + 精确工具预取成为默认；DSH 0.3.0-rc.4 基线与兼容声明；修 fork/resume 提示与恢复消息预取、prefetch 词边界和 tarball 自检 | 73 + loader |
 | 0.32.0 | 2026-12-19 结构重构：thin index + tools/ 领域模块、按需 toolbox（starter 14 + molbio_toolbox、MCP_SERVERS guidance）、benchmark --jobs/专用工作区、persona prefix；真实 A/B 后默认 B（eager+grouped），C on-demand 未过 gate；快照逐字节不变 | 73 + loader |

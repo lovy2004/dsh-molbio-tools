@@ -314,19 +314,21 @@ assert.equal(panelCore.remoteFailure({ ok: true, value: {} }), '', 'a successful
 assert.equal(panelCore.childPath('D:\\work', 'a.dna'), 'D:\\work/a.dna');
 assert.equal(panelCore.childPath('', 'a.dna'), 'a.dna');
 
-// workspace read payload → bytes, in BOTH transport spellings. Pre-0.1.7
-// `readAll` sent base64 text; 0.1.7-alpha.1 `readBytes` sends native bytes.
-// Accepting only the first is what silently broke every file open on the newer
-// harness, so each spelling is pinned here.
-const bytes = panelCore.decodeWorkspaceBytes(Buffer.from('hello').toString('base64'));
+// workspace read payload → bytes, in ALL transport spellings. Pre-0.1.7
+// `readAll` sent base64 text; 0.1.7-alpha.1 through 0.4.0 `readBytes` sent
+// native bytes; 0.4.1-alpha.1 browser Remote results carry a Blob. Accepting
+// only one is what silently broke every file open on a newer harness, so each
+// spelling is pinned here.
+const bytes = await panelCore.decodeWorkspaceBytes(Buffer.from('hello').toString('base64'));
 assert.ok(bytes instanceof Uint8Array);
 assert.equal(new TextDecoder().decode(bytes), 'hello');
 const native = new Uint8Array([104, 101, 108, 108, 111]);
-assert.equal(panelCore.decodeWorkspaceBytes(native), native, 'native bytes pass through by reference, not copied');
-assert.equal(new TextDecoder().decode(panelCore.decodeWorkspaceBytes(native)), 'hello');
-assert.equal(new TextDecoder().decode(panelCore.decodeWorkspaceBytes(new Uint8Array(0))), '', 'an empty file is not an error');
-assert.throws(() => panelCore.decodeWorkspaceBytes(undefined), /base64|bytes/);
-assert.throws(() => panelCore.decodeWorkspaceBytes({ data: 'x' }), /base64|bytes/);
+assert.equal(await panelCore.decodeWorkspaceBytes(native), native, 'native bytes pass through by reference, not copied');
+assert.equal(new TextDecoder().decode(await panelCore.decodeWorkspaceBytes(native)), 'hello');
+assert.equal(new TextDecoder().decode(await panelCore.decodeWorkspaceBytes(new Blob([native]))), 'hello', '0.4.1-alpha.1 browser Blob results decode before parsing');
+assert.equal(new TextDecoder().decode(await panelCore.decodeWorkspaceBytes(new Uint8Array(0))), '', 'an empty file is not an error');
+await assert.rejects(() => panelCore.decodeWorkspaceBytes(undefined), /base64|bytes|Blob/);
+await assert.rejects(() => panelCore.decodeWorkspaceBytes({ data: 'x' }), /base64|bytes|Blob/);
 
 // parsing a real SnapGene file, entirely in "browser" terms
 const dnaBytes = new Uint8Array(await readFile(new URL('./fixtures/pUC118.dna', import.meta.url)));

@@ -104,9 +104,9 @@ export function applyOnDemand(ctx, settings) {
 
   // One guidance object per toolbox, shared verbatim by every member: DSH keeps
   // the last registration's definition for a shared section, so a per-tool
-  // closure would be a subtle divergence.  text(visibleNames) filters each topic
-  // line and member list to the tools currently visible — a partially visible
-  // starter group must never advertise a tool that its agent cannot call.
+  // closure would be a subtle divergence. text(visibleNames) is cache-stable:
+  // a partially visible group renders nothing and the full text appears once,
+  // so prefetch/load never rewrite an already-rendered guidance section.
   TOOLBOXES.forEach((box, index) => {
     const guidance = groupGuidance(box, membersByToolbox.get(box.id).map((definition) => definition.name), index + 1);
     for (const definition of membersByToolbox.get(box.id)) definition.guidance = guidance;

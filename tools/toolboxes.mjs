@@ -153,33 +153,22 @@ export function toolboxGuidanceSection(index, id) {
 /**
  * One guidance object shared by EVERY tool of a toolbox (DSH keeps only the last
  * registration's definition for a shared section; a per-tool closure would
- * diverge). text(visibleNames) stays useful before a group is fully loaded:
- * it keeps the topic lines that mention at least one visible tool and trims
- * those lines' tool list to the visible members only. A hidden tool is never
- * named. When the whole group is visible the original text is returned verbatim.
+ * diverge). Cache-stable by construction: a partially visible group renders an
+ * empty string and the full text appears exactly once, when every member is
+ * visible. Revealing a tool by prefetch or loading another group can therefore
+ * never rewrite or grow an already-rendered guidance section (the previous
+ * filtered text changed on every load, invalidating the prompt prefix cache).
+ * A hidden tool is never named by the partial text because there is none; when
+ * the whole group is visible the original text is returned verbatim.
  * @param {{id:string, guidance:string}} box metadata
  * @param {string[]} memberNames all member tool names
  * @param {number} index slot index (loader is 0)
  */
 export function groupGuidance(box, memberNames, index) {
   const members = new Set(memberNames);
-  const topics = box.guidance.split('\n').map((line) => ({
-    line,
-    names: line.match(/molbio_[a-z0-9_]+/g) ?? [],
-  }));
   const text = (visibleNames) => {
     const visible = new Set(visibleNames.filter((name) => members.has(name)));
-    if (visible.size === 0) return '';
-    if (visible.size === members.size) return box.guidance;
-    const lines = [];
-    for (const topic of topics) {
-      if (topic.names.length === 0) continue;
-      const shown = topic.names.filter((name) => visible.has(name));
-      if (shown.length === 0) continue;
-      if (shown.length === topic.names.length) lines.push(topic.line);
-      else lines.push(`${topic.line.slice(0, topic.line.indexOf(topic.names[0]))}${shown.join(', ')}.`);
-    }
-    return lines.join('\n');
+    return members.size > 0 && visible.size === members.size ? box.guidance : '';
   };
   return { section: toolboxGuidanceSection(index, box.id), order: 'MCP_SERVERS', text };
 }

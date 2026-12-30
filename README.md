@@ -152,19 +152,17 @@ dsh plugin --profile <profile> add dsh-molbio-panel
 `predictTools` 取 top-2 具体工具加入可见集（不把整组标成 loaded），未命中仍可调用 loader。full 75×3
 真实模型结果是 **221/225、平均 2.32 步、36 次 loader、¥2.68**；相对旧 B（222/225、2.22 步、¥2.46）
 接受 −0.44pp（CI 含 0）和 +9% 费用。决定与回滚见
-[docs/default-baseline-2026-12-20.md](docs/default-baseline-2026-12-20.md)，失败归因见
-[docs/ab-tools-failure-analysis-2026-12-20.md](docs/ab-tools-failure-analysis-2026-12-20.md)。
+[docs/default-baseline-2026-12-20.md](docs/default-baseline-2026-12-20.md)。
 
 这是按原 gate 点估计失败后作出的产品取舍，不是“旧 gate 已通过”。2026-12-19 三臂 A/B 曾把
 B 设为默认、C 未过 gate；2026-12-20 的 C2（on-demand + `prefetchMode:'rule'`）为 220/225、2.48 步、
-¥2.87，随后 starter+工具与 0-starter+工具各 221/225。完整历史见
-[docs/ab-on-demand-2026-12-19.md](docs/ab-on-demand-2026-12-19.md) 与
-[docs/ab-prefetch-2026-12-20.md](docs/ab-prefetch-2026-12-20.md)。
+¥2.87，随后 starter+工具与 0-starter+工具各 221/225。原始实验报告未随仓库保留，版本记录见
+[CHANGELOG.md](CHANGELOG.md) 与 [docs/history.md](docs/history.md)。
 
 on-demand 是当前默认路线：`molbio_toolbox` 的 guidance 就是 10 组 toolbox 目录（id、标题、一句话用途、
 工具数）；其余工具的 description 与 parameters schema 在所属 toolbox 加载前不进入模型上下文。组级
-guidance 按当前可见工具名过滤：只保留至少提到一个可见工具的主题行并裁剪名单，隐藏工具名不出现，
-整组加载后恢复原文。
+guidance 采用缓存稳定语义：组未完整可见时不渲染（隐藏工具名不会出现），整组加载后一次性出现固定原文，
+后续预取/加载其他工具不会改写已发送的 guidance 段。
 
 - 加载器：`molbio_toolbox({"toolboxes": ["protein"]})` 加载一组；**下一次模型步骤起**才可调用该组工具
   （同一响应里紧接着调用会 UNKNOWN_TOOL）。加载**累积**、到该 Agent 结束；同组重复加载幂等；任一 id
@@ -382,7 +380,8 @@ molbio_plasmid_map_file(path="pUC118.dna", attach_image=true)
 > mutations remain deferred"）；绕开它只能直接 `node:fs` 或起子进程，两者都会逃出会话沙箱，
 > 所以当时先走附件通路（`ctx.attachments.saveImage` + image block，也是 harness 自带的
 > `read_image` 用的同一条路）。DSH 0.3.0-rc.1 的 `dsh-fs` 新增了 `writeBytes`；本包 0.29.0 起
-> 用它实现下面的 `png_path`，仍然不直接调用 `node:fs`。
+> 用它实现下面的 `png_path`，仍然不直接调用 `node:fs`。DSH 0.4.1-alpha.1 起写入的第三个参数是
+> 必填的 `FsWriteOptions`，本包统一传 `{ createMode: 0o644 }`。
 
 **降级而不是报错**：这一步是"额外好处"，任何一环不满足都会静默退回纯文本，并在结果里用
 `image_note` **说明原因**——没有挂附件服务、当前路由的模型不声明图像输入（例如纯文本模型）、
@@ -431,7 +430,7 @@ molbio_plasmid_map_file(path="pUC118.dna", png_path="map.png", attach_image=true
 
 **"光栅化器不进浏览器半"那条守卫是结构性的**：它把产物自己的模块注册表读回来，问"光栅化器
 在不在这个集合里"，**不做文本搜索**——所以注释里怎么写都不会误报（此前正是注释触发了它，
-详见 [docs/roadmap.md](docs/roadmap.md) 3.5）。打包器另有一道**构建期自检**：产物注册的模块
+历史记录见 [docs/history.md](docs/history.md)）。打包器另有一道**构建期自检**：产物注册的模块
 必须等于本次模块图走到的集合。
 
 ### 自动打开（auto-view）
@@ -847,6 +846,7 @@ agent 的 shell 子进程继承**，内联参数会出现在对话记录与工�
 | --- | --- |
 | [docs/maintainer.md](docs/maintainer.md) | 维护者导航页 + 60 秒速览 + 代码结构 |
 | [docs/change-process.md](docs/change-process.md) | 一次变更的分类、流程、提交与版本规范 |
+| [docs/default-baseline-2026-12-20.md](docs/default-baseline-2026-12-20.md) | 0-starter + 精确工具预取的默认基线决策记录与回滚方式 |
 | [docs/client-panel.md](docs/client-panel.md) | 浏览器内面板：产物格式、服务契约、上限、验证方式、已知限制 |
 | [docs/capability-gap-survey.md](docs/capability-gap-survey.md) | 能力缺口调查：40 条排序候选、必做 top-5、以及"想做但不可行"的确切阻断原因 |
 | [docs/store-evidence.md](docs/store-evidence.md) | DSH Store 提交的兼容性证据与验证记录 |

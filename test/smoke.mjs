@@ -51,6 +51,7 @@ const registered = [];
 
 const memFs = {
   files: new Map(),
+  writeCalls: [],
   async resolve(path) {
     return { path };
   },
@@ -95,11 +96,19 @@ const memFs = {
     const value = this.files.get(target.path);
     return value instanceof Uint8Array ? value : new TextEncoder().encode(value);
   },
-  async writeText(target, content) {
+  async writeText(target, content, options) {
+    if (options === null || typeof options !== 'object' || options.createMode !== 0o644) {
+      throw new Error('writeText requires FsWriteOptions { createMode: 0o644 } (DSH 0.4.1-alpha.1)');
+    }
+    this.writeCalls.push({ kind: 'text', target: target.path, options });
     this.files.set(target.path, content);
     return { version: 1 };
   },
-  async writeBytes(target, data) {
+  async writeBytes(target, data, options) {
+    if (options === null || typeof options !== 'object' || options.createMode !== 0o644) {
+      throw new Error('writeBytes requires FsWriteOptions { createMode: 0o644 } (DSH 0.4.1-alpha.1)');
+    }
+    this.writeCalls.push({ kind: 'bytes', target: target.path, options });
     this.files.set(target.path, data);
     return { version: 1 };
   },
@@ -3911,6 +3920,7 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   assert.equal(pngOnly.value.png_path, at('gel-png.png'));
   assert.equal(pngOnly.value.image, undefined);
   const pngFile = memFs.files.get(at('gel-png.png'));
+  assert.deepEqual(memFs.writeCalls.at(-1), { kind: 'bytes', target: at('gel-png.png'), options: { createMode: 0o644 } }, 'png_path passes FsWriteOptions to ctx.fs.writeBytes');
   assert.ok(pngFile instanceof Uint8Array, 'the PNG is stored as bytes, not a UTF-8 string');
   assert.deepEqual([...pngFile.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'the file carries the PNG signature');
   const pngHeader = new DataView(pngFile.buffer, pngFile.byteOffset, pngFile.byteLength);

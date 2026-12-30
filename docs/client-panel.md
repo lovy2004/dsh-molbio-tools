@@ -9,7 +9,7 @@
 
 | 落点 | 内容 | 数据来源 |
 | --- | --- | --- |
-| **Molbio**（右栏 tab） | 列出当前工作区目录的序列与结构文件，支持进入子目录、返回上级、按名称过滤当前目录、刷新；选中即画：`.dna`/`.gb`/`.gbk` → 质粒图谱 + 特征表；`.fa`/`.fasta` → 单条序列直接按 FASTA 文本换行显示；2 条以上先比对再画序列标识图（图按**自然像素宽度**绘制，面板可横向滚动，并提供 −/+ 缩放）；**蛋白/非核苷酸 FASTA**（含 IUPAC 表之外的字母）不比对，按文本显示并注明；行内含 `-` 的预比对 FASTA 按原样接受；`.pdb`/`.ent`/`.cif`/`.mmcif`/`.sdf`/`.mol` → 可旋转的 3D ball-and-stick / space-filling 模型 | `workspaceFiles.readBytes(sessionId, location, {}, signal)`（二进制，含 SnapGene 与结构文件；`location.path` 是绝对路径；空 options 按宿主 `maxFileBytes` 读取完整文件） |
+| **Molbio**（右栏 tab） | 列出当前工作区目录的序列与结构文件，支持进入子目录、返回上级、按名称过滤当前目录、刷新；选中即画：`.dna`/`.gb`/`.gbk` → 质粒图谱 + 特征表；`.fa`/`.fasta` → 单条序列直接按 FASTA 文本换行显示；2 条以上先比对再画序列标识图（图按**自然像素宽度**绘制，面板可横向滚动，并提供 −/+ 缩放）；**蛋白/非核苷酸 FASTA**（含 IUPAC 表之外的字母）不比对，按文本显示并注明；行内含 `-` 的预比对 FASTA 按原样接受；`.pdb`/`.ent`/`.cif`/`.mmcif`/`.sdf`/`.mol` → 可旋转的 3D ball-and-stick / space-filling 模型 | `workspaceFiles.readBytes(sessionId, location, {}, signal)`（二进制，含 SnapGene 与结构文件；0.4.1-alpha.1 起浏览器收到 `Blob`，面板异步转成字节；`location.path` 是绝对路径；空 options 按宿主 `maxFileBytes` 读取完整文件） |
 | **Papers**（右栏 tab） | 把 `molbio_paper_*` 工具维护的 `papers.json` 渲染成可搜索的阅读列表 + 详情面板（标题/作者/期刊/年份/PMID/URL/标签/笔记，标题链接到 PubMed 或原 URL） | `workspaceFiles.read(sessionId, location, {}, signal)`：从会话工作区解析**绝对路径**后拼接 `papers.json`（与工具写入口径一致），`range` 必须传对象（宿主会解构它） |
 | **图谱调用卡**（`tool.call.toolview`） | `molbio_plasmid_map` / `molbio_plasmid_map_file` 的调用卡：在对话里直接画出这次调用产出的图谱（摘要行 + 写入路径），失败时显示错误文本与 Inspect 入口 | 工具自己声明的 `output.presentationMeta`（见下） |
 | **图形调用卡**（`tool.call.toolview`） | `molbio_sequence_logo` / `molbio_grna_design` 的调用卡：logo 直接画图；gRNA 画 `map_path` 并列出前 5 条 guide（无 map 时仍有摘要与表格） | 同上，kind = `molbio-figure` |
@@ -97,7 +97,7 @@ seed）、禁止动态 `import()`、禁止跨插件值导入。它自己只降�
 
 | 需要 | 从哪来 | 为什么不选替代 |
 | --- | --- | --- |
-| 文件字节 | `ctx.remote.workspaceFiles.readBytes(sessionId, location, {}, signal)`（`Uint8Array` → base64 附件） | 面板只读；SnapGene 的 `.dna` 是二进制，`read()` 的行窗口拿不到。空 `options` 请求完整文件，由宿主 `maxFileBytes`（默认 32 MiB）限制；不再使用旧的固定 8 MiB 窗口。第一个参数是 **SessionId 字符串**；第二个是 DSH 0.4 的 `WorkspaceLocation { path, hostId? }`，`path` 必须绝对。旧的 `(sessionId, path, window)` 形状会被网关拒绝 |
+| 文件字节 | `ctx.remote.workspaceFiles.readBytes(sessionId, location, {}, signal)`（Host 返回 `Uint8Array` → 网关附件；0.4.1-alpha.1 起浏览器收到 `Blob`，`decodeWorkspaceBytes` 异步 `arrayBuffer()` 后解析） | 面板只读；SnapGene 的 `.dna` 是二进制，`read()` 的行窗口拿不到。空 `options` 请求完整文件，由宿主 `maxFileBytes`（默认 32 MiB）限制；不再使用旧的固定 8 MiB 窗口。第一个参数是 **SessionId 字符串**；第二个是 DSH 0.4 的 `WorkspaceLocation { path, hostId? }`，`path` 必须绝对。旧的 `(sessionId, path, window)` 形状会被网关拒绝 |
 | 文件文本 | `ctx.remote.workspaceFiles.read(sessionId, location, {}, signal)`（行窗口） | `papers.json` 是文本；行窗口足够且省带宽。**"文件不存在"被单独识别**（wire 码 `workspace-file/not-found`）——不存在的库是"空库"，坏掉的库是"错误"，面板不让这两者看起来一样 |
 | 目录列表 | `ctx.remote.workspaceFiles.list(sessionId, location, signal)` | 返回 `{name, type, size?}`，路径用 `/` 拼接。`location` 来自会话工作区或当前进入的子目录（仍用绝对路径），不再发送相对 `'.'`；没有可解析的工作区时面板显示明确空态。面板可进入子目录、返回上级、过滤当前目录名称并用 Refresh 重新读取 |
 | 工作区位置 | `useProjection('workingDirectoryHost')` → `useProjection('workingDirectory')` → `useSession((state) => state.cwd)` | DSH 0.4 自动注入这两个 projection hook 和 `useSession`，正文不需要自己声明。`resolveSessionWorkspace` 按官方顺序解析：非本地宿主投影提供 `{hostId, cwd}`；否则工作目录投影优先于会话摘要的 `cwd`，并以本地 `{path}` 发出 |

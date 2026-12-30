@@ -23,7 +23,7 @@
 | 使用 | 模型找得到、用得对吗？ | `benchmark/`（见 [benchmark/README.md](../benchmark/README.md)） |
 
 ```bash
-node build/check.mjs        # 提交前快检：文档计数/任务名/产物/版本/DSH 基线/隐形改动（秒级，不需要 harness）
+node build/check.mjs        # 提交前快检：文档计数/任务名/产物/版本/DSH 基线/隐形改动（秒级）
 node test/smoke.mjs         # 插件：mock 注册表跑全部 73 个工具 + 输出 schema 校验
 node test/svgpng.mjs        # 光栅化器：PNG 结构 + inflate 回像素断言 + 真实渲染器子集检查
 node test/svgio.mjs         # 共享绘图助手：几何手算值 + 每种助手拼一张文档后光栅化必须干净
@@ -32,7 +32,7 @@ node test/client.mjs        # 客户端产物：按加载器方式执行 + 面�
 node test/panel-render.mjs  # 面板组件：最小钩子宿主里跑真实组件（无 React、无 DOM）
 node test/map-card.mjs      # 调用卡（图谱 + logo/gRNA）：跨界 meta 投影断言
 node test/client-mount.mjs  # 客户端挂载：复刻宿主侧图扫描，核对 web profile 的行与依赖
-node test/toolboxes.mjs     # on-demand 工具箱：结构、掩码、隔离、恢复提示、guidance 门控与初始预算
+node test/toolboxes.mjs     # on-demand 工具箱：结构、掩码、隔离、恢复提示、guidance 缓存稳定性/门控与初始预算
 node test/prefetch.mjs      # 首轮预取的本地规则预测：单测 + 75 题隐藏工具组的离线覆盖回放
 node test/prefetch-tools.mjs # 工具级预测：73 工具 top-2 覆盖 + starter 保留 / 0-starter 首轮声明预算模拟
 node test/contract.mjs      # DSH 契约：官方是否改了规则或 API
@@ -41,10 +41,13 @@ node test/drift-probe.mjs   # 组合漂移守卫：用变异组合证明 preset-
 node test/release.mjs       # 发布守卫：tag/版本/CHANGELOG/清单字段/tar 读取的决定函数（见第 4 节）
 node test/benchmark-profile.mjs  # benchmark 的 headless profile 是否仍与 preset 逐行一致
 node test/benchmark-jobs.mjs     # 并发池顺序/上限、--jobs 解析、benchmark/.workspace 生命周期、wallMs
+node test/sequence-input.mjs # 序列文件共享解析、record 选择、schema 覆盖率与长序列题面守卫
+node test/prompt.mjs        # 提示面预算/覆盖/去重（含 on-demand 面）
+node test/structure.mjs     # 3D 结构解析、预览与渲染
 node benchmark/run.mjs --offline # benchmark 的期望值是否仍等于工具的真实（渲染）输出
 ```
 
-`npm test` 依次跑全部套件：`test:unit`（smoke、svgpng、svgio、charts、structure 与客户端四套件）、
+`npm test` 依次跑全部套件：`test:unit`（smoke、sequence-input、svgpng、svgio、charts、structure 与客户端四套件）、
 `prompt`、`toolboxes`、`prefetch`、`prefetch-tools`、`contract`、`drift-probe`、`preset-health`、`release`、`benchmark-profile`、
 `benchmark-score`、`benchmark-coverage`、`benchmark-changed`、`benchmark-jobs` 与 `bench:offline`。
 脚本用 `node --run` 串联而不是裸 `&&`——`&&` 是 npm 的 shell 语法、不是 node 的，
@@ -469,7 +472,7 @@ git status --short           # lib/client.js 与 packages/molbio-panel/lib/clien
 ### DSH 升级后：preset 组合的维护（必做）
 
 `preset/molbio-lab/agent.cordis.yml` 是官方 `standard` 预设的**行清单**副本 + 末尾一行
-`tool-molbio`（当前基线：**dsh 0.4.0-rc.1**）。它不会自动跟随 DSH 升级，因此每次升级
+`tool-molbio`（当前基线：**dsh 0.4.1-alpha.1**）。它不会自动跟随 DSH 升级，因此每次升级
 DSH 后：
 
 1. 取新版的 shipped `standard`：

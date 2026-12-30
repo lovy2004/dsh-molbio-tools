@@ -1,5 +1,31 @@
 # 变更日志（Changelog）
 
+## [1.2.0] — 2026-12-30（适配 DSH 0.4.1-alpha.1）
+
+**DSH 基线升至 0.4.1-alpha.1；molbio-lab 同步上游 `standard` 新增 `tool-cua` 行；工作区写入适配必填 FsWriteOptions；浏览器面板适配 `workspaceFiles.readBytes` 的 Blob 结果；按需工具箱组级 guidance 改为整组可见后一次性渲染，消除预取/加载反复改写提示段的缓存失效；73 个工具、75 题不变；面板 0.1.23。**
+
+### 修复
+
+- 适配 DSH 0.4.1-alpha.1：补齐预设的 `tool-cua` 行，修复 `molbio-lab` 与上游 `standard` 漂移及挂载校验失败。
+- 修复 `png_path` 与文本/表格写出在 DSH 0.4.1-alpha.1 下因 `writeText`/`writeBytes` 必填 `FsWriteOptions` 而失败的问题。
+- 修复右侧栏 Molbio 面板在 DSH 0.4.1-alpha.1 下无法打开图谱/结构/序列文件的问题：浏览器 `workspaceFiles.readBytes` 的 `Blob` 结果先异步解码为字节。
+- 修复按需工具箱在预取/加载过程中反复改写组级 guidance、导致同一 system prompt 段随可见工具变化而失效的问题：部分可见与无可见成员时不渲染，整组可见后一次性给出固定原文（完整可见时提示面不变）。
+
+### 内部（不计入 GitHub Release 说明）
+
+- preset 逐字吸收 0.4.1-alpha.1 的 `standard` 差异：`tool-jobs` 后新增 `tool-cua`（`@deepseek-ai/dsh-tool-cua`，`config.exposedTool: cua_run_code`）；`order: 6` 仍无冲突。上游 `standard.patch.yml` 为 7038 B / sha256 `f5e09240…`（0.4.0-rc.1 为 6878 B / `9319099c…`）；内置预设改为 ptc=1 / chat=2 / standard=3（legacy）/ minimal=4（hidden），内置 cordis 已移除。
+- 客户端/fs：`papers.mjs` 的 `writeWorkspaceFile` 与 `tools/workspace.mjs` 的 `writeWorkspaceBytes` 统一传 `{ createMode: 0o644 }`（第 3 参数 FsWriteOptions）；`build/panel-core.mjs` 的 `decodeWorkspaceBytes` 改为异步，支持 `Blob`（`arrayBuffer()`）、`Uint8Array` 与旧 base64 字符串；两份 client bundle 已重建。
+- 测试：`contract` 固定 0.4.1-alpha.1 的 `writeBytes(target, data, options, …)` 声明与 `png_path` 的 FsWriteOptions 调用；`smoke` 的内存 fs 强制校验 `createMode`；`client` 覆盖 Blob 解码，`panel-render` 的 Remote stub 改为 0.4.1-alpha.1 的 Blob 形状；`benchmark/profile.mjs` 将 `tool-cua` 记入 `SKIPPED_ROWS`（交互式电脑操作不进入一次性 benchmark）；`toolboxes` 对全部部分可见状态断言组级 guidance 只从空文本一次切换到固定全文，且其他组可见性不改造已完成的 guidance 段。
+- 兼容性：`engines.dsh` 抬到 `>=0.4.1-alpha.1 <0.5.0-0`；两份 `package.json` 将 `0.4.0-rc.1` 下调为 `unknown` 并新增 `0.4.1-alpha.1: compatible`；CI/release pin、preset 基线说明与 roadmap/maintainer/change-process/workflow/store-evidence/history 同步。
+- 版本：根包 1.1.0 → 1.2.0；面板 0.1.22 → 0.1.23；两份 client bundle 与 `cordis.patch.yml` 已重建。
+
+### 验收（2026-12-30）
+
+- 桌面版 DSH 0.4.1-alpha.1（`resources/app.asar`，Electron 44.11.5 / Node 24.22.3）上：`preset-health`（31 行、零漂移）、`contract`（17）、`drift-probe`（18 个突变）、`build/check.mjs --strict`、`smoke`（73 工具）、`client`、`panel-render`、`map-card`、`client-mount`、`prompt`、`toolboxes`（含 guidance 缓存稳定性断言）、`prefetch` / `prefetch-tools`、`svgpng`、`svgio`（16）、`charts`（26/26）、`structure`、`sequence-input`、`benchmark-profile`（18 行 / 73 工具）、`benchmark-score` / `coverage` / `changed` / `jobs`、`bench:offline`（75 题）通过。
+- `npm run test:release`（13 项）与 `release-preflight --tag v1.2.0 --offline` 通过。
+- 修复前在桌面 0.4.1-alpha.1 上复现：`preset-health` 缺 `tool-cua` + 清单未声明；`contract` fs writeBytes 签名失配；`drift-probe` 因预设/清单失配失败；浏览器读文件需要 Blob 解码。
+- 未重跑一次性 Profile 的安装 / 启动 / 卸载，也没有做浏览器 UI 点击验收（面板交互由 `test/panel-render.mjs` 在 Node 钩子宿主中覆盖，Blob 路径由该测试驱动）。
+
 ## [1.1.0] — 2026-12-27（适配 DSH 0.4.0-rc.1）
 
 **DSH 基线升至 0.4.0-rc.1；molbio-lab 同步上游 `standard`（新增 `progress-updates`，移除 workflow/Ralph 组），客户端迁到 `WorkspaceLocation` 与 `remote:workspaceFiles` 服务键；长序列输入改为文件优先并真实模型复测 5/5；序列解析入口统一；面板 0.1.22 增加完整文件读取、目录导航/过滤/刷新和文献分页；73 个工具、75 题不变。**
@@ -86,7 +112,7 @@
 
 - 守卫：check/contract/preset-health/benchmark-changed 聚合 `tools/*.mjs` 源码；新增“工具定义只在 tools/ 各出现一次”守卫；`--changed` 按领域归因（`lib.mjs` 等依赖照旧放大）；新增 `test/toolboxes.mjs`、`test/benchmark-jobs.mjs`；prompt 审计覆盖 on-demand 的全局段 + 组级 guidance + loader 目录。
 - 文档与目录：README/maintainer/workflow/rules/benchmark README 同步；`package.json` files 加 `prompt.mjs` 与 `tools`，`.gitignore` 加 `benchmark/.workspace/`。
-- 真实模型 A/B（2026-12-19，DSH 0.3.0-rc.2 / deepseek-flash / high；3 臂 × full 75 × 3 重复 = 675 个 task 结果）：A 222/225、B 223/225、C 213/225；C 平均步数 2.40→3.80、totalTokens −43.8%、0 UNKNOWN_TOOL，但成功率 −4.0pp、步数 +1.39 未过 gate，故不设 on-demand 为默认，预设默认改为 B（eager + grouped guidance @3100）；详见 [docs/ab-on-demand-2026-12-19.md](docs/ab-on-demand-2026-12-19.md)。
+- 真实模型 A/B（2026-12-19，DSH 0.3.0-rc.2 / deepseek-flash / high；3 臂 × full 75 × 3 重复 = 675 个 task 结果）：A 222/225、B 223/225、C 213/225；C 平均步数 2.40→3.80、totalTokens −43.8%、0 UNKNOWN_TOOL，但成功率 −4.0pp、步数 +1.39 未过 gate，故不设 on-demand 为默认，预设默认改为 B（eager + grouped guidance @3100）；当时的 A/B 报告未随仓库保留，结论以本文件与 `docs/history.md` 为准。
 - 后续（2026-12-19 晚）：修 9 个误伤判分（`protein-charge` 接受任意合法步数、`hydropathy` 接受 window 9/19 与语序、`gc-cpg-islands` 接受 dense-step 的 1-205/55.61%、`fasta-tools` 的 Q40、`codon-optimize` 的「EcoRI: site removed」、`gel-preview` 的「One strong visible band」）；`groupGuidance.text(visibleNames)` 改为按可见工具名过滤 topic 行与名单（隐藏名不出现）。旧报告重评 A 223 / B 223 / C 222；门控改进后 C 重跑 218/225、平均 3.49 步、17.66M tokens、0 load error/0 UNKNOWN_TOOL，仍略低于 gate，默认维持 B。
 
 ## [0.31.1] — 2026-12-16（2026-12 审计遗留技术债）

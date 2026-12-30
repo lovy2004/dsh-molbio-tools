@@ -54,16 +54,16 @@ specifier 就 FAIL，并已用突变实验证明它会失败。同一套守卫�
 
 ## 2. preset 的 `order` 不得与上游撞号
 
-`build/preset-patch.mjs` 里写死的 `order: 5` 是有意的：DSH 自带的 preset 占用
-**standard=1、ptc=2、minimal=3、cordis=4**，而注册表按
-`(a.order ?? Infinity) - (b.order ?? Infinity) || a.id.localeCompare(b.id)` 排序。
+`build/preset-patch.mjs` 里写死的 `order: 6` 是有意的：DSH 0.4.1-alpha.1 的 dsh-web-app 自带 preset 占用
+**ptc=1、chat=2、standard=3、minimal=4**（内置 `cordis` 已移除）；5 可能被部署的 CUA preset 占用，因此取 6。
+而注册表按 `(a.order ?? Infinity) - (b.order ?? Infinity) || a.id.localeCompare(b.id)` 排序。
 
 撞号的后果不是报错，而是**选择器里的顺序变成字母序的偶然**——0.13.0 曾写成 `order: 2`
 （与 `ptc` 相同），实测 `molbio-lab` 被排到了**最后**。
 
 `test/preset-health.mjs` 会把本包 preset 的 order 与
 `<harness>/…/dsh-web-app/presets/*.patch.yml` 里每个上游 preset 的 order 对比，
-**相同即 FAIL**（并已用突变实验验证会失败）。DSH 若新增 preset 占了 5，改成下一个空号即可。
+**相同即 FAIL**（并已用突变实验验证会失败）。DSH 若新增 preset 占了 6，改成下一个空号即可。
 
 ---
 
@@ -141,8 +141,9 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 `png_path` 参数，改走附件通路（历史背景见 [history.md](history.md)）。
 
 > **0.3.0-rc.1：那条"工作区仍不能存二进制文件"的前提已经失效。** `dsh-fs` 的缝新增
-> `writeBytes(target, data, …)`，`dsh-fs-local` 落实现（底座 `FileSystem` 的默认实现仍然
-> 以 `FS_IO_ERROR` 拒绝，纯文本 provider 行为不变）。`test/contract.mjs` 的断言因此从
+> `writeBytes(target, data, options, …)`，`dsh-fs-local` 落实现（底座 `FileSystem` 的默认实现仍然
+> 以 `FS_IO_ERROR` 拒绝，纯文本 provider 行为不变）。**0.4.1-alpha.1 起第三个参数是必填的
+> `FsWriteOptions`（本包统一传 `{ createMode: 0o644 }`）。** `test/contract.mjs` 的断言因此从
 > "二进制写必须不存在"翻转为"新增的二进制写必须仍在这条缝上、且底座默认拒绝"，并带两条
 > 突变实验。**`png_path` 已在 0.29.0 落地**：18 个画图工具经 `ctx.fs.writeBytes` 并携带会话
 > `sandboxPolicy` 写 PNG，显式写出失败会报错，`attach_image` 仍保留文本降级；见 [roadmap.md](roadmap.md)。
@@ -236,7 +237,7 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 模型决定“调哪个工具”时读到的就是它们。它们和产物一样有预算、也会腐坏，所以由
 `test/prompt.mjs` 看守五条不变量（0.32.0 起**同时审计 on-demand 面**——全局段 + 10 个 toolbox guidance + loader 目录的并集）：
 
-1. **预算**：段落 ≤ 6000 字符（0.28.0 实测 11,185，0.28.1 重排后 5,813；0.29.0 为 5,924，0.31.0 为 5,987）；
+1. **预算**：段落 ≤ 6000 字符（0.28.0 实测 11,185，0.28.1 重排后 5,813；0.29.0 为 5,924；1.2.0 为 5,986，on-demand 全局段 2,736）；
 2. **行宽**：单行 ≤ 400 字符（旧段落最长 1,408，禁令埋在千字符单行里没人读得到）；
 3. **无版本标记**：模型可见文本不写 `(v19)` / `(v0.28)`——版本史属于 CHANGELOG；
 4. **覆盖**：每个已注册工具都必须在这段里被点名，反向也查：不许点名不存在的工具；
@@ -249,11 +250,12 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 拉长一行、撑爆预算——五种改动都必须被它抓红。它另有一项 on-demand 突变：删掉一个组的 guidance，
 该组工具必须变成未覆盖。
 
-**toolbox 不变量（0.32.0 起）**：每个 `molbio_*` 工具必须且只能属于一个 toolbox；同组所有工具
-必须共享同一份 `guidance` 对象（`order: 'MCP_SERVERS'`）。`text(visibleNames)` 按可见工具名渲染：
-整组可见时返回原文，部分可见时只保留至少提到一个可见工具的主题行，并把名单裁到可见成员（隐藏工具名
-不出现），没有任何可见成员时为空。新工具必须先归组，再由 `test/toolboxes.mjs` 的初始预算（声明
-≤30,000 字符）与 loader/掩码测试看守。没有可见工具的组 guidance 为空，不进入常驻预算——这正是按需
+**toolbox 不变量（0.32.0 起，1.2.0 起缓存稳定）**：每个 `molbio_*` 工具必须且只能属于一个 toolbox；同组所有工具
+必须共享同一份 `guidance` 对象（`order: 'MCP_SERVERS'`）。`text(visibleNames)` 只有整组可见才返回固定原文，
+部分可见与没有可见成员都返回空文本——隐藏工具名不会出现，预取/加载过程中也不会改写已渲染的提示段
+（此前按可见名裁行裁名单会让同一段随加载变长，破坏前缀缓存）；`test/toolboxes.mjs` 对全部部分状态
+断言“空 → 固定全文”只发生一次。新工具必须先归组，再由 `test/toolboxes.mjs` 的初始预算（声明
+≤30,000 字符）与 loader/掩码测试看守。没有整组可见的组 guidance 为空，不进入常驻预算——这正是按需
 工具箱的收益来源。
 
 出处：0.28.0 的 editing-outcome 基准题跑出 10 次调用（5×`editing_outcome` + 2×`translate` +
@@ -270,8 +272,7 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 
 这是 2026-12-20 的**产品取舍决定**（按 0-starter+工具真实 full75×3 的 221/225、2.32 步、36 loader、¥2.68），
 不是旧 gate 已通过：旧 B 为 222/225、2.22 步、¥2.46；团队接受 +9% 费用并把 −0.44pp 视作波动。依据见
-[default-baseline-2026-12-20.md](default-baseline-2026-12-20.md) 与
-[ab-tools-failure-analysis-2026-12-20.md](ab-tools-failure-analysis-2026-12-20.md)。后续改动先以这个基线比较；
+[default-baseline-2026-12-20.md](default-baseline-2026-12-20.md)。后续改动先以这个基线比较；
 要改默认必须同时更新决策记录和回归断言。旧 B（eager+grouped）与 C2（on-demand + rule）保留为回滚，不是当前基线。
 程序化 `validateConfig(undefined)`/`apply(ctx)` 无 config 的 eager 兼容默认不受此规则影响（那是库层兼容路径，
 不是 `molbio-lab` 预设和 benchmark 的默认）。

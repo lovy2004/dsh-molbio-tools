@@ -1,8 +1,8 @@
 # 技术说明：为什么本包的 bundle patch 必须声明官方 preset 行
 
-> **范围说明（2026-12-14）。** 本文是 0.21.1 上架时提交给 DSH STORE 的固定提交材料，文中的
-> `order: 5`、工具数量与 `0.2.1-rc.*` 声明都是当时的快照。当前兼容性声明、基线与验证记录见
-> [store-evidence.md](store-evidence.md) 与 [roadmap.md](roadmap.md)；本文保留用于复核那两条预检请求。
+> **范围说明（2026-12-30 更新；最初提交于 0.21.1）。** 本文说明 preset 容器行与宿主锚点为何必须这样声明。
+> 提交时的历史快照（0.21.1 / DSH 0.2.1-rc.2）只用于复核那两条预检请求；当前兼容性声明、基线与验证记录见
+> [store-evidence.md](store-evidence.md) 与 [roadmap.md](roadmap.md)。下文 §1/§4 的 patch 计数与 order 已按 1.2.0 更新。
 
 **提交对象**：DSH STORE 维护者（预检 `SUBMISSION_PATCH_PROTECTED` / `SUBMISSION_PATCH_IDENTITY` /
 `SUBMISSION_BUNDLE_PATCH_INVALID` 的判定）
@@ -17,13 +17,13 @@
 
 The bundle does not impersonate `@deepseek-ai/*`. It declares an Agent preset using the only
 form DSH supports — a row named `@deepseek-ai/dsh-agent-preset` — exactly as the first-party
-`@deepseek-ai/dsh-web-app@0.2.1-rc.2` package does in `presets/standard.patch.yml`. The precheck
-rejects that row twice: a raw-text regex flags any `name: '@deepseek-ai/...'` line (1 container
-row + 29 config rows in our patch), and an identity rule requires every inserted row to resolve
-to the submitted package. The same package also declares `dsh.bundle.patch` as an ordered list,
-which DSH's runtime explicitly supports and the official web-app itself uses (5 files). We ask
-for a parsed-contract exception for the preset container (and for string-or-array patch lists),
-or a fixed-source manual review.
+`@deepseek-ai/dsh-web-app@0.2.1-rc.2` package did at submission time (historical snapshot). The
+precheck rejects that row twice: a raw-text regex flags any `name: '@deepseek-ai/...'` line
+(1 container row + 30 config rows in the current patch), and an identity rule requires every
+inserted row to resolve to the submitted package. The original submission also used an ordered
+`dsh.bundle.patch` list (supported by DSH's runtime and used by the official web-app); it has
+since been merged into one `cordis.patch.yml`, so the single-string rule is no longer a blocker.
+We ask for a parsed-contract exception for the preset container, or a fixed-source manual review.
 
 ---
 
@@ -67,7 +67,7 @@ or a fixed-source manual review.
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: molbio-lab
-        order: 5
+        order: 6
         name: Molecular Biology Lab
         description: ...
         plugins:
@@ -145,7 +145,7 @@ if (!Array.isArray(declared) || !declared.every((file) => typeof file === "strin
 | 规则 | 代码 | 本包触发原因 | 现状 |
 | --- | --- | --- | --- |
 | 单字符串 | `safePatchPath`: `typeof declared !== 'string'` → `SUBMISSION_BUNDLE_PATCH_INVALID` | 旧提交里两层 patch 用了数组 | **已自行解决**：本次提交已合并为单个 `cordis.patch.yml`（DSH 运行时对数组的支持见 §3，仍建议预检对齐） |
-| 保护命名空间 | `patchEntryIds`: `/\bname:\s*['"]?@deepseek-ai\//i.test(patch)` → `SUBMISSION_PATCH_PROTECTED` | 1 行 preset 容器 + **29 行** `config.plugins` 里的官方行（原始文本正则，两者都命中） | **不能改**：删掉 preset 行就等于删掉 preset 功能 |
+| 保护命名空间 | `patchEntryIds`: `/\bname:\s*['"]?@deepseek-ai\//i.test(patch)` → `SUBMISSION_PATCH_PROTECTED` | 1 行 preset 容器 + **30 行** `config.plugins` 里的官方行（原始文本正则，两者都命中） | **不能改**：删掉 preset 行就等于删掉 preset 功能 |
 | 身份一致 | `checkRepository`: `contract.insertedEntries.some(row => row.packageName !== manifest.name)` → `SUBMISSION_PATCH_IDENTITY` | 锚点是相对路径 `./host.mjs`（解析出的包名是 `.`，被拒）；preset 行指向官方包 | **锚点不能改成子路径**（会让面板消失，见下）；preset 行不能改 |
 
 ### 为什么锚点不能简单改成「包名/子路径」
@@ -167,7 +167,7 @@ function exactPackageSpecifier(specifier) {
 避免的故障。路径型（`./`、`file:`、绝对路径）是唯一既能挂一个惰性锚点、又能被扫描器解析的写法，
 而它恰好被身份规则拒绝。
 
-改成「包根本身」也不行：根模块是 `index.mjs`，一旦作为宿主行挂载就会把 64 个工具注册进该 profile
+改成「包根本身」也不行：根模块是 `index.mjs`，一旦作为宿主行挂载就会把 73 个工具注册进该 profile
 的每个会话——这是本包刻意避免的。
 
 关键点：**这条正则扫的是 patch 原始文本**，所以它无法区分
@@ -176,7 +176,7 @@ function exactPackageSpecifier(specifier) {
 - preset 容器行（唯一合法写法）；
 - `config.plugins` 里的官方行（配置值，不是入口；官方 standard preset 本身就是这么写的）。
 
-本包 `cordis.patch.yml` 的 preset 段里有 30 行 `name: '@deepseek-ai/...'`，其中 29 行属于第三类。
+本包 `cordis.patch.yml` 的 preset 段里有 31 行 `name: '@deepseek-ai/...'`，其中 30 行属于第三类。
 
 ## 5. 这不是「冒用」，与收录标准的意图不冲突
 
@@ -224,7 +224,7 @@ function exactPackageSpecifier(specifier) {
 - 如果身份规则必须保留：我们评估过两种重构——(a) 包根改为惰性锚点、工具移到 `./tools` 子路径；
   (b) 锚点挂载根模块并在 `config` 里标记惰性。两者都改变包的入口语义，或让每次启动都加载整套
   工具模块，属于结构性变更；商城若倾向其中一种，我们可以按评审意见实施。
-- 一次性 Profile 证据：`docs/store-evidence.md`（DSH 0.2.1-rc.2，tarball 安装 → 启动 HTTP 200 →
+- 历史一次性 Profile 证据见 `docs/store-evidence.md` 第 3 节（0.23.0 / DSH 0.2.2-rc.1 流程）；当前 1.2.0 未重跑安装/启动/卸载。
   卸载后组合树无残留）。
 - 可提供任一指定 commit 的完整入口 ID 清单、setuid/网络/凭据能力说明、或额外材料。
 
@@ -232,8 +232,8 @@ function exactPackageSpecifier(specifier) {
 
 | 证据 | 位置 |
 | --- | --- |
-| 官方 preset 行 | `@deepseek-ai/dsh-web-app@0.2.1-rc.2` → `presets/standard.patch.yml` 第 6 行（ptc/minimal/cordis 同） |
-| 官方 patch 数组 | 同一包的 `package.json` → `dsh.bundle.patch`（5 个文件） |
+| 官方 preset 行（历史提交时） | `@deepseek-ai/dsh-web-app@0.2.1-rc.2` → `presets/standard.patch.yml` 第 6 行（ptc/minimal/cordis 同） |
+| 官方 patch 数组（历史提交时） | 同一包的 `package.json` → `dsh.bundle.patch`（5 个文件） |
 | 运行时接受数组 | `@deepseek-ai/dsh-app-boot` → `bundlePatchPaths`（"one file, or an ordered list of files"） |
 | 预检三条规则 | `AI-Scarlett/DSH-Store` → `scripts/check-plugin-submission.mjs`（`safePatchPath`、`patchEntryIds`、`checkRepository`） |
 | 本包 patch | `cordis.patch.yml`（单文件、两个 insert；preset 段由 `agent.cordis.yml` 生成） |

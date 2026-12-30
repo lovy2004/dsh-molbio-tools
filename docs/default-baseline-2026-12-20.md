@@ -30,7 +30,7 @@ loader。具体实现见 [`tools/toolbox-runtime.mjs`](../tools/toolbox-runtime.
 - 相对旧 B：通过数 221 vs 222（−0.44pp，95% CI −2.22…+1.33），平均步数 +0.102（CI 含 0），费用 +9.0%。
   团队接受 +9% 费用，并将 −0.44pp 视为波动。
 - 相对 C2：通过数 +1、平均步数 −0.160、费用 −6.7%；首轮声明低近一个数量级。
-- 失败项逐条复盘见 [ab-tools-failure-analysis-2026-12-20.md](ab-tools-failure-analysis-2026-12-20.md)：
+- 失败项逐条复盘（内部记录，未随仓库保留）：
   两个新臂 8 个失败中没有预取漏召、工具选错或工具内部报错；2 个是模型抄错 `sequence` 参数，
   其余是 `present` 后短收尾、answer 正则过窄和 `crispr-cas13` 的评测参数口径问题。
 

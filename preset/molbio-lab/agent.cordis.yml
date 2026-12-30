@@ -54,21 +54,20 @@
 # assistant powered by the {{model}} model." `test/preset-health.mjs` allows ONLY
 # this exact prefix; a suffix or any other config change is still drift.
 #
-# Baseline: the `standard` preset of dsh 0.4.0-rc.1 (the installed desktop
+# Baseline: the `standard` preset of dsh 0.4.1-alpha.1 (the installed desktop
 # runtime, `resources/app.asar` →
 # `dsh/node_modules/@deepseek-ai/dsh-web-app/presets/standard.patch.yml`,
-# 6878 B, sha256 9319099c…; rows live under the `preset-standard` row's
-# `config.plugins:`). 0.4.0-rc.1 differs from 0.3.0-rc.4 in two places, both
-# absorbed verbatim below: it adds `progress-updates`
-# (`@deepseek-ai/dsh-progress-updates`) after `persona`, and it removes the
-# workflow/Ralph surface — the `delegation` group, `workflow-ptc`, and
-# `tool-workflow` — leaving the three subagent rows top-level. The earlier
-# 0.3.0-rc.1 changes (`tool-office` → `tool-document`, and `tool-fs` dropping
-# `applyPatch: false`) remain in the list below.
+# 7038 B, sha256 f5e09240…; rows live under the `preset-standard` row's
+# `config.plugins:`). 0.4.1-alpha.1 differs from 0.4.0-rc.1 in one absorbed
+# row: it adds `tool-cua` (`@deepseek-ai/dsh-tool-cua`) after `tool-jobs`,
+# with `exposedTool: cua_run_code` (native Computer use tools are now opt-in
+# per preset). The earlier 0.4.0-rc.1 changes (`progress-updates` after
+# `persona`; removal of the workflow/Ralph surface) remain in the list below.
 #
-# The preset's `order` stays 6: 0.4.0-rc.1 ships five presets
-# (standard=1, chat=2, ptc=3, minimal=4, cordis=5) and the registry sorts by
-# `order`, so 5 would tie with `cordis`. `order` is hard-coded in
+# The preset's `order` stays 6: 0.4.1-alpha.1's dsh-web-app presets occupy 1..4
+# (ptc=1, chat=2, standard=3, minimal=4; built-in `cordis` is gone), and the
+# registry sorts by `order` with an id tie-break, so 6 stays clear of any
+# built-in or deployed CUA preset. `order` is hard-coded in
 # `build/preset-patch.mjs`.
 #
 # History: 0.2.2-rc.1 was the first row change since 0.2.1-rc.2 dropped the
@@ -128,6 +127,10 @@
     sampleOverCapGlobResults: false
 - id: tool-jobs
   name: '@deepseek-ai/dsh-tool-jobs'
+- id: tool-cua
+  name: '@deepseek-ai/dsh-tool-cua'
+  config:
+    exposedTool: cua_run_code
 - id: tool-schedule
   name: '@deepseek-ai/dsh-tool-schedule'
 - id: skill-filesystem
