@@ -65,6 +65,29 @@ diff actually touches.
 would otherwise be reported as a model failure — the most misleading outcome a
 benchmark can produce.
 
+### Prefetch prediction diagnostics
+
+`node benchmark/prefetch-report.mjs` reads report JSON files (default:
+`benchmark/reports/*.json`; pass paths to choose) and compares the local
+prefetch predictor with the first concrete `molbio_*` tool each real run
+called. New reports record the prediction for the exact rendered instruction
+under `result.prefetch`; older reports are re-predicted from today's task
+instructions. It is diagnostic only and never part of `npm test`, because
+reports are gitignored measurements. `--json` prints the per-task rows.
+
+### Learned prefetch reranker experiment
+
+`npm run train:prefetch-ranker` regenerates the deterministic synthetic
+corpus (`build/prefetch-synthetic.mjs`), trains a small L2 logistic reranker
+(`tools/prefetch/ranker.mjs` + generated `ranker-model.mjs`) and prints
+synthetic-validation and fixture metrics. `test/prefetch-ranker.mjs` checks
+determinism, feature/model consistency and pure inference. **Status:** the
+learned reranker did not beat the rule+BM25 confidence-gated hybrid on the
+development fixtures (it was slightly better at filtering some extra picks
+but weaker on recall/multi-intent), so it is intentionally NOT wired into
+`predictTools()` yet; keep it as an offline experiment until a fresh blind set
+and a real-model A/B show a win.
+
 ### Tiers and SELECTION: what to run after a change
 
 ```bash

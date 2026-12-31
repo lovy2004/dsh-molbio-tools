@@ -1,0 +1,224 @@
+{
+  "version": 1,
+  "description": "Independent blind validation set #3 authored from tool descriptions only; no predictor code, prior fixtures/tests, benchmarks, or roadmap/history were read.",
+  "baseline": {
+    "firstBlindMeasurement": {
+      "fullCoverage": 6,
+      "positives": 13,
+      "recall": 0.5,
+      "precision": 0.5833,
+      "top1Hit": 5,
+      "restraintOk": 2
+    },
+    "measuredWith": "tools/prefetch.mjs after record-action concepts and abstention gate (step 5)",
+    "note": "The firstBlindMeasurement above is the untouched step-3 blind result; the top-level baseline is the step-5 result (this set was used as development data, so that later number is not blind). See prefetch-validation-5.json for the fresh step-5 blind check.",
+    "cases": 15,
+    "positives": 13,
+    "negatives": 2,
+    "expectedTotal": 14,
+    "hitsTotal": 14,
+    "predictedTotal": 17,
+    "recall": 1,
+    "precision": 0.8235,
+    "fullCoverage": 13,
+    "top1Hit": 11,
+    "restraintOk": 2,
+    "extraPicks": 3,
+    "meanPayloadChars": 2752,
+    "maxPayloadChars": 12424
+  },
+  "cases": [
+    {
+      "id": "en-p3-duplex-thermo",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequence"
+      ],
+      "text": "Give me the full thermodynamic profile of this DNA duplex — enthalpy, entropy, free energy and melting temperature. Duplex: CGTAGCTAGCTAGCTAGCTAGC paired with GCTAGCTAGCTAGCTAGCTACG",
+      "expect_tools": [
+        "molbio_duplex_thermo"
+      ],
+      "note": "Full nearest-neighbour thermodynamics of one two-strand duplex is duplex_thermo."
+    },
+    {
+      "id": "en-p3-intron-spanning-primers",
+      "tags": [
+        "paraphrase",
+        "en",
+        "primers"
+      ],
+      "text": "Design a qPCR primer pair for this transcript with one primer straddling an exon-exon boundary, so genomic DNA can't be amplified. Sequence: ATGGCCTAGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG",
+      "expect_tools": [
+        "molbio_design_intron_primers"
+      ],
+      "note": "qPCR pair with one junction-spanning primer to avoid gDNA amplification is design_intron_primers."
+    },
+    {
+      "id": "en-p3-multiplex-panel",
+      "tags": [
+        "paraphrase",
+        "en",
+        "primers"
+      ],
+      "text": "These three primer pairs need to share one tube. Will they interfere? Check all primer-primer dimers and any unintended products: CGTAGCTAGCTAGCTAGCTAGC / GCTAGCTAGCTAGCTAGCTACG; ATGGCCTAGCTAGCTAGCTAG / CTAGCTAGCTAGCTAGGCCAT; TTAACCGGTTAACCGGTTAACC / GGTTTAACCGGTTAACCGGTTAA",
+      "expect_tools": [
+        "molbio_multiplex_check"
+      ],
+      "note": "Cross-pair primer interaction and unintended product check for a panel is multiplex_check."
+    },
+    {
+      "id": "en-p3-methylation-block",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequence"
+      ],
+      "text": "My plasmid is Dam-methylated. Which of these enzymes are blocked by the methylation, and which still cut? Sequence: AAGCTTGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCATCGATCGATCGTAGCTAGC",
+      "expect_tools": [
+        "molbio_methylation_check"
+      ],
+      "note": "Methylation-dependent digest compatibility and surviving enzymes is methylation_check."
+    },
+    {
+      "id": "en-p3-codon-optimize",
+      "tags": [
+        "paraphrase",
+        "en",
+        "protein"
+      ],
+      "text": "Redesign the codons of this protein for expression in E. coli without introducing BsaI recognition sites: MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+      "expect_tools": [
+        "molbio_codon_optimize"
+      ],
+      "note": "Host-specific codon optimization while avoiding restriction sites is codon_optimize."
+    },
+    {
+      "id": "en-p3-sanger-contig",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequencing"
+      ],
+      "text": "I have eight Sanger reads from the same clone. Combine them into a single quality-weighted consensus contig.",
+      "expect_tools": [
+        "molbio_sanger_assemble"
+      ],
+      "note": "Assembling multiple Sanger reads into one consensus contig is sanger_assemble."
+    },
+    {
+      "id": "zh-p3-protein-motifs",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "protein"
+      ],
+      "text": "帮我看看这个蛋白上有哪些 N-糖基化位点和低复杂度区段：MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+      "expect_tools": [
+        "molbio_protein_features"
+      ],
+      "note": "Chinese request for N-glycosylation motifs and low-complexity regions maps to protein_features."
+    },
+    {
+      "id": "zh-p3-helical-wheel",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "protein"
+      ],
+      "text": "给我把这段肽段画成螺旋轮，并算一下它的疏水力矩：MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+      "expect_tools": [
+        "molbio_helical_wheel"
+      ],
+      "note": "Chinese request for a helical-wheel drawing plus hydrophobic moment."
+    },
+    {
+      "id": "zh-p3-sequence-logo",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "alignment"
+      ],
+      "text": "把这份 DNA 比对画成序列 logo 图，保存成 SVG。比对：AS-1 ACGTACGT；AS-2 ACGTACGA；AS-3 ACGTTCGT；AS-4 ACGTACGT",
+      "expect_tools": [
+        "molbio_sequence_logo"
+      ],
+      "note": "Chinese request for a sequence logo rendered from an alignment."
+    },
+    {
+      "id": "neg-p3-feature-export",
+      "tags": [
+        "negation",
+        "en",
+        "sequence"
+      ],
+      "text": "Skip the plasmid map — I just need the annotations from plasmids/pet28a.gb written out as a BED file.",
+      "expect_tools": [
+        "molbio_feature_export"
+      ],
+      "note": "Map rendering is negated; exporting annotations from a GenBank file to BED is feature_export."
+    },
+    {
+      "id": "zh-neg-p3-bibtex-export",
+      "tags": [
+        "negation",
+        "zh",
+        "records"
+      ],
+      "text": "不用查文献，我的文献库已经整理好了；只要把带 crispr 标签的条目导出成 BibTeX 文件。",
+      "expect_tools": [
+        "molbio_paper_export_bibtex"
+      ],
+      "note": "Literature search is negated; tag-filtered BibTeX export from the library is paper_export_bibtex."
+    },
+    {
+      "id": "multi-p3-pubmed-library",
+      "tags": [
+        "multi",
+        "en",
+        "records"
+      ],
+      "text": "Search PubMed for recent papers on prime editing and save the best matches to my literature library.",
+      "expect_tools": [
+        "molbio_pubmed_search",
+        "molbio_paper_add"
+      ],
+      "note": "Two clearly requested operations: PubMed search, then adding matches to the library."
+    },
+    {
+      "id": "negative-p3-signoff",
+      "tags": [
+        "negative",
+        "en",
+        "none"
+      ],
+      "text": "Thanks — that's exactly what I needed. I'm heading out now; have a good evening!",
+      "expect_tools": [],
+      "note": "Small talk/sign-off only; no action requested."
+    },
+    {
+      "id": "negative-p3-plasmid-copy-concept",
+      "tags": [
+        "negative",
+        "en",
+        "none"
+      ],
+      "text": "Conceptually, what makes a plasmid high-copy versus low-copy? I'm not asking about a specific plasmid or file.",
+      "expect_tools": [],
+      "note": "Domain concept question explicitly without sequence/file data; no molbio tool needed."
+    },
+    {
+      "id": "file-p3-batch-summary",
+      "tags": [
+        "file",
+        "en",
+        "bench"
+      ],
+      "text": "Run the same summary over every sequence file in the seqs/ folder and write the results as one CSV table.",
+      "expect_tools": [
+        "molbio_batch_analyze"
+      ],
+      "note": "Directory-wide common summary written to a single CSV table is batch_analyze."
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 > **范围说明（2026-12-30 更新；最初提交于 0.21.1）。** 本文说明 preset 容器行与宿主锚点为何必须这样声明。
 > 提交时的历史快照（0.21.1 / DSH 0.2.1-rc.2）只用于复核那两条预检请求；当前兼容性声明、基线与验证记录见
-> [store-evidence.md](store-evidence.md) 与 [roadmap.md](roadmap.md)。下文 §1/§4 的 patch 计数与 order 已按 1.2.0 更新。
+> [store-evidence.md](store-evidence.md) 与 [roadmap.md](roadmap.md)。下文 §1/§4 的 patch 计数与 order 已按 1.3.0 更新。
 
 **提交对象**：DSH STORE 维护者（预检 `SUBMISSION_PATCH_PROTECTED` / `SUBMISSION_PATCH_IDENTITY` /
 `SUBMISSION_BUNDLE_PATCH_INVALID` 的判定）
@@ -224,7 +224,7 @@ function exactPackageSpecifier(specifier) {
 - 如果身份规则必须保留：我们评估过两种重构——(a) 包根改为惰性锚点、工具移到 `./tools` 子路径；
   (b) 锚点挂载根模块并在 `config` 里标记惰性。两者都改变包的入口语义，或让每次启动都加载整套
   工具模块，属于结构性变更；商城若倾向其中一种，我们可以按评审意见实施。
-- 历史一次性 Profile 证据见 `docs/store-evidence.md` 第 3 节（0.23.0 / DSH 0.2.2-rc.1 流程）；当前 1.2.0 未重跑安装/启动/卸载。
+- 历史一次性 Profile 证据见 `docs/store-evidence.md` 第 3 节（0.23.0 / DSH 0.2.2-rc.1 流程）；当前 1.3.0 沿用 1.2.0 基线，未重跑安装/启动/卸载。
   卸载后组合树无残留）。
 - 可提供任一指定 commit 的完整入口 ID 清单、setuid/网络/凭据能力说明、或额外材料。
 

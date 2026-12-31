@@ -36,6 +36,7 @@ import { foldEvents, loadTasks, renderInstruction, scoreSuiteOffline, scoreTrace
 import { makeWorkspace, pruneWorkspaces } from './tools.mjs';
 import { FIXTURES } from './sequences.mjs';
 import { sequenceFilesFor } from './sequence-fixtures.mjs';
+import { predictToolboxes, predictTools } from '../tools/prefetch.mjs';
 
 /** Default width of the model-run worker pool (`--jobs N` overrides it). */
 export const DEFAULT_JOBS = 5;
@@ -764,8 +765,17 @@ async function main() {
 
   const results = await mapPool(selected, jobs, async (task) => {
     const startedMs = Date.now();
+    const instruction = renderInstruction(task);
+    // Record what the local prefetch predictor would reveal for the exact
+    // instruction the model received. This is diagnostic only: it never
+    // changes the run, and benchmark/prefetch-report.mjs compares it with the
+    // first molbio_* tool the model actually called. Older reports have no
+    // prefetch block; the analysis recomputes predictions for those.
+    const prefetch = {
+      toolboxes: predictToolboxes(instruction),
+      tools: predictTools(instruction),
+    };
     try {
-      const instruction = renderInstruction(task);
       const cwd = join(workspace.path, task.id);
       await mkdir(cwd, { recursive: true });
       // The task's own declared fixtures, then the shared fixture texts whose
@@ -801,6 +811,7 @@ async function main() {
         toolResults: trace.results.map((result) => ({ tool: result.tool, status: result.status, result: result.result })),
         stderr: run.stderr.trim(),
         events: options.keep ? run.events : undefined,
+        prefetch,
       };
     } catch (error) {
       // One task's infrastructure failure never takes the pool down: record
@@ -827,6 +838,7 @@ async function main() {
         toolResults: [],
         stderr: detail,
         events: undefined,
+        prefetch,
       };
     }
   });

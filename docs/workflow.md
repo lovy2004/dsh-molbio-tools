@@ -35,6 +35,13 @@ node test/client-mount.mjs  # 客户端挂载：复刻宿主侧图扫描，核�
 node test/toolboxes.mjs     # on-demand 工具箱：结构、掩码、隔离、恢复提示、guidance 缓存稳定性/门控与初始预算
 node test/prefetch.mjs      # 首轮预取的本地规则预测：单测 + 75 题隐藏工具组的离线覆盖回放
 node test/prefetch-tools.mjs # 工具级预测：73 工具 top-2 覆盖 + starter 保留 / 0-starter 首轮声明预算模拟
+node test/prefetch-pipeline.mjs # 预取阶段拆分 + 语义层 + 行为锁：75 题 / 47 留出 / 12 探针的全量分数与预测哈希
+node test/prefetch-capabilities.mjs # 能力目录：从注册表描述/schema 建的 BM25 索引 + 置信门控融合策略单测
+node test/prefetch-ranker.mjs # 离线学习式 reranker 实验：合成集生成、特征/模型一致性、推理单测（默认未启用）
+node test/prefetch-heldout.mjs # 留出式评测：top-2 覆盖、召回/精确率、负例克制、声明载荷（作者自建，非盲测）
+node test/prefetch-validation.mjs # 5 份独立盲验证集（105 例，由盲子代理按工具说明编写；记录首轮盲测与修复后基线，第 5 份是步骤 5 的全新盲验收）
+node test/prefetch-report.mjs # benchmark/prefetch-report.mjs 的纯逻辑单测
+node benchmark/prefetch-report.mjs # 回放真实报告：预测 vs 模型实际首次调用的 molbio_* 工具
 node test/contract.mjs      # DSH 契约：官方是否改了规则或 API
 node test/preset-health.mjs # 组合：逐行按该包自己的 Config schema 校验 preset 可挂载性
 node test/drift-probe.mjs   # 组合漂移守卫：用变异组合证明 preset-health 的比对会失败
@@ -48,7 +55,7 @@ node benchmark/run.mjs --offline # benchmark 的期望值是否仍等于工具�
 ```
 
 `npm test` 依次跑全部套件：`test:unit`（smoke、sequence-input、svgpng、svgio、charts、structure 与客户端四套件）、
-`prompt`、`toolboxes`、`prefetch`、`prefetch-tools`、`contract`、`drift-probe`、`preset-health`、`release`、`benchmark-profile`、
+`prompt`、`toolboxes`、`prefetch`、`prefetch-tools`、`prefetch-pipeline`、`prefetch-capabilities`、`prefetch-ranker`、`prefetch-heldout`、`prefetch-validation`、`prefetch-report`、`contract`、`drift-probe`、`preset-health`、`release`、`benchmark-profile`、
 `benchmark-score`、`benchmark-coverage`、`benchmark-changed`、`benchmark-jobs` 与 `bench:offline`。
 脚本用 `node --run` 串联而不是裸 `&&`——`&&` 是 npm 的 shell 语法、不是 node 的，
 在 Windows 的 cmd/PowerShell 下 `npm test` 会失败。

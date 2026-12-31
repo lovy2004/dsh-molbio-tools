@@ -1,0 +1,420 @@
+{
+  "version": 1,
+  "description": "Independent blind validation set authored from tool descriptions only; no predictor code or prior fixtures were read.",
+  "baseline": {
+    "firstBlindMeasurement": {
+      "fullCoverage": 21,
+      "positives": 28,
+      "recall": 0.7813,
+      "precision": 0.9615,
+      "restraintOk": 2
+    },
+    "measuredWith": "tools/prefetch.mjs after general gap fixes from the first blind pass",
+    "cases": 30,
+    "positives": 28,
+    "negatives": 2,
+    "expectedTotal": 32,
+    "hitsTotal": 32,
+    "predictedTotal": 32,
+    "recall": 1,
+    "precision": 1,
+    "fullCoverage": 28,
+    "top1Hit": 28,
+    "restraintOk": 2,
+    "extraPicks": 0,
+    "meanPayloadChars": 1926,
+    "maxPayloadChars": 6802
+  },
+  "cases": [
+    {
+      "id": "en-paraphrase-reverse-strand",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequence"
+      ],
+      "text": "Can you rewrite ATGCGTACGTTAG as the opposite-strand version, written 5' to 3'? I don't need the middle steps, just the result.",
+      "expect_tools": [
+        "molbio_reverse_complement"
+      ],
+      "note": "Asks for the opposite-strand 5'->3' sequence, which is the reverse complement, without naming the tool."
+    },
+    {
+      "id": "en-paraphrase-gc-fraction",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequence"
+      ],
+      "text": "AGGCTAGCAT — what percentage of its bases are G or C? I only need the overall figure.",
+      "expect_tools": [
+        "molbio_gc_content"
+      ],
+      "note": "Requests the overall G+C percentage of one sequence."
+    },
+    {
+      "id": "en-paraphrase-six-frame-orfs",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequence"
+      ],
+      "text": "Take ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG and read it off in all six frames, listing any open reading frames you find.",
+      "expect_tools": [
+        "molbio_translate"
+      ],
+      "note": "Six-frame translation with ORF listing is molbio_translate's stated job."
+    },
+    {
+      "id": "en-paraphrase-primer-tm",
+      "tags": [
+        "paraphrase",
+        "en",
+        "primers"
+      ],
+      "text": "What's the melting temperature of the primer CGTAGCTAGCTAGCTAGCTAGC under 50 mM sodium and zero magnesium? I need a design estimate.",
+      "expect_tools": [
+        "molbio_primer_tm"
+      ],
+      "note": "Single-primer Tm estimate with salt conditions maps to molbio_primer_tm."
+    },
+    {
+      "id": "en-paraphrase-qpcr-fold-change",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequencing"
+      ],
+      "text": "The qPCR run is finished. Target Ct in treated samples: [21.9, 22.2, 22.0]; target Ct in controls: [24.8, 25.1, 24.9]; reference Ct in treated: [18.1, 18.3, 18.0]; reference Ct in controls: [18.2, 18.0, 18.1]. Please work out the expression fold change by the delta-delta Ct method.",
+      "expect_tools": [
+        "molbio_qpcr_analysis"
+      ],
+      "note": "Treated/control target and reference Ct lists with a delta-delta Ct fold-change request."
+    },
+    {
+      "id": "en-paraphrase-dilution-volume",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequencing"
+      ],
+      "text": "I've got 10 uL of a 100 mM stock and want a 10 mM working solution. What final volume can I dilute it to?",
+      "expect_tools": [
+        "molbio_lab_math"
+      ],
+      "note": "Solving the fourth variable of a C1V1=C2V2 dilution is lab_math's dilution mode."
+    },
+    {
+      "id": "en-paraphrase-design-primers",
+      "tags": [
+        "paraphrase",
+        "en",
+        "primers"
+      ],
+      "text": "Design an ordinary PCR primer pair for this template; default settings are fine. Template: ATGGCCTAGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG",
+      "expect_tools": [
+        "molbio_design_primers"
+      ],
+      "note": "Standard PCR primer-pair design on a pasted template, no special assay type mentioned."
+    },
+    {
+      "id": "en-paraphrase-unique-cutters",
+      "tags": [
+        "paraphrase",
+        "en",
+        "cloning"
+      ],
+      "text": "Which enzymes cut my vector exactly once and never touch the insert? Vector: AAGCTTGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGC; insert: GGATCCATGGCCTAGCTAGCTAGCTAGCATCGATCGTACG",
+      "expect_tools": [
+        "molbio_unique_cutters"
+      ],
+      "note": "Vector cut once + insert uncut enzyme selection is unique_cutters."
+    },
+    {
+      "id": "en-paraphrase-protein-props",
+      "tags": [
+        "paraphrase",
+        "en",
+        "protein"
+      ],
+      "text": "For the protein MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ, what are its molecular weight and isoelectric point?",
+      "expect_tools": [
+        "molbio_protein_props"
+      ],
+      "note": "MW and pI from a one-letter protein sequence are protein_props outputs."
+    },
+    {
+      "id": "en-paraphrase-double-digest",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequence"
+      ],
+      "text": "If I cut this circular plasmid with EcoRI and BamHI together, what fragment sizes should I expect? Plasmid: AATTCGAATTCGGATCCGCTAGCTAGCTAGCTAGCATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG",
+      "expect_tools": [
+        "molbio_double_digest"
+      ],
+      "note": "Two named enzymes on one circular plasmid together, asking for fragments => double digest."
+    },
+    {
+      "id": "en-paraphrase-local-align",
+      "tags": [
+        "paraphrase",
+        "en",
+        "alignment"
+      ],
+      "text": "Run a local alignment on AAGCTTGCTAGCTAGCTAGCATCGATCG and AAGCTTGCTAGCTACCTAGCATCGATCG, and show me where they differ and where gaps fall.",
+      "expect_tools": [
+        "molbio_align"
+      ],
+      "note": "Explicitly local pairwise alignment with mismatch/gap report."
+    },
+    {
+      "id": "en-paraphrase-grna-design",
+      "tags": [
+        "paraphrase",
+        "en",
+        "crispr"
+      ],
+      "text": "I want to knock out this locus with SpCas9. Suggest the best guide RNAs for the target region: ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG",
+      "expect_tools": [
+        "molbio_grna_design"
+      ],
+      "note": "SpCas9 guide RNA selection on a target region is grna_design."
+    },
+    {
+      "id": "zh-paraphrase-translate-frames",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "sequence"
+      ],
+      "text": "帮我把这条序列按六个阅读框全部翻译出来，并列出找到的开放阅读框：ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG",
+      "expect_tools": [
+        "molbio_translate"
+      ],
+      "note": "Chinese request for six-frame translation plus ORFs."
+    },
+    {
+      "id": "zh-paraphrase-design-primers",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "primers"
+      ],
+      "text": "用下面这段 DNA 当模板，帮我设计一对普通 PCR 引物，参数用默认值就行：ATGGCCTAGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG",
+      "expect_tools": [
+        "molbio_design_primers"
+      ],
+      "note": "Chinese request for a default primer pair on a template."
+    },
+    {
+      "id": "zh-paraphrase-qpcr-ddct",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "sequencing"
+      ],
+      "text": "这轮 qPCR 的数据出来了：处理组目标基因 Ct 是 [21.9, 22.2, 22.0]，对照组目标基因 Ct 是 [24.8, 25.1, 24.9]，处理组内参 Ct 是 [18.1, 18.3, 18.0]，对照组内参 Ct 是 [18.2, 18.0, 18.1]。请用 ΔΔCt 法算一下表达变化的倍数。",
+      "expect_tools": [
+        "molbio_qpcr_analysis"
+      ],
+      "note": "Chinese delta-delta Ct request with treated/control target and reference Ct lists."
+    },
+    {
+      "id": "zh-paraphrase-grna-design",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "crispr"
+      ],
+      "text": "用 SpCas9 在这段靶序列上挑几条合适的向导 RNA，按好坏排个序：ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG",
+      "expect_tools": [
+        "molbio_grna_design"
+      ],
+      "note": "Chinese request to pick and rank SpCas9 guide RNAs."
+    },
+    {
+      "id": "zh-paraphrase-protein-props",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "protein"
+      ],
+      "text": "帮我看下这个蛋白的分子量和等电点：MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+      "expect_tools": [
+        "molbio_protein_props"
+      ],
+      "note": "Chinese request for protein MW and pI."
+    },
+    {
+      "id": "zh-paraphrase-local-align",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "alignment"
+      ],
+      "text": "把下面两条序列做局部比对，告诉我它们在哪里不同：AAGCTTGCTAGCTAGCTAGCATCGATCG 和 AAGCTTGCTAGCTACCTAGCATCGATCG",
+      "expect_tools": [
+        "molbio_align"
+      ],
+      "note": "Chinese request for local pairwise alignment and differences."
+    },
+    {
+      "id": "negation-unique-cutters-not-clone",
+      "tags": [
+        "negation",
+        "en",
+        "cloning"
+      ],
+      "text": "Don't simulate any cloning — I only want the list of enzymes that cut this vector exactly once and leave the insert alone. Vector: AAGCTTGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGC; insert: GGATCCATGGCCTAGCTAGCTAGCTAGCATCGATCGTACG",
+      "expect_tools": [
+        "molbio_unique_cutters"
+      ],
+      "note": "Explicitly rules out clone simulation; the only requested action is single-cutter enzyme selection."
+    },
+    {
+      "id": "negation-primer-check-not-design",
+      "tags": [
+        "negation",
+        "en",
+        "primers"
+      ],
+      "text": "No need to design new primers — just check whether my existing pair is prone to hairpins or dimers: CGTAGCTAGCTAGCTAGCTAGC / GCTAGCTAGCTAGCTAGCTACG",
+      "expect_tools": [
+        "molbio_primer_check"
+      ],
+      "note": "Design is negated; screening the existing pair for hairpins/dimers is primer_check."
+    },
+    {
+      "id": "zh-negation-reverse-complement",
+      "tags": [
+        "negation",
+        "zh",
+        "sequence"
+      ],
+      "text": "不用翻译，我只想要这条序列的反向互补：ATGGCCTAGCTAGCTAGCTAGC",
+      "expect_tools": [
+        "molbio_reverse_complement"
+      ],
+      "note": "Chinese negation of translation; only the reverse complement is requested."
+    },
+    {
+      "id": "negation-abstract-not-search",
+      "tags": [
+        "negation",
+        "en",
+        "records"
+      ],
+      "text": "Skip the literature search — the PMID is 34567890. Just pull the abstract for me.",
+      "expect_tools": [
+        "molbio_pubmed_abstract"
+      ],
+      "note": "Search is negated; fetching the abstract of a supplied PMID is pubmed_abstract."
+    },
+    {
+      "id": "multi-revcomp-gc",
+      "tags": [
+        "multi",
+        "en",
+        "sequence"
+      ],
+      "text": "Take ACGTACGTACGT, give me its reverse complement, and also tell me its GC percentage.",
+      "expect_tools": [
+        "molbio_reverse_complement",
+        "molbio_gc_content"
+      ],
+      "note": "Two independent asks: reverse complement and overall GC%."
+    },
+    {
+      "id": "multi-translate-protein-props",
+      "tags": [
+        "multi",
+        "en",
+        "protein"
+      ],
+      "text": "Translate ATGGCCTAGCTAGCTAGCTAG, then report the molecular weight and pI of the resulting protein.",
+      "expect_tools": [
+        "molbio_translate",
+        "molbio_protein_props"
+      ],
+      "note": "Two chained asks: translate the DNA, then compute protein MW/pI."
+    },
+    {
+      "id": "multi-design-and-check",
+      "tags": [
+        "multi",
+        "en",
+        "primers"
+      ],
+      "text": "Design a primer pair for ATGGCCTAGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG, then check the pair for hairpins and primer dimers.",
+      "expect_tools": [
+        "molbio_design_primers",
+        "molbio_primer_check"
+      ],
+      "note": "Two clearly requested operations: design primers and then screen the pair."
+    },
+    {
+      "id": "multi-enzyme-golden-gate",
+      "tags": [
+        "multi",
+        "en",
+        "cloning"
+      ],
+      "text": "First tell me what BsaI recognizes and where it cuts, then simulate assembling these fragments in Golden Gate order with it: ATGGTCTCAATGGCCTAGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG",
+      "expect_tools": [
+        "molbio_enzyme_lookup",
+        "molbio_golden_gate"
+      ],
+      "note": "Two asks: look up BsaI's site/cut geometry, then run a Golden Gate simulation."
+    },
+    {
+      "id": "negative-small-talk",
+      "tags": [
+        "negative",
+        "en",
+        "none"
+      ],
+      "text": "Good morning — thanks for the help earlier. I don't need anything else right now.",
+      "expect_tools": [],
+      "note": "Pure small talk with no action requested."
+    },
+    {
+      "id": "negative-mutation-concept",
+      "tags": [
+        "negative",
+        "en",
+        "none"
+      ],
+      "text": "Conceptually, what's the difference between a missense and a nonsense mutation? I don't have a specific sequence to analyze.",
+      "expect_tools": [],
+      "note": "Domain concept question explicitly without data; no molbio tool needed."
+    },
+    {
+      "id": "file-plasmid-map-dna",
+      "tags": [
+        "file",
+        "en",
+        "plasmids"
+      ],
+      "text": "There's a SnapGene file at plasmids/pET28a.dna in my workspace. Read it and render its plasmid map as an SVG for me.",
+      "expect_tools": [
+        "molbio_plasmid_map_file"
+      ],
+      "note": "One-call read of a .dna file and map rendering is exactly plasmid_map_file, not the two-step parse+map route."
+    },
+    {
+      "id": "file-fastq-to-fasta",
+      "tags": [
+        "file",
+        "en",
+        "alignment"
+      ],
+      "text": "Convert data/reads/sample_R1.fastq to FASTA and write the output to data/reads/sample_R1.fasta.",
+      "expect_tools": [
+        "molbio_fasta_fastq"
+      ],
+      "note": "FASTQ->FASTA file conversion with an output path is fasta_fastq's convert action."
+    }
+  ]
+}

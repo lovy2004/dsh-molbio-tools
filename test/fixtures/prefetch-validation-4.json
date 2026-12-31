@@ -1,0 +1,290 @@
+{
+  "version": 1,
+  "description": "Independent blind validation set #4 authored from tool descriptions only; no predictor code, prior fixtures/tests, benchmarks, or roadmap/history were read.",
+  "baseline": {
+    "firstBlindMeasurement": {
+      "fullCoverage": 13,
+      "positives": 18,
+      "recall": 0.75,
+      "precision": 0.7143,
+      "top1Hit": 14,
+      "restraintOk": 1
+    },
+    "measuredWith": "tools/prefetch.mjs after record-action concepts and abstention gate (step 5)",
+    "note": "First blind measurement was step-4 (13/18 full, recall 75%, precision 71.4%, restraint 1/2); the top-level baseline is the step-5 result after general fixes derived from this set, so it is no longer blind. See prefetch-validation-5.json for the fresh step-5 blind check.",
+    "cases": 20,
+    "positives": 18,
+    "negatives": 2,
+    "expectedTotal": 20,
+    "hitsTotal": 20,
+    "predictedTotal": 21,
+    "recall": 1,
+    "precision": 0.9524,
+    "fullCoverage": 18,
+    "top1Hit": 17,
+    "restraintOk": 2,
+    "extraPicks": 1,
+    "meanPayloadChars": 1850,
+    "maxPayloadChars": 5647
+  },
+  "cases": [
+    {
+      "id": "en-p4-raw-amplification-cq",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequencing"
+      ],
+      "text": "I have 12 cycles of raw fluorescence from a qPCR run: [0.12, 0.15, 0.19, 0.28, 0.45, 0.82, 1.45, 2.20, 2.85, 3.20, 3.38, 3.47]. Call the quantification cycle from a relative threshold and fit a four-parameter logistic curve.",
+      "expect_tools": [
+        "molbio_qpcr_curve"
+      ],
+      "note": "Raw fluorescence amplification data with Cq calling and 4PL fit is qpcr_curve, not the Ct-list delta-delta analysis."
+    },
+    {
+      "id": "en-p4-circular-map-inline",
+      "tags": [
+        "paraphrase",
+        "en",
+        "plasmids"
+      ],
+      "text": "Draw a circular map from this sequence and these feature coordinates, and save the figure as an SVG. Sequence: AAGCTTGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG; features: promoter 1-120 (+), CDS 200-950 (+).",
+      "expect_tools": [
+        "molbio_plasmid_map"
+      ],
+      "note": "Inline sequence plus hand-written features rendered as a plasmid map SVG is plasmid_map."
+    },
+    {
+      "id": "en-p4-cloning-tail-primers",
+      "tags": [
+        "paraphrase",
+        "en",
+        "cloning"
+      ],
+      "text": "I need primers that add EcoRI and XhoI tails, plus a few extra 5' bases for digestion, so I can amplify this insert for cloning. Insert: GGATCCATGGCCTAGCTAGCTAGCTAGCATCGATCGTACG",
+      "expect_tools": [
+        "molbio_clone_primers"
+      ],
+      "note": "Adding restriction sites plus 5' protection bases to insert-amplifying primers is clone_primers."
+    },
+    {
+      "id": "en-p4-sanger-clone-check",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequencing"
+      ],
+      "text": "I have a Sanger read from this clone and the reference plasmid. Check whether the clone is correct — mismatches, small insertions or deletions, coverage, and any amino-acid changes. Read: ATGGCCTAGCTAGCTAGCTAGCATCGATCGATCGTAGCT; reference: ATGGCCTAGCTAGCTAGCTAGCATCGATCGATCGTAGCT",
+      "expect_tools": [
+        "molbio_verify_sanger"
+      ],
+      "note": "Sanger read against a reference with mismatch/indel/coverage/AA-consequence reporting is verify_sanger."
+    },
+    {
+      "id": "en-p4-hydropathy-profile",
+      "tags": [
+        "paraphrase",
+        "en",
+        "protein"
+      ],
+      "text": "Plot the hydropathy profile of this protein with a window of 19 and flag any peaks above the membrane-spanning cutoff: MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+      "expect_tools": [
+        "molbio_hydropathy_plot"
+      ],
+      "note": "Sliding-window hydropathy profile plot with membrane-spanning peaks is hydropathy_plot."
+    },
+    {
+      "id": "en-p4-bar-chart-svg",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequencing"
+      ],
+      "text": "Make a bar chart from these values and save it as an SVG: WT 12.4, Mut1 7.8, Mut2 19.1, Mut3 4.6.",
+      "expect_tools": [
+        "molbio_plot"
+      ],
+      "note": "Generic labelled bar chart written to SVG is plot."
+    },
+    {
+      "id": "en-p4-antigenic-regions",
+      "tags": [
+        "paraphrase",
+        "en",
+        "protein"
+      ],
+      "text": "Which parts of this protein are most likely to be antigenic? Rank the candidate regions. Sequence: MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+      "expect_tools": [
+        "molbio_antigenicity"
+      ],
+      "note": "Ranking surface-exposed antigenic candidate regions is antigenicity."
+    },
+    {
+      "id": "en-p4-edited-pool-alleles",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequencing"
+      ],
+      "text": "I have a pool of edited clones sequenced by NGS. Line all the reads up against the reference in one pass and report each allele's frequency and its effect on the protein.",
+      "expect_tools": [
+        "molbio_editing_outcome"
+      ],
+      "note": "Clustering all reads against a reference for per-allele frequency and protein effect is editing_outcome."
+    },
+    {
+      "id": "zh-p4-conserved-columns",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "alignment"
+      ],
+      "text": "这份 DNA 多序列比对里，哪些列是保守的、哪些是可变的？给我一致性序列和各列的保守性得分：AS-1 ACGTACGT；AS-2 ACGTACGA；AS-3 ACGTTCGT；AS-4 ACGTACGT",
+      "expect_tools": [
+        "molbio_conservation"
+      ],
+      "note": "Chinese request for conserved/variable columns, consensus and per-column conservation scores."
+    },
+    {
+      "id": "zh-p4-cpg-islands",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "sequence"
+      ],
+      "text": "帮我在这条序列里找 CpG 岛，并算一下 GC 和 AT 偏好的 skew 值：CGCGGCGATCGATCGAATTCGCGCGCGATATCGGATCGCGCG",
+      "expect_tools": [
+        "molbio_gc_composition"
+      ],
+      "note": "Chinese request for CpG island detection and GC/AT skew is gc_composition."
+    },
+    {
+      "id": "zh-p4-signal-peptide",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "protein"
+      ],
+      "text": "这个蛋白的 N 端有没有信号肽？给我预测的切割位点，再看看有没有跨膜区段：MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+      "expect_tools": [
+        "molbio_signal_peptide"
+      ],
+      "note": "Chinese request for N-terminal signal-peptide cleavage plus transmembrane segments."
+    },
+    {
+      "id": "zh-p4-extract-cds",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "cloning"
+      ],
+      "text": "从这段质粒序列里按特征名称把 CDS 提出来，并保存成 FASTA。序列：AAGCTTGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG；特征名：lacZ",
+      "expect_tools": [
+        "molbio_extract_region"
+      ],
+      "note": "Chinese request to extract a named feature region and save it as FASTA is extract_region."
+    },
+    {
+      "id": "neg-p4-rotate-not-map",
+      "tags": [
+        "negation",
+        "en",
+        "sequence"
+      ],
+      "text": "Don't redraw the plasmid map — just rotate this circular plasmid so position 250 becomes the new first base, and save it as FASTA. Sequence: AAGCTTGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG",
+      "expect_tools": [
+        "molbio_sequence_edit"
+      ],
+      "note": "Map drawing is negated; rotating a circular sequence and saving FASTA is sequence_edit."
+    },
+    {
+      "id": "neg-p4-tag-paper",
+      "tags": [
+        "negation",
+        "en",
+        "records"
+      ],
+      "text": "Skip the literature search — the paper is already in my library. Just change its tags to 'prime-editing' for the entry with PMID 12345678.",
+      "expect_tools": [
+        "molbio_paper_update"
+      ],
+      "note": "Search is negated; updating tags on an existing library entry by PMID is paper_update."
+    },
+    {
+      "id": "zh-neg-p4-parse-genbank",
+      "tags": [
+        "negation",
+        "zh",
+        "plasmids"
+      ],
+      "text": "不用导出 GFF，帮我把 plasmids/pET28a.gb 这份 GenBank 记录解析成结构化数据，告诉我拓扑、特征和序列。",
+      "expect_tools": [
+        "molbio_parse_genbank"
+      ],
+      "note": "GFF export is negated; parsing a GenBank record into structured topology/features/sequence is parse_genbank."
+    },
+    {
+      "id": "multi-p4-protocol-add-list",
+      "tags": [
+        "multi",
+        "en",
+        "records"
+      ],
+      "text": "Add this protocol to my library, then show me every protocol currently saved: name 'Miniprep', category 'cloning', steps ['Pellet cells', 'Lyse', 'Bind', 'Wash', 'Elute'].",
+      "expect_tools": [
+        "molbio_protocol_add",
+        "molbio_protocol_list"
+      ],
+      "note": "Two clearly requested operations: save a protocol, then list the protocol library."
+    },
+    {
+      "id": "multi-p4-experiment-log-list",
+      "tags": [
+        "multi",
+        "en",
+        "records"
+      ],
+      "text": "Log today's experiment — 'Colony PCR check', protocol 'miniprep', notes 'all colonies positive' — and then list my experiment log.",
+      "expect_tools": [
+        "molbio_experiment_log",
+        "molbio_experiment_list"
+      ],
+      "note": "Two clearly requested operations: append an experiment entry, then list the experiment log."
+    },
+    {
+      "id": "negative-p4-wrap-up",
+      "tags": [
+        "negative",
+        "en",
+        "none"
+      ],
+      "text": "Perfect, that's everything — thanks for walking me through it. I'll pick this up tomorrow.",
+      "expect_tools": [],
+      "note": "Conversational wrap-up only; no action requested."
+    },
+    {
+      "id": "negative-p4-primer-dimer-concept",
+      "tags": [
+        "negative",
+        "en",
+        "none"
+      ],
+      "text": "Why can two primers bind to each other and form dimers? I'm asking about the general idea only — I don't have any sequences to analyze.",
+      "expect_tools": [],
+      "note": "Conceptual question explicitly without sequence data; no molbio tool needed."
+    },
+    {
+      "id": "file-p4-parse-snapgene",
+      "tags": [
+        "file",
+        "en",
+        "plasmids"
+      ],
+      "text": "Read the SnapGene file plasmids/pET28a.dna and give me its topology, annotated features, saved primers, and full sequence.",
+      "expect_tools": [
+        "molbio_parse_snapgene"
+      ],
+      "note": "Parsing a binary SnapGene .dna file for topology/features/primers/sequence is parse_snapgene."
+    }
+  ]
+}

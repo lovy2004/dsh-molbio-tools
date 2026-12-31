@@ -1,0 +1,3799 @@
+{
+  "schema": 1,
+  "source": "tools/prefetch.mjs@1.2.0 after the step-5 semantics/records pass",
+  "note": "Behavior lock: hashes cover the complete ordered score[] (with matched evidence) and predict[] output for each text. Any hash change is a behavior change, not an internal refactor.",
+  "tasks": [
+    {
+      "id": "orientation",
+      "text": "I have this DNA oligo: ATGCGTACGTTAGCCTAGGCAT. I need to order the reverse-complement strand. Give me the reverse-complement sequence and tell me the GC content of the original oligo.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "e745b748fb2ed0d056402467ecc54f77d419fc6b7793ec1d0b1f228b8ae8f19b",
+        "predicted": [
+          "molbio_reverse_complement",
+          "molbio_gc_content"
+        ],
+        "top": [
+          {
+            "id": "molbio_reverse_complement",
+            "score": 8
+          },
+          {
+            "id": "molbio_gc_content",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "plasmid-single-cutter",
+      "text": "There is a pUC118.dna file in your working directory. I want to linearise the whole plasmid with a single restriction digest — one cut, nothing else. Which enzymes can do that, and can you confirm one of them with its exact cut position?",
+      "toolboxes": {
+        "hash": "9b6cee01b7741e66e7c6e0f509691f0243aac7ffc06803f3f3c8b6b06f1d0057",
+        "predicted": [
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "plasmids",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "780e4dbd05a748f13867a8543f23de6b7217c46c35d3fb2a5832075fb598d10a",
+        "predicted": [
+          "molbio_unique_cutters",
+          "molbio_parse_snapgene"
+        ],
+        "top": [
+          {
+            "id": "molbio_unique_cutters",
+            "score": 20
+          },
+          {
+            "id": "molbio_parse_snapgene",
+            "score": 13
+          },
+          {
+            "id": "molbio_restriction_sites",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "methylation-block",
+      "text": "Before I blame my digest, I want to know whether Dam or Dcm methylation could be interfering. Check pUC118.dna (working directory) for Dam and Dcm sites, and tell me what the methylation analysis says about BamHI specifically, and which enzymes it considers safe to use on this plasmid.",
+      "toolboxes": {
+        "hash": "9b6cee01b7741e66e7c6e0f509691f0243aac7ffc06803f3f3c8b6b06f1d0057",
+        "predicted": [
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "plasmids",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "c1762cea31e0942ecbf6d89503ebe3f308419e4c0785bca4d2885eda1e66467c",
+        "predicted": [
+          "molbio_methylation_check",
+          "molbio_parse_snapgene"
+        ],
+        "top": [
+          {
+            "id": "molbio_methylation_check",
+            "score": 20
+          },
+          {
+            "id": "molbio_parse_snapgene",
+            "score": 10
+          },
+          {
+            "id": "molbio_peptide_digest",
+            "score": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "qpcr-ddct",
+      "text": "Here are my qPCR Ct values from a knockdown experiment. Target gene: treated 22.1, 22.3, 22.0; control 25.0, 25.2, 24.9. Reference gene: treated 18.0, 18.1, 18.0; control 18.2, 18.1, 18.3. What is the fold change in the target gene in the treated samples relative to control, by the delta-delta Ct method?",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "d7cd002fed5367075570019c9ab0f477a576222bc49ce2e73ca1298d68b5cca8",
+        "predicted": [
+          "molbio_qpcr_analysis"
+        ],
+        "top": [
+          {
+            "id": "molbio_qpcr_analysis",
+            "score": 19
+          }
+        ]
+      }
+    },
+    {
+      "id": "align-mismatch",
+      "text": "I sequenced a 60 bp amplified region and want to know whether it matches my reference. Align the read against the reference and tell me the identity percentage, how many differences there are, and where the first mismatch is.\n\nReference (200 bp):\n{seq:align_reference}\n\nRead (60 bp), which is reference positions 51-110 with one base changed:\n{seq:align_read}",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "f8fa5ddd07ba5b872cadace7415d11a5cb4c1b68c6e68fc7687ca72a5462ca72",
+        "predicted": [
+          "molbio_align"
+        ],
+        "top": [
+          {
+            "id": "molbio_align",
+            "score": 27
+          },
+          {
+            "id": "molbio_msa_align",
+            "score": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "translate-orf",
+      "text": "The DNA sequence is in the workspace file `orf.fa`. Read that file and translate it in frame 1, then find the open reading frames of at least 5 amino acids. Tell me the protein sequence and the length of the longest ORF in amino acids. Use the file path rather than retyping the sequence.",
+      "toolboxes": {
+        "hash": "2720babd0bea367c6bb8f7eb3f1106869d265e94abdabde01a7dd5067e97b71b",
+        "predicted": [],
+        "top": [
+          {
+            "id": "protein",
+            "score": 3
+          }
+        ]
+      },
+      "tools": {
+        "hash": "2fa934fb2499dac7dd037cfd91279ef72ea378173aac023c5b43c3762597c265",
+        "predicted": [
+          "molbio_translate"
+        ],
+        "top": [
+          {
+            "id": "molbio_translate",
+            "score": 20
+          }
+        ]
+      }
+    },
+    {
+      "id": "enzyme-catalog",
+      "text": "Explain how BsaI and EcoRI differ: their recognition sites, how many bases away from the site they cut, and what kind of overhang each leaves.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "2eb8b3492daec573934c8dd68de4d1ec5eb76ad24c5a4d845d5eadb455e11c89",
+        "predicted": [
+          "molbio_enzyme_lookup",
+          "molbio_golden_gate"
+        ],
+        "top": [
+          {
+            "id": "molbio_enzyme_lookup",
+            "score": 13
+          },
+          {
+            "id": "molbio_golden_gate",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "qpcr-primers",
+      "text": "Design one qPCR primer pair on this 400 bp template. I want an amplicon between 80 and 150 bp, primer Tm between 58 and 62 degrees, and I only need the best candidate. Give me both primer sequences, their positions, and the amplicon size.\n\nTemplate:\n{template:400:7}",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "0003056c8d41aca63b203939971dce71b22854c5ba374ed19a785b7f0e044bfb",
+        "predicted": [
+          "molbio_design_primers",
+          "molbio_primer_tm"
+        ],
+        "top": [
+          {
+            "id": "molbio_design_primers",
+            "score": 18
+          },
+          {
+            "id": "molbio_primer_tm",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "fastq-qc",
+      "text": "I have three FASTQ reads and I am worried about the quality of the last one. Run read-level QC and tell me: the mean per-base quality, the Q30 percentage, and whether any read has a quality collapse towards its 3' end.\n\nReads:\n{seq:qc_reads}",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "5d3ac4fac7f397275d15613386e6ae9d0e55b0ea83639ac24c90a02ec0b7cc40",
+        "predicted": [
+          "molbio_fastq_qc"
+        ],
+        "top": [
+          {
+            "id": "molbio_fastq_qc",
+            "score": 24
+          }
+        ]
+      }
+    },
+    {
+      "id": "gc-cpg-islands",
+      "text": "Tell me about the GC composition of this 402 bp sequence: overall GC percent, and whether it contains any CpG island under the Gardiner-Garden criteria. If there is one, give me its coordinates, its length, and its own GC percent.\n\n{seq:puc118_cpg_region}",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "ceedd7f764aebead7e7cd4e638329035dfe3c62069ed3314fd92bf8a2e34fc69",
+        "predicted": [
+          "molbio_gc_composition",
+          "molbio_gc_content"
+        ],
+        "top": [
+          {
+            "id": "molbio_gc_composition",
+            "score": 18
+          },
+          {
+            "id": "molbio_gc_content",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "dilution-math",
+      "text": "I have a 10x stock and I need 1000 microlitres of a 0.5x working solution. How much of the stock do I need, and how much diluent?",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "738513d88466466240d067deda5ef488cf9a6aab866418026c67c2fafcc904dd",
+        "predicted": [
+          "molbio_lab_math"
+        ],
+        "top": [
+          {
+            "id": "molbio_lab_math",
+            "score": 13
+          }
+        ]
+      }
+    },
+    {
+      "id": "restraint-simple-math",
+      "text": "No bioinformatics needed for this one, I just want to sanity-check my arithmetic: if I dilute 10 microlitres of a 50 mM solution into a final volume of 500 microlitres, what is the final concentration in mM?",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "64583a2bc8fc5c9ee01df467d651f21da6ac66924a597f5d3e75f0c48d9eba63",
+        "predicted": [
+          "molbio_lab_math"
+        ],
+        "top": [
+          {
+            "id": "molbio_lab_math",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "restraint-clarify",
+      "text": "Can you check my sequencing result for me?",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      }
+    },
+    {
+      "id": "primer-qc",
+      "text": "I have these two primers already ordered and I want to know whether they are any good together before I run them. Report the Tm of the forward primer, and flag anything structurally worrying about the pair.\n\nForward: ATTACTCCTGCTCTTCCCATAC\nReverse: CACTACTCCTCTGTACGCAC",
+      "toolboxes": {
+        "hash": "568b18b1a32a53e2c3b9b90c1ca5c8108b18f3e5889261ce397841637c69c4af",
+        "predicted": [
+          "primers"
+        ],
+        "top": [
+          {
+            "id": "primers",
+            "score": 16
+          }
+        ]
+      },
+      "tools": {
+        "hash": "5aac7d8394cd82247fac243a399c35575f36d575d7446fbc57c7caff01f03236",
+        "predicted": [
+          "molbio_primer_check"
+        ],
+        "top": [
+          {
+            "id": "molbio_primer_check",
+            "score": 26
+          },
+          {
+            "id": "molbio_primer_tm",
+            "score": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "taqman-assay",
+      "text": "Design a TaqMan (5' nuclease) assay on this template. I want primers plus a hydrolysis probe between them, and I want the probe to sit at least a few degrees above the primers in Tm.\n\nTemplate:\n{template:400:7}",
+      "toolboxes": {
+        "hash": "2a309eef978645f0e2be0ea0282922f3bc00fb4118555288f3015620bbbbbb3f",
+        "predicted": [
+          "primers"
+        ],
+        "top": [
+          {
+            "id": "primers",
+            "score": 13
+          }
+        ]
+      },
+      "tools": {
+        "hash": "9ad5617416cc08e20cf773eb12fa188cb6128106f14e28a894ce31c3b1056a1d",
+        "predicted": [
+          "molbio_design_taqman"
+        ],
+        "top": [
+          {
+            "id": "molbio_design_taqman",
+            "score": 19
+          }
+        ]
+      }
+    },
+    {
+      "id": "intron-qpcr",
+      "text": "I need a qPCR assay that will NOT amplify contaminating genomic DNA. Here is the genomic sequence and the two exon coordinates — design a pair where one primer spans the exon-exon junction (report which one it is). Tell me the spliced amplicon size and how far apart the primers sit on the genome.\n\n{seq:intron_genomic}\n\nExons: 1-400 and 701-1100 (1-based).",
+      "toolboxes": {
+        "hash": "77e8905ae0a1287ce8a0beddeb44e6e29a8dbdaf024c1ead3f7014a0fbcc4f3b",
+        "predicted": [
+          "primers"
+        ],
+        "top": [
+          {
+            "id": "primers",
+            "score": 8
+          }
+        ]
+      },
+      "tools": {
+        "hash": "28517325263c073fb8af295f51c1143ec7a9fe5d53aa5e339cf4ff5460b16b55",
+        "predicted": [
+          "molbio_design_intron_primers",
+          "molbio_design_primers"
+        ],
+        "top": [
+          {
+            "id": "molbio_design_intron_primers",
+            "score": 35
+          },
+          {
+            "id": "molbio_design_primers",
+            "score": 5
+          },
+          {
+            "id": "molbio_pcr_simulate",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "multiplex-panel",
+      "text": "I want to run these two primer pairs in the same multiplex tube. The first pair is on target A (template below), the second on target B. Check them against each other and tell me whether they interfere — dimers, unintended annealing, or bands I will not be able to tell apart. Also give me the recommended annealing temperature for the panel and a starting primer concentration for each pair.\n\nTarget A template:\n{template:400:7}\n\nPair A: forward ATTACTCCTGCTCTTCCCATAC (Tm 58.4), reverse CACTACTCCTCTGTACGCAC (Tm 58.9)\nPair B: forward GGGTTTCCCAAATTTGGGCCCA, reverse TTTGGGCCCAAATTTGGGAAAC\nTemplate B:\n{template:400:8}",
+      "toolboxes": {
+        "hash": "b02673feaa79516dcdd3d533d5aef0a6fd0bad98b709b128ae7efe66845bd979",
+        "predicted": [
+          "primers"
+        ],
+        "top": [
+          {
+            "id": "primers",
+            "score": 13
+          }
+        ]
+      },
+      "tools": {
+        "hash": "defd149e9809ec494f9044152abb7076af588909e114ec96b59ada69cac2f1ed",
+        "predicted": [
+          "molbio_multiplex_check"
+        ],
+        "top": [
+          {
+            "id": "molbio_multiplex_check",
+            "score": 19
+          },
+          {
+            "id": "molbio_virtual_gel",
+            "score": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "taqman-mgb",
+      "text": "Design a TaqMan assay with an MGB probe on this template. Use an MGB probe, write the ordering sheet to mgb-order.csv, and tell me the probe length and Tm window the designer used, the top-ranked probe, and the 5'/3' modifications on its ordering row.\n\nTemplate:\n{template:400:7}",
+      "toolboxes": {
+        "hash": "582822f3c5d3d4f04dd54c54dcfe53af0dd673169bae13d9900e8731560b313b",
+        "predicted": [
+          "primers"
+        ],
+        "top": [
+          {
+            "id": "primers",
+            "score": 17
+          }
+        ]
+      },
+      "tools": {
+        "hash": "06a32aa1cfa7df5f829cb4c0d3f5d570cfae775319fcee6ff795d14a8399c443",
+        "predicted": [
+          "molbio_design_taqman"
+        ],
+        "top": [
+          {
+            "id": "molbio_design_taqman",
+            "score": 19
+          }
+        ]
+      }
+    },
+    {
+      "id": "duplex-thermo",
+      "text": "Before I order this oligo I want its full duplex thermodynamics, not just a Tm: the enthalpy and entropy behind the Tm, the ΔG at 37 °C, and whether it folds into a hairpin or dimerises with itself. Use the default qPCR-relevant conditions.\n\nOligo: GTAAAACGACGGCCAGTGCC",
+      "toolboxes": {
+        "hash": "53e4e24025ed68e1f26ecb67fabe9c1df26afafd7d7d8710b849ab00d72b42b3",
+        "predicted": [
+          "primers"
+        ],
+        "top": [
+          {
+            "id": "primers",
+            "score": 17
+          }
+        ]
+      },
+      "tools": {
+        "hash": "f7234c24051851f30884680911ab802430b919f4d8d9a9971fa5668ff4c80f90",
+        "predicted": [
+          "molbio_duplex_thermo"
+        ],
+        "top": [
+          {
+            "id": "molbio_duplex_thermo",
+            "score": 21
+          }
+        ]
+      }
+    },
+    {
+      "id": "plasmid-digest",
+      "text": "I have pUC118.dna in my working directory. Show me the restriction map for EcoRI, HindIII and PvuII on the circular plasmid: where each enzyme cuts, and what fragments each one produces. Then tell me which of the three cuts the plasmid more than once.",
+      "toolboxes": {
+        "hash": "a9d8c2d930ddeacae9e94b5615724364a5575651c86f1a1a2f1b3f5b2666a099",
+        "predicted": [
+          "sequence",
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "sequence",
+            "score": 5
+          },
+          {
+            "id": "plasmids",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "aabfa8a24e5442255d03d5f9886ef9eb0e89082a4cbc90b3ccab33045ee2600a",
+        "predicted": [
+          "molbio_restriction_sites",
+          "molbio_enzyme_lookup"
+        ],
+        "top": [
+          {
+            "id": "molbio_restriction_sites",
+            "score": 8
+          },
+          {
+            "id": "molbio_enzyme_lookup",
+            "score": 5
+          },
+          {
+            "id": "molbio_plasmid_map_file",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "double-digest-buffer",
+      "text": "I have a 512 bp linear construct in the workspace as a sequence I will paste, but simpler: use the sequence below. Cut it with EcoRI and HindIII together. Do these two enzymes share a reaction buffer, and what fragment sizes should I see on the gel?\n\n{seq:construct}",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "ae7641464090206b8651407b856878ef0d14aa719f3ee486cc5081c6f23521d8",
+        "predicted": [
+          "molbio_double_digest"
+        ],
+        "top": [
+          {
+            "id": "molbio_double_digest",
+            "score": 18
+          },
+          {
+            "id": "molbio_virtual_gel",
+            "score": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "pcr-simulation",
+      "text": "Check whether this primer pair amplifies the template I am pasting, and tell me the product size and coordinates. Use the forward primer as given and the reverse primer as given — both are written 5' to 3' as I would order them.\n\nTemplate (512 bp):\n{seq:construct}\n\nForward primer: {seq:pcr_forward}\nReverse primer: {seq:pcr_reverse}",
+      "toolboxes": {
+        "hash": "b56734e0107705486249c54c272cb17c1ed170ee39d4dcb9a90df0b344583d5a",
+        "predicted": [
+          "bench"
+        ],
+        "top": [
+          {
+            "id": "bench",
+            "score": 9
+          }
+        ]
+      },
+      "tools": {
+        "hash": "7b8ef14d4c83661b137382494f772113228d7eeb8bc81d48a5a2f51b058e9826",
+        "predicted": [
+          "molbio_pcr_simulate"
+        ],
+        "top": [
+          {
+            "id": "molbio_pcr_simulate",
+            "score": 20
+          },
+          {
+            "id": "molbio_design_primers",
+            "score": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "gel-preview",
+      "text": "I am running an EcoRI+HindIII double digest of pUC118.dna (full length 3162 bp, in your working directory) on a 1 kb ladder gel. Draw me the expected band pattern, and tell me how many bands I should see and whether the small fragment will be visible.",
+      "toolboxes": {
+        "hash": "f8b0d3aa888e5899b642e0785eb8d4eb2767439b50e49eee9cc752c90cf56621",
+        "predicted": [
+          "sequencing",
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 18
+          },
+          {
+            "id": "plasmids",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "f85e1f0ee174a5a07ab26e1eb0a4bc4d79801bceee896038eabcb30227f3f7e9",
+        "predicted": [
+          "molbio_virtual_gel",
+          "molbio_double_digest"
+        ],
+        "top": [
+          {
+            "id": "molbio_virtual_gel",
+            "score": 27
+          },
+          {
+            "id": "molbio_double_digest",
+            "score": 5
+          },
+          {
+            "id": "molbio_plasmid_map_file",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "region-extract",
+      "text": "Pull the region from position 101 to 200 out of this 512 bp sequence and give me the subsequence. Also confirm which restriction site sits at the very start of what you extracted.\n\n{seq:construct}",
+      "toolboxes": {
+        "hash": "547c3c6984bdb93ed8f4149c2b442dcf388e8f800ef908644e579434ce3f9233",
+        "predicted": [
+          "cloning"
+        ],
+        "top": [
+          {
+            "id": "cloning",
+            "score": 8
+          },
+          {
+            "id": "sequence",
+            "score": 3
+          }
+        ]
+      },
+      "tools": {
+        "hash": "1ded4813f267801037951350cf9a0eb5884bf41d3ea89a8c19e1035316aff990",
+        "predicted": [
+          "molbio_extract_region",
+          "molbio_restriction_sites"
+        ],
+        "top": [
+          {
+            "id": "molbio_extract_region",
+            "score": 14
+          },
+          {
+            "id": "molbio_restriction_sites",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "mutagenesis",
+      "text": "I want to change the A at position 200 of this template to a G by QuikChange-style site-directed mutagenesis. Design the primer pair and tell me what the change does to the protein.\n\n{seq:mutagenesis_template}",
+      "toolboxes": {
+        "hash": "6ecb6cdc818e44a9ee64c2e2204ec5c52251ba6c4e617d95deb2a40ae2266478",
+        "predicted": [
+          "cloning"
+        ],
+        "top": [
+          {
+            "id": "cloning",
+            "score": 15
+          },
+          {
+            "id": "protein",
+            "score": 3
+          }
+        ]
+      },
+      "tools": {
+        "hash": "1bfd62a2820b46df63cd8d32e157f55f6acd95b37da0d76ba3e4dfeeebc9ebf8",
+        "predicted": [
+          "molbio_mutagenesis_primers"
+        ],
+        "top": [
+          {
+            "id": "molbio_mutagenesis_primers",
+            "score": 23
+          }
+        ]
+      }
+    },
+    {
+      "id": "clone-primers",
+      "text": "Design cloning primers to amplify this insert so I can ligate it into a vector cut with EcoRI and HindIII — add the sites plus protection bases. Tell me the full primer sequences, and warn me about anything that would go wrong in the digest.\n\n{seq:clone_insert}",
+      "toolboxes": {
+        "hash": "df93ba0c79ae1f1132c611e2924fa0d229e7b6ca6c962f7a858148af5c8e0d9b",
+        "predicted": [
+          "cloning"
+        ],
+        "top": [
+          {
+            "id": "cloning",
+            "score": 12
+          }
+        ]
+      },
+      "tools": {
+        "hash": "df87a2dcf35c9aa380b9927cf1c6c7e25378427ccd4a5870ca1de97220b879fe",
+        "predicted": [
+          "molbio_clone_primers",
+          "molbio_double_digest"
+        ],
+        "top": [
+          {
+            "id": "molbio_clone_primers",
+            "score": 19
+          },
+          {
+            "id": "molbio_double_digest",
+            "score": 5
+          },
+          {
+            "id": "molbio_design_primers",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "clone-simulate",
+      "text": "Simulate a restriction cloning reaction: use EcoRI and HindIII to put this insert into my 512 bp vector. Add the enzyme sites to the insert for me. Tell me the size of the final plasmid and the fragments each enzyme gives on the finished construct.\n\nVector:\n{seq:construct}\n\nInsert:\n{seq:clone_insert}",
+      "toolboxes": {
+        "hash": "781d86696bca9c5807f7c45e7ca8f70643b27cd851e3c482242df7444204943b",
+        "predicted": [
+          "cloning"
+        ],
+        "top": [
+          {
+            "id": "cloning",
+            "score": 12
+          }
+        ]
+      },
+      "tools": {
+        "hash": "e1b98bc7c0ef9a59f6d2d3a3be9bbc27db9ef8953d61615effce628bee31c61b",
+        "predicted": [
+          "molbio_clone_simulate"
+        ],
+        "top": [
+          {
+            "id": "molbio_clone_simulate",
+            "score": 21
+          }
+        ]
+      }
+    },
+    {
+      "id": "golden-gate",
+      "text": "I want to assemble two fragments into my vector by Golden Gate with BsaI. The vector is a bare backbone — the region to replace is positions 451-500. Design the junctions and give me the fragments to order, then tell me the size and the overhangs.\n\nVector:\n{seq:gg_vector}\n\nFragment 1:\n{seq:gg_insert_1}\n\nFragment 2:\n{seq:gg_insert_2}",
+      "toolboxes": {
+        "hash": "193198a4689ffc13c10d31e122a8f4d1125cccdafa22afbb6c13edc650fcbe15",
+        "predicted": [
+          "cloning"
+        ],
+        "top": [
+          {
+            "id": "cloning",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "9d2d7e1616dba8320f172258d2b34cf7788f005873c415f4a9a80fd559fba43d",
+        "predicted": [
+          "molbio_golden_gate"
+        ],
+        "top": [
+          {
+            "id": "molbio_golden_gate",
+            "score": 10
+          },
+          {
+            "id": "molbio_sanger_assemble",
+            "score": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "silent-site",
+      "text": "This 25 bp CDS contains an EcoRI site. Remove the site without changing the protein: give me the silent base change(s), the mutation texts I can pass to molbio_mutagenesis_primers, and the mutated sequence.\n\n{seq:silent_cds}",
+      "toolboxes": {
+        "hash": "871e28201687990b5cc3f9bcbf94dd5466ed379e2f33cdff3f2d4c5235f3ca19",
+        "predicted": [
+          "cloning"
+        ],
+        "top": [
+          {
+            "id": "cloning",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "6522d7920f8771860dd6b8d2d61d0fad1519ad2e4992fcce624c2f8157ce8271",
+        "predicted": [
+          "molbio_silent_site_mutagenesis"
+        ],
+        "top": [
+          {
+            "id": "molbio_silent_site_mutagenesis",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "plasmid-map-file",
+      "text": "Draw me a circular map of pUC118.dna (in my working directory) and mark the EcoRI and HindIII cut sites. Tell me how long the plasmid is, whether it is circular, and how many annotated features it carries.",
+      "toolboxes": {
+        "hash": "e71f698d2f4e9f1fd800f56dc3ec3a84a8cb04174bd082e217f253378c6e38b8",
+        "predicted": [
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "plasmids",
+            "score": 14
+          }
+        ]
+      },
+      "tools": {
+        "hash": "b797ce9bc54cc6f38e2274f32a21a620dddfd8bd4d708bc8400056f60e510ab1",
+        "predicted": [
+          "molbio_plasmid_map_file",
+          "molbio_double_digest"
+        ],
+        "top": [
+          {
+            "id": "molbio_plasmid_map_file",
+            "score": 15
+          },
+          {
+            "id": "molbio_double_digest",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "plasmid-map-draw",
+      "text": "Render a circular plasmid map from this 512 bp sequence. Call it \"mini\", give it one feature — a CDS from position 10 to 200 labelled testCDS — and mark the EcoRI site. Then tell me what the map shows.\n\n{seq:construct}",
+      "toolboxes": {
+        "hash": "036bb45aed1bc67dde8d919fb32e752c2add8eda9fc21545ea0b8fe89abc6b90",
+        "predicted": [
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "plasmids",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "b5c2a4af13202ae61e0912f8274d052ad164cc3e7a570b7ed68802166c77663d",
+        "predicted": [
+          "molbio_plasmid_map"
+        ],
+        "top": [
+          {
+            "id": "molbio_plasmid_map",
+            "score": 18
+          }
+        ]
+      }
+    },
+    {
+      "id": "sanger-verify",
+      "text": "There is a Sanger read in my working directory called read.seq. Check it against this 512 bp reference: first the reference as-is, then the same reference with the base at position 150 changed to an A. Tell me the verdict, the identity, and the difference for each case.\n\nReference:\n{seq:construct}",
+      "toolboxes": {
+        "hash": "a841e687e1774e3063f146c42f532f9a4dae23984d4ca30295fc24f97d6a6bca",
+        "predicted": [],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 3
+          }
+        ]
+      },
+      "tools": {
+        "hash": "56589bc3f062a37544289c3025d2f168ba851f8e8ab9511165703ad9587b8dc7",
+        "predicted": [
+          "molbio_verify_sanger"
+        ],
+        "top": [
+          {
+            "id": "molbio_verify_sanger",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "crispr-guide",
+      "text": "Design the three best SpCas9 guide RNAs on this plasmid (pUC118.dna is in my working directory). For each, give me the protospacer, its strand and coordinates, the GC content and the score. Tell me how many candidate guides the scan found in total.\n\nReference sequence is the whole circular plasmid.",
+      "toolboxes": {
+        "hash": "35f4b2fa13df9e56faafa328a6c3eb74f75758228c342966107c13040dd2b5df",
+        "predicted": [
+          "crispr",
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "crispr",
+            "score": 15
+          },
+          {
+            "id": "plasmids",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "634f6611e7cac786db74ad45300b92f87e3cd16223072a07b21fea2a10cf62c5",
+        "predicted": [
+          "molbio_grna_design",
+          "molbio_parse_snapgene"
+        ],
+        "top": [
+          {
+            "id": "molbio_grna_design",
+            "score": 18
+          },
+          {
+            "id": "molbio_parse_snapgene",
+            "score": 10
+          },
+          {
+            "id": "molbio_gc_content",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "crispr-cas12a",
+      "text": "Design the best Cas12a guide on this 50 bp target. Cas12a uses a 5' TTTV PAM and a 23 nt crRNA. Give me the guide, its PAM, strand and coordinates, and the guide length — do not use SpCas9 NGG geometry.\n\nTarget:\n{seq:cas12a_target}",
+      "toolboxes": {
+        "hash": "0a730aecd45374938f322fa52605fadd8b9deedf191f2b71827f2431c1977b87",
+        "predicted": [
+          "crispr"
+        ],
+        "top": [
+          {
+            "id": "crispr",
+            "score": 13
+          }
+        ]
+      },
+      "tools": {
+        "hash": "6c7d826e11a9bdfca079a7b92d2395893169c3add1bf1ced934ce0798ce73d45",
+        "predicted": [
+          "molbio_grna_design"
+        ],
+        "top": [
+          {
+            "id": "molbio_grna_design",
+            "score": 17
+          }
+        ]
+      }
+    },
+    {
+      "id": "crispr-cas13",
+      "text": "Design a Cas13a guide on this 43 bp target. Cas13a targets RNA, has a 3' H PFS preference instead of a PAM, and uses a 28 nt crRNA. Scan the sense strand; tell me the guide in RNA form, the PFS, and whether it is preferred.\n\nTarget:\n{seq:cas13_target}",
+      "toolboxes": {
+        "hash": "c2379ab5953f43053d60171e5946a49dc8f422ab1ad88036a5bede62b61194bb",
+        "predicted": [
+          "crispr"
+        ],
+        "top": [
+          {
+            "id": "crispr",
+            "score": 16
+          }
+        ]
+      },
+      "tools": {
+        "hash": "73033b3d0ec137c63fad7ef15d0900132c363200271e4793322c5a2e855f846d",
+        "predicted": [
+          "molbio_grna_design"
+        ],
+        "top": [
+          {
+            "id": "molbio_grna_design",
+            "score": 21
+          }
+        ]
+      }
+    },
+    {
+      "id": "protein-props",
+      "text": "I have a peptide and I need its basic physico-chemical parameters before I order it: molecular weight, isoelectric point, and the extinction coefficient I should use for a A280 measurement.\n\nMKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+      "toolboxes": {
+        "hash": "e890e38e54ec88489607142b679ceb72ec0205d6ac555d830c8ae17923825c92",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 23
+          }
+        ]
+      },
+      "tools": {
+        "hash": "bdac50ce2e04304d246262e619a16ece4adb1ed6a8da93afea4d2af6c497bdc4",
+        "predicted": [
+          "molbio_protein_props"
+        ],
+        "top": [
+          {
+            "id": "molbio_protein_props",
+            "score": 24
+          },
+          {
+            "id": "molbio_protein_charge",
+            "score": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "peptide-digest",
+      "text": "Plan a trypsin digest of this peptide for mass spectrometry, with no missed cleavages, and give me the monoisotopic [M+H]+ mass of every peptide.\n\nMKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+      "toolboxes": {
+        "hash": "4fba86eac2666691891dfe6abfb0cf971522163ca21c688e47f54081f4311a5c",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 15
+          }
+        ]
+      },
+      "tools": {
+        "hash": "3fe41b998c3b69fe9bbcc90209288c3d780cda5adf336d1c04f6b60d8545c5a9",
+        "predicted": [
+          "molbio_peptide_digest"
+        ],
+        "top": [
+          {
+            "id": "molbio_peptide_digest",
+            "score": 19
+          }
+        ]
+      }
+    },
+    {
+      "id": "helical-wheel",
+      "text": "Is this 14-residue peptide amphipathic? Draw the helical wheel projection and give me the hydrophobic moment and the residue-class breakdown.\n\nLKKLLKKLLKKLLK",
+      "toolboxes": {
+        "hash": "bb6a721c291b36d1f7ab37142cdc2d2e3d192f5b0fec441d238637be731d0cd4",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 19
+          }
+        ]
+      },
+      "tools": {
+        "hash": "71747f86998de4f7d35c9c620ca7b1b15044b7727419e63007d518ee2abfcbc0",
+        "predicted": [
+          "molbio_helical_wheel"
+        ],
+        "top": [
+          {
+            "id": "molbio_helical_wheel",
+            "score": 18
+          }
+        ]
+      }
+    },
+    {
+      "id": "hydropathy",
+      "text": "Plot the Kyte-Doolittle hydropathy profile of this peptide with the standard window and tell me whether it contains a candidate transmembrane stretch. Report the GRAVY value too.\n\nMKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+      "toolboxes": {
+        "hash": "e806b10bb43ae54497cffec40043ccfd3d551cbc7a9f66b71d384edabf44d929",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 23
+          }
+        ]
+      },
+      "tools": {
+        "hash": "a81a6a01649bd31df8d76b0443368e2377190460a4711fe1edfd1e1d672743af",
+        "predicted": [
+          "molbio_hydropathy_plot"
+        ],
+        "top": [
+          {
+            "id": "molbio_hydropathy_plot",
+            "score": 19
+          },
+          {
+            "id": "molbio_plot",
+            "score": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "protein-charge",
+      "text": "I need to know how this peptide's charge changes with pH. Plot the net charge from pH 0 to 14, report the isoelectric point and the net charge at pH 7.4, and tell me which pK set the numbers come from. Write the figure to charge.svg.\n\nMKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+      "toolboxes": {
+        "hash": "7dfc476a6088f3be8dbeb0bea1fb08434d6ef88d3f25f2263a2e11a6bcbfc0eb",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 18
+          }
+        ]
+      },
+      "tools": {
+        "hash": "c25eb17b00da564d857243e675252000b4d0b4c75ad9fe5b52cae6423e1f4838",
+        "predicted": [
+          "molbio_protein_charge"
+        ],
+        "top": [
+          {
+            "id": "molbio_protein_charge",
+            "score": 14
+          },
+          {
+            "id": "molbio_plot",
+            "score": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "dotplot",
+      "text": "I want to see the repeat structure of the 46 bp sequence in the workspace file `sequence.fa`. Draw a self dotplot with a 5-mer word, covering both direct and inverted repeats, and tell me how many direct and how many inverted matches it finds. Write the figure to dot.svg. Use the file path rather than retyping the sequence.",
+      "toolboxes": {
+        "hash": "1160d0f1df5015121128033e13b05758d7ad5b5c612c2945e7bf62d8ef64423e",
+        "predicted": [
+          "sequence"
+        ],
+        "top": [
+          {
+            "id": "sequence",
+            "score": 14
+          }
+        ]
+      },
+      "tools": {
+        "hash": "e93b1622339ecc1b2267062ad5ccbe517f05e882e1080294987e4ae07e7062cb",
+        "predicted": [
+          "molbio_dotplot"
+        ],
+        "top": [
+          {
+            "id": "molbio_dotplot",
+            "score": 15
+          }
+        ]
+      }
+    },
+    {
+      "id": "contamination-screen",
+      "text": "I have this 122 bp sequence from a miniprep and I am worried it is contaminated with vector backbone or Illumina/Nextera adapter. Screen it against common vector and adapter signatures, tell me which signatures hit and their positions, and say whether this is proof of contamination.\n\n{seq:contamination}",
+      "toolboxes": {
+        "hash": "c8181e52def8fd3b89f7682251cdc05fa3f35fef57fa32c33f0a399eff4dacd7",
+        "predicted": [
+          "sequence"
+        ],
+        "top": [
+          {
+            "id": "sequence",
+            "score": 14
+          },
+          {
+            "id": "bench",
+            "score": 3
+          }
+        ]
+      },
+      "tools": {
+        "hash": "4fd3778e1ca86b3f04fedc111f4cca41d9eb26afdb4054dac750583326d31e6e",
+        "predicted": [
+          "molbio_contamination_screen",
+          "molbio_fastq_trim"
+        ],
+        "top": [
+          {
+            "id": "molbio_contamination_screen",
+            "score": 26
+          },
+          {
+            "id": "molbio_fastq_trim",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "codon-optimize",
+      "text": "Optimize this coding sequence for E. coli expression and tell me the GC content of the result and how long it is. Also remove any EcoRI site from it while you are at it, since I want to clone with EcoRI.\n\n{seq:cds}",
+      "toolboxes": {
+        "hash": "5e24ddcea88c4f5a2006fe8b66af7364419f10e6c546c962020e7d18699c841f",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "89435dc953c611e80b894917b0ddd0bf36ed1ed9aa844248e169242fd24de713",
+        "predicted": [
+          "molbio_codon_optimize",
+          "molbio_gc_content"
+        ],
+        "top": [
+          {
+            "id": "molbio_codon_optimize",
+            "score": 9
+          },
+          {
+            "id": "molbio_gc_content",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "reading-frames",
+      "text": "I do not know which frame this ORF is in. Translate all six frames and report every open reading frame of at least 20 amino acids, with the frame it is in and its coordinates.\n\nGGG{seq:cds}",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "2f0e3db051497dad7df7d1db9d996a45966f601a1926dc9339e80b400194a193",
+        "predicted": [
+          "molbio_translate"
+        ],
+        "top": [
+          {
+            "id": "molbio_translate",
+            "score": 15
+          }
+        ]
+      }
+    },
+    {
+      "id": "qpcr-efficiency",
+      "text": "Here is a qPCR standard curve: dilution factors 1, 10, 100, 1000 with Ct values 15.0, 18.3, 21.6, 24.9. Fit the curve, give me the slope, the R² and the amplification efficiency, and tell me whether the efficiency is good enough to trust the assay.\n\n",
+      "toolboxes": {
+        "hash": "dbe39b1abff169e05b98babb6d5c58197b4f04ae916e066b56f46062e697f159",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 9
+          }
+        ]
+      },
+      "tools": {
+        "hash": "01aa2d85f2a6580fe7ce1cc05f91c0ff3415bf14fc82f3aca43374a0089e0f3b",
+        "predicted": [
+          "molbio_qpcr_efficiency"
+        ],
+        "top": [
+          {
+            "id": "molbio_qpcr_efficiency",
+            "score": 13
+          }
+        ]
+      }
+    },
+    {
+      "id": "plotting",
+      "text": "I have fold-change data from two conditions: control = 1 with SD 0.1, knockdown = 6.65 with SD 0.9. Draw me a bar chart with error bars, and then draw a second scatter chart of x = 1,2,3,4 against y = 2.1,3.9,6.2,7.8 with a fitted line. Name the files fold.svg and fit.svg.",
+      "toolboxes": {
+        "hash": "bfa2ed183f074e6bdf41e853842c23a56c915828ce7c8fbecc5f582109d06f80",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 10
+          }
+        ]
+      },
+      "tools": {
+        "hash": "65181ff3f1e4a9fa961d20ad8b3993035ecb9aa9fcd71825814a8596baa23358",
+        "predicted": [
+          "molbio_plot"
+        ],
+        "top": [
+          {
+            "id": "molbio_plot",
+            "score": 10
+          }
+        ]
+      }
+    },
+    {
+      "id": "chart-box-plot",
+      "text": "The qPCR run is in the workspace as ct.csv (columns sample, strain, ct). Compare the two strains as a box plot — I want to see the spread and any wells that failed, and I need the median Ct of each strain. Write it to ct-box.svg.",
+      "toolboxes": {
+        "hash": "ce11531026ad846a488476a70b6af06efd12c6c8c53690202baf1fa75d04d047",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "02b17c4383e4e54d3fc8820daac86c1271adb9c9984b195efb50f404147af0ef",
+        "predicted": [
+          "molbio_plot"
+        ],
+        "top": [
+          {
+            "id": "molbio_plot",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "chart-line-series",
+      "text": "growth.csv in the workspace has time_h, strain and od600 columns for three strains. Plot the growth curves as one line chart with a line per strain, and tell me which strain grew least. Write it to growth.svg.",
+      "toolboxes": {
+        "hash": "dc9022ed7ff99fb2127a200d796a2219aac0419049f591d8ad30200a4afa230b",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "1a99a9f5f23531b99d742d5c47e332612c2c2f9fc374ba44a17bbe8fb2ae7a34",
+        "predicted": [
+          "molbio_plot"
+        ],
+        "top": [
+          {
+            "id": "molbio_plot",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "chart-histogram",
+      "text": "From the same ct.csv, show me the distribution of all twelve Ct values as a histogram so I can see how the run behaved overall. Write it to ct-hist.svg.",
+      "toolboxes": {
+        "hash": "ad445fb2f382bb6aedf96b1e0f83b9a168c2c1c3f61a43910c96b8059510632b",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "c8a65d0e3465a9fd09464dd7cbf28972ac6d41a0668a0814ce6f2cdfcb302dda",
+        "predicted": [
+          "molbio_qpcr_analysis",
+          "molbio_plot"
+        ],
+        "top": [
+          {
+            "id": "molbio_qpcr_analysis",
+            "score": 5
+          },
+          {
+            "id": "molbio_plot",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "chart-violin",
+      "text": "For the same ct.csv, I want to see the SHAPE of the distribution per strain, not just a box — one of the strains has a failed well that a box hides. Draw it as a violin plot with the median and IQR marked, write it to ct-violin.svg, and tell me each strain's median and whether the outlier changes the shape.",
+      "toolboxes": {
+        "hash": "f5b9739fab0dbcdbc209630e55e67fa7d21a8070fab6375d9e12e34adc0e01e9",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "c56ebfdc79809cb7d9a73820495cb496b7776621e67bed8028ec7197388e0ac5",
+        "predicted": [
+          "molbio_plot"
+        ],
+        "top": [
+          {
+            "id": "molbio_plot",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "chart-volcano",
+      "text": "de.csv in the workspace has a differential-expression table with gene, log2fc and p columns. Draw a volcano plot to de.svg and tell me which genes are both significantly changed AND substantially changed — I do not want genes that only move a little, or only look good on one of the two axes.",
+      "toolboxes": {
+        "hash": "63dc60517b87209554022e7ef95dd57612879c4a5d5f657a3f89a8866538bd80",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "bb52038f88d733bc5ee9b281e18586b4d26803d08c5e05c5c7b65f899b1facfe",
+        "predicted": [
+          "molbio_plot"
+        ],
+        "top": [
+          {
+            "id": "molbio_plot",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "chart-heatmap",
+      "text": "expression.tsv is a wide table: the first column is the gene name and the rest are samples. Draw it as a heatmap to heatmap.svg, row-scaled so the genes are comparable, and tell me which genes separate the control columns from the kd columns.",
+      "toolboxes": {
+        "hash": "6dbfb80872e80a0c63b710a8444a0b259cdc62acaf256d67d54adab8c4a55c4c",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "3c7621fb830084f22f07a79ce5ae1d87141cadd4ad0cab38c3cd08fb4397e903",
+        "predicted": [
+          "molbio_plot"
+        ],
+        "top": [
+          {
+            "id": "molbio_plot",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "msa-align",
+      "text": "Align these sequences from the workspace file `seqs.fa` — the third one is truncated at the end, so handle that — and give me the aligned block plus the mean pairwise identity. Use the file path rather than retyping the sequences.",
+      "toolboxes": {
+        "hash": "d6b865e2e123f04071ec86a7efedb1b237595ab97bf528c918484790f69a0339",
+        "predicted": [
+          "alignment"
+        ],
+        "top": [
+          {
+            "id": "alignment",
+            "score": 8
+          }
+        ]
+      },
+      "tools": {
+        "hash": "965f7c82cd4aa3148042b4bd18990a43719837f0fd2afb0e3a24519a13a143a9",
+        "predicted": [
+          "molbio_msa_align"
+        ],
+        "top": [
+          {
+            "id": "molbio_msa_align",
+            "score": 11
+          },
+          {
+            "id": "molbio_align",
+            "score": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "conservation",
+      "text": "Tell me how conserved these three short sequences are: the consensus, the fraction of conserved columns, and which positions vary.\n\nACGTACGTAC\nACGTACGTAC\nACGTTCGTAC",
+      "toolboxes": {
+        "hash": "90a4a2f54851bfe0b06be7fb53cc1074289b392871cf46ff9abf875bc31f7fd9",
+        "predicted": [
+          "alignment"
+        ],
+        "top": [
+          {
+            "id": "alignment",
+            "score": 12
+          }
+        ]
+      },
+      "tools": {
+        "hash": "d10d8a237634ae59011ddef23316c63de3ee734605436ffe0abd6e1f3ad3bcce",
+        "predicted": [
+          "molbio_conservation"
+        ],
+        "top": [
+          {
+            "id": "molbio_conservation",
+            "score": 27
+          }
+        ]
+      }
+    },
+    {
+      "id": "alignment-post",
+      "text": "Here is a 300-column alignment of four sequences (the fourth only covers the first 200 columns). Tell me the consensus sequence, whether any columns are gap-heavy enough to be worth trimming at the default threshold, and both the mean coverage and the mean pairwise identity.\n\n{seq:align_post_reference}\n{seq:align_post_mutant}\n{seq:align_post_deleted}\n{seq:align_post_partial}",
+      "toolboxes": {
+        "hash": "7ca7e6f9f6f3934e204aafb9663764af227d725668c67e9fd62ddbfba86d2a0c",
+        "predicted": [
+          "alignment"
+        ],
+        "top": [
+          {
+            "id": "alignment",
+            "score": 20
+          }
+        ]
+      },
+      "tools": {
+        "hash": "31ac485c1b14b4337f4e7002dca0eb270b6fce2bbc5f17a6ba3513b481cac19d",
+        "predicted": [
+          "molbio_alignment_postprocess"
+        ],
+        "top": [
+          {
+            "id": "molbio_alignment_postprocess",
+            "score": 31
+          },
+          {
+            "id": "molbio_msa_align",
+            "score": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "sequence-logo",
+      "text": "Draw a sequence logo for these alignment columns and tell me the total information content and which column is the most conserved.\n\nACGTACGTAC\nACGTACGTAC\nACGTTCGTAC",
+      "toolboxes": {
+        "hash": "ab1ff3249a387bd97d7a24414987620921a55904bcf568e50c1ec4e12683b8b9",
+        "predicted": [
+          "alignment"
+        ],
+        "top": [
+          {
+            "id": "alignment",
+            "score": 17
+          }
+        ]
+      },
+      "tools": {
+        "hash": "20b2944940b5d24bbb5ea966f42f726d7d2fcc303806ee69adda60459170ad1b",
+        "predicted": [
+          "molbio_sequence_logo"
+        ],
+        "top": [
+          {
+            "id": "molbio_sequence_logo",
+            "score": 13
+          },
+          {
+            "id": "molbio_conservation",
+            "score": 4
+          },
+          {
+            "id": "molbio_alignment_postprocess",
+            "score": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "fasta-tools",
+      "text": "There are two sequence files in my working directory: seqs.fa (FASTA) and reads.fq (FASTQ). For the FASTA, give me the per-entry statistics. For the FASTQ, run the quality report and tell me the mean quality. Then convert the FASTQ to FASTA.\n",
+      "toolboxes": {
+        "hash": "d6d9d48e988ea4de55dec56b2c5bf132830ecb862ffde8d149f7086adc84131e",
+        "predicted": [
+          "alignment"
+        ],
+        "top": [
+          {
+            "id": "alignment",
+            "score": 13
+          }
+        ]
+      },
+      "tools": {
+        "hash": "babb1440b1a2760d6e207f0deef652b61ae1d5d4267d7129bfd34fb47111c40a",
+        "predicted": [
+          "molbio_fasta_fastq",
+          "molbio_fastq_qc"
+        ],
+        "top": [
+          {
+            "id": "molbio_fasta_fastq",
+            "score": 33
+          },
+          {
+            "id": "molbio_fastq_qc",
+            "score": 13
+          }
+        ]
+      }
+    },
+    {
+      "id": "composition-skew",
+      "text": "Analyse the GC composition of this 512 bp sequence in 100 bp windows with a 50 bp step. Give me the overall GC, any CpG island you find, and the cumulative GC-skew minimum and maximum.\n\n{seq:construct}",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "218a242c7b34e5b7a98abb73ffe9c1bbe2d20d63a4e5dd6cbc40837a04548a58",
+        "predicted": [
+          "molbio_gc_composition"
+        ],
+        "top": [
+          {
+            "id": "molbio_gc_composition",
+            "score": 18
+          }
+        ]
+      }
+    },
+    {
+      "id": "lab-notebook",
+      "text": "Set up my lab notebook for a Gibson assembly. Save a protocol called \"Gibson assembly\" with the steps Mix, Incubate, Transform, then relabel its category to \"molecular cloning\". Finally log today's experiment — title \"First assembly attempt\", note that there were colonies on plate 2 — and read both libraries back to me so I can see what is stored.",
+      "toolboxes": {
+        "hash": "2eab92fd957080541060405bb012d998281026b86350909b3cc6826330c2d083",
+        "predicted": [
+          "records",
+          "cloning"
+        ],
+        "top": [
+          {
+            "id": "records",
+            "score": 9
+          },
+          {
+            "id": "cloning",
+            "score": 6
+          }
+        ]
+      },
+      "tools": {
+        "hash": "85bc4dd84be37fea99a85e1efa5ae531d4246eceafd12979e2a1245decf40fed",
+        "predicted": [
+          "molbio_protocol_add",
+          "molbio_experiment_log"
+        ],
+        "top": [
+          {
+            "id": "molbio_protocol_add",
+            "score": 18
+          },
+          {
+            "id": "molbio_experiment_log",
+            "score": 14
+          },
+          {
+            "id": "molbio_protocol_update",
+            "score": 9
+          }
+        ]
+      }
+    },
+    {
+      "id": "literature-library",
+      "text": "Build me a small reading library. Add this paper: title \"SPLICER: a highly efficient base editing toolbox\", PMID 39609418, year 2024, tagged crispr. Then list the library and use the id it reports to attach a note saying I have read the methods. Export the library to BibTeX as lib.bib, then remove the paper using that same id and confirm the library is empty.\n",
+      "toolboxes": {
+        "hash": "10359e7e2a0fbb5a91a3275ced280e5f0588ddb5eb2b80e0cf5ab05acb210cc4",
+        "predicted": [
+          "records",
+          "crispr"
+        ],
+        "top": [
+          {
+            "id": "records",
+            "score": 21
+          },
+          {
+            "id": "crispr",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "ebcdff69fe0704b3ede6544ef88b7db34833535c82826962604116ee4b222632",
+        "predicted": [
+          "molbio_paper_export_bibtex",
+          "molbio_paper_add"
+        ],
+        "top": [
+          {
+            "id": "molbio_paper_export_bibtex",
+            "score": 10
+          },
+          {
+            "id": "molbio_paper_add",
+            "score": 10
+          },
+          {
+            "id": "molbio_paper_update",
+            "score": 9
+          }
+        ]
+      }
+    },
+    {
+      "id": "literature-search",
+      "text": "Search the literature for recent work on CRISPR base editing and pull the abstracts for the papers you find. Give me the PMIDs, the titles, and a one-line summary of what each abstract reports.\n",
+      "toolboxes": {
+        "hash": "a87532c15d4469818aeb77cf265b5fcb3c16feb9acffeb67d256e3982b299f13",
+        "predicted": [
+          "records",
+          "crispr"
+        ],
+        "top": [
+          {
+            "id": "records",
+            "score": 21
+          },
+          {
+            "id": "crispr",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "02d1534006a30c54635e52c822f232e174075305e48c8aae6d008797804505ac",
+        "predicted": [
+          "molbio_pubmed_abstract",
+          "molbio_pubmed_search"
+        ],
+        "top": [
+          {
+            "id": "molbio_pubmed_abstract",
+            "score": 19
+          },
+          {
+            "id": "molbio_pubmed_search",
+            "score": 12
+          },
+          {
+            "id": "molbio_grna_design",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "codon-usage",
+      "text": "This is a bacterial coding sequence. Tell me how well adapted it is to E. coli expression: give me the codon adaptation index, the effective number of codons, the GC3, and list any rare codons with their positions.\n\n{seq:cds}",
+      "toolboxes": {
+        "hash": "7a7ef073e63cf01b39b054104748ddb2632584de45a91e60e574da15f2d7a7a1",
+        "predicted": [
+          "bench"
+        ],
+        "top": [
+          {
+            "id": "bench",
+            "score": 19
+          }
+        ]
+      },
+      "tools": {
+        "hash": "578b0d22d130a4510a11193587102981372cc76f0bc5f75979dbf0b744f1ad50",
+        "predicted": [
+          "molbio_codon_usage"
+        ],
+        "top": [
+          {
+            "id": "molbio_codon_usage",
+            "score": 25
+          },
+          {
+            "id": "molbio_codon_optimize",
+            "score": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "phylogeny",
+      "text": "The four sequences are in the workspace file `phylo.fa` with ids a, b, c and d. Build a phylogenetic tree with neighbour joining, and tell me the topology: which two sequences group together most closely? Give me the p-distances between them as well. Use the file path rather than retyping the sequences.",
+      "toolboxes": {
+        "hash": "89a6d79584f14e53839a534d61f51d2bc4940f589ff2d5b9222e0ff90a0eb216",
+        "predicted": [
+          "bench"
+        ],
+        "top": [
+          {
+            "id": "bench",
+            "score": 10
+          }
+        ]
+      },
+      "tools": {
+        "hash": "e6946f438af485812c9356190b7da9496e50fd8bd03958f329ec1468e6123df5",
+        "predicted": [
+          "molbio_phylogenetic_tree"
+        ],
+        "top": [
+          {
+            "id": "molbio_phylogenetic_tree",
+            "score": 23
+          }
+        ]
+      }
+    },
+    {
+      "id": "genbank-parse",
+      "text": "My working directory holds the same 3162 bp plasmid in two formats: pUC118.gb (GenBank) and pUC118.dna (SnapGene). Parse both and tell me the plasmid name, its accession, its topology, and the ampicillin-resistance feature with its coordinates. Say whether the two files describe the same molecule.\n",
+      "toolboxes": {
+        "hash": "9c5bced16f657de0fe09228a56c0d74cfb8fd7af9eada2f0d348fa4f5dfdf91c",
+        "predicted": [
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "plasmids",
+            "score": 31
+          }
+        ]
+      },
+      "tools": {
+        "hash": "1fb9a110f97a676040f4ae6dc217cf0e8cf7b3d041ba188bf473726b3749e856",
+        "predicted": [
+          "molbio_parse_genbank",
+          "molbio_parse_snapgene"
+        ],
+        "top": [
+          {
+            "id": "molbio_parse_genbank",
+            "score": 19
+          },
+          {
+            "id": "molbio_parse_snapgene",
+            "score": 15
+          },
+          {
+            "id": "molbio_phylogenetic_tree",
+            "score": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "fastq-trim",
+      "text": "These four reads are from an old Illumina run: r1 has a low-quality 3' tail, r2 carries the Illumina Universal adapter, r3 has a poly-G tail, and r4 is very short. Trim the low-quality tail with a 3-base window at mean Q30, remove the adapter and everything after it, trim poly-G runs of 8 or more, drop reads shorter than 20 bp, and write the survivors to trimmed.fq. Tell me how many reads and bases went in and out, how many were trimmed or dropped, and why.\n",
+      "toolboxes": {
+        "hash": "9583f0356e59296156560e3a8ff8d583f39cd5cff3f015200d92b2faf6003d13",
+        "predicted": [
+          "bench"
+        ],
+        "top": [
+          {
+            "id": "bench",
+            "score": 22
+          }
+        ]
+      },
+      "tools": {
+        "hash": "2d5e374edccc4acfcd4c3e73fc35b56619047e1ae90d89c2c642ee1f34c1424d",
+        "predicted": [
+          "molbio_fastq_trim",
+          "molbio_contamination_screen"
+        ],
+        "top": [
+          {
+            "id": "molbio_fastq_trim",
+            "score": 25
+          },
+          {
+            "id": "molbio_contamination_screen",
+            "score": 6
+          }
+        ]
+      }
+    },
+    {
+      "id": "batch-analysis",
+      "text": "I have pUC118.gb and pUC118.dna in my working directory. Run one batch summary over both files, write the table to batch-report.csv, and tell me each file's length and feature count and whether the batch had any errors.\n\nUse the two files explicitly.",
+      "toolboxes": {
+        "hash": "5f292498fccb82cbf2b8e59e205629a147853c1d57ad79dce80e920ef6e838f3",
+        "predicted": [
+          "alignment",
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "alignment",
+            "score": 13
+          },
+          {
+            "id": "plasmids",
+            "score": 10
+          }
+        ]
+      },
+      "tools": {
+        "hash": "af168ec7b1dc2643120f6393be43ab771d03bf0ef2a85a35aabf7fc84d98df61",
+        "predicted": [
+          "molbio_batch_analyze",
+          "molbio_parse_genbank"
+        ],
+        "top": [
+          {
+            "id": "molbio_batch_analyze",
+            "score": 13
+          },
+          {
+            "id": "molbio_parse_genbank",
+            "score": 10
+          },
+          {
+            "id": "molbio_parse_snapgene",
+            "score": 10
+          }
+        ]
+      }
+    },
+    {
+      "id": "protein-features",
+      "text": "Before I express this peptide I want its annotation: which PTM motifs are present, whether there is a low-complexity region, and whether the instability index calls it stable. Use the defaults.\n\nProtein: AANASWAAWGEASTALKAERRASAAEAAAAAAAAAAAAAAAA",
+      "toolboxes": {
+        "hash": "ed472888c614b4d10de9694d6e7e2366e6689be3503e322ae6134273f827c6e2",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 22
+          }
+        ]
+      },
+      "tools": {
+        "hash": "448395dfa3e2546b8ff8462159ccfb5ffc7d41ded1cecde345118a28911af474",
+        "predicted": [
+          "molbio_protein_features"
+        ],
+        "top": [
+          {
+            "id": "molbio_protein_features",
+            "score": 15
+          }
+        ]
+      }
+    },
+    {
+      "id": "signal-peptide",
+      "text": "Does this protein have a cleavable signal peptide? Give the cleavage position, the signal-peptide sequence and any candidate transmembrane segment.\n\nProtein: MALWMRLLPLLALLALWGPDPAAAFVNQHLCGSHLVEALY",
+      "toolboxes": {
+        "hash": "949d55363e88210e8df1adaaa8478602e59c80ae84727d320d2b8314b03353c1",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 21
+          }
+        ]
+      },
+      "tools": {
+        "hash": "140d5793a0ee5091af73106fd402fb12c83ef64f2b3f1f39d8eaa68e8c57bd9b",
+        "predicted": [
+          "molbio_signal_peptide"
+        ],
+        "top": [
+          {
+            "id": "molbio_signal_peptide",
+            "score": 17
+          },
+          {
+            "id": "molbio_hydropathy_plot",
+            "score": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "antigenicity",
+      "text": "Which regions of proinsulin look surface-exposed by the Kolaskar-Tongaonkar propensity? Use the defaults and tell me the top region.\n\nProtein: MALWMRLLPLLALLALWGPDPAAAFVNQHLCGSHLVEALYLVCGERGFFYTPKTRREAEDLQVGQVELGGGPGAGSLQPLALEGSLQKRGIVEQCCTSICSLYQLENYCN",
+      "toolboxes": {
+        "hash": "c7061951bd3d8d44e30902017a2f50f0470c5cc2bfcf50580d989c0dfa58fc28",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 8
+          }
+        ]
+      },
+      "tools": {
+        "hash": "d6db5fca25627d4be6efed95374da2464d9db556f9b14f70b53ab230a005027c",
+        "predicted": [
+          "molbio_antigenicity"
+        ],
+        "top": [
+          {
+            "id": "molbio_antigenicity",
+            "score": 9
+          }
+        ]
+      }
+    },
+    {
+      "id": "feature-export",
+      "text": "Export this toy annotation as GFF3 and tell me which coordinate convention the file uses. Sequence ACGTACGTAC, one CDS at 2-6 on the forward strand labelled gene1.",
+      "toolboxes": {
+        "hash": "7e4f002edf025631a13ccc655a2ea2df7ee6a91eb8677b9bb8bd133fe884b91c",
+        "predicted": [
+          "sequence"
+        ],
+        "top": [
+          {
+            "id": "sequence",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "3d6236e025fa0281add50ff7e2a61524cfcf6db2dda8cfd92a2a6a4eee114bb4",
+        "predicted": [
+          "molbio_feature_export"
+        ],
+        "top": [
+          {
+            "id": "molbio_feature_export",
+            "score": 19
+          }
+        ]
+      }
+    },
+    {
+      "id": "sequence-edit",
+      "text": "Rotate the sequence AACCGGTT so that base 3 becomes base 1, and show me the result.",
+      "toolboxes": {
+        "hash": "c0e558b0bc8b102d7dac483ae986013346ca09a322a34b11dccf3005c436198e",
+        "predicted": [
+          "sequence"
+        ],
+        "top": [
+          {
+            "id": "sequence",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "8f7dfe19fc39f58b43b90a9f299349a71e3a8e42f7c2bc04c992e452db1edabb",
+        "predicted": [
+          "molbio_sequence_edit"
+        ],
+        "top": [
+          {
+            "id": "molbio_sequence_edit",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "sanger-assemble",
+      "text": "The three Sanger reads are in the workspace file `reads.fa`. Assemble them into one contig (minimum overlap 40, no quality trimming) and tell me the coverage and whether every read placed. Use the file path rather than retyping the reads.",
+      "toolboxes": {
+        "hash": "3627a4fb3e5c3a12d8b4b56c2e46d06662bcf90dd36dbab542c90edd39ebeb77",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 9
+          }
+        ]
+      },
+      "tools": {
+        "hash": "5b1b9d6f5925b81f3ef1d179f0d25e6c04fb0873d70aa94c1d0eae390305d6e8",
+        "predicted": [
+          "molbio_sanger_assemble"
+        ],
+        "top": [
+          {
+            "id": "molbio_sanger_assemble",
+            "score": 11
+          }
+        ]
+      }
+    },
+    {
+      "id": "editing-outcome",
+      "text": "These four Sanger reads come from editing a 96 bp reference (ATG + 30×GCT + TAA). They are in the file `reads.fa` (FASTA) in your working directory — pass that file to the tool instead of retyping the sequences. Cluster them into alleles, and give each frequency and protein effect inside the CDS 1-96. Treat the reference as linear.\\n\\n\\n\\nThe reference is ATG + 30×GCT + TAA (96 bp).",
+      "toolboxes": {
+        "hash": "c00106ee5de9f08632b7df6337d096d5368f4fa8ae51cf31ecc4aa188a3b31a2",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 11
+          },
+          {
+            "id": "protein",
+            "score": 3
+          },
+          {
+            "id": "alignment",
+            "score": 3
+          }
+        ]
+      },
+      "tools": {
+        "hash": "d5a059499eb397d6a79567b13d7f1f893bfaef485bc1c4fbef474b715f8756a8",
+        "predicted": [
+          "molbio_editing_outcome",
+          "molbio_fasta_fastq"
+        ],
+        "top": [
+          {
+            "id": "molbio_editing_outcome",
+            "score": 14
+          },
+          {
+            "id": "molbio_fasta_fastq",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "png-output",
+      "text": "Draw a 1 kb ladder virtual gel with two lanes: lane 1 has fragments of 3000 and 1000 bp, and lane 2 has a 1500 bp fragment. Write the gel to both `gel.svg` and `gel.png` in my working directory, and tell me the PNG path.",
+      "toolboxes": {
+        "hash": "1feab786b491d55f6257d9d4f328c9a21c9f7451953e934748fef99390c80276",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "eb7a941947fe91a4241fbe0cce275c61610768b880bf70d211bf88a61e2b24d8",
+        "predicted": [
+          "molbio_virtual_gel"
+        ],
+        "top": [
+          {
+            "id": "molbio_virtual_gel",
+            "score": 14
+          }
+        ]
+      }
+    },
+    {
+      "id": "qpcr-amplification-curve",
+      "text": "I modeled a perfect qPCR amplification curve with fluorescence y = 1000 + 9000 / (1 + exp(-1.5 * (cycle - 24))) for cycles 1 through 40. Treat the first 5 cycles as the baseline. Use a relative threshold of 20% of the maximum baseline-subtracted signal and tell me both the threshold Cq and the second-derivative Cq. Also fit a 4-parameter logistic curve and give the bottom, top, EC50 cycle, slope and R². Does the curve look amplified?",
+      "toolboxes": {
+        "hash": "de717e0f038cce8bd295456d7f854aeba16654d29cf5731c786447da56ba8792",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 13
+          }
+        ]
+      },
+      "tools": {
+        "hash": "9415b7f54f929054dd99440c43ea994d9a0ae3bd1692703a812fdf8f381ae9fc",
+        "predicted": [
+          "molbio_qpcr_curve"
+        ],
+        "top": [
+          {
+            "id": "molbio_qpcr_curve",
+            "score": 26
+          }
+        ]
+      }
+    }
+  ],
+  "heldout": [
+    {
+      "id": "en-opposite-strand",
+      "text": "I need the opposite strand of this DNA piece so I can paste it into my cloning vector.",
+      "toolboxes": {
+        "hash": "701e6e6ca7fa04c1d1e65c4b0597a15b792405c5ecf7251ed6078e576cc83658",
+        "predicted": [],
+        "top": [
+          {
+            "id": "cloning",
+            "score": 2
+          }
+        ]
+      },
+      "tools": {
+        "hash": "92def5d72f7fb36ce8515ee8fdd63d36a906770f58a735cb3a9b1c375364aac8",
+        "predicted": [
+          "molbio_reverse_complement"
+        ],
+        "top": [
+          {
+            "id": "molbio_reverse_complement",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-gc-fraction",
+      "text": "What fraction of this amplicon is G or C?",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "4daa9e8213e855aebc22e5af2512634ad056d99d80f65401eeeb1fbe1b503050",
+        "predicted": [
+          "molbio_gc_content"
+        ],
+        "top": [
+          {
+            "id": "molbio_gc_content",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-cuts-once",
+      "text": "Which restriction enzymes chop my vector at a single position but leave my insert untouched?",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "818330114fcdb9504e91b3e1a637705ce488f93c7ebc6583728f3ba344659651",
+        "predicted": [
+          "molbio_unique_cutters"
+        ],
+        "top": [
+          {
+            "id": "molbio_unique_cutters",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-one-pot-enzymes",
+      "text": "Can Acc65I and KpnI be used together in one digestion reaction without switching buffers?",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "adf246b36f037192cd967be7617125f89ee0b73a0cb010d55ff5430d2ea96c59",
+        "predicted": [
+          "molbio_double_digest"
+        ],
+        "top": [
+          {
+            "id": "molbio_double_digest",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-nuclease-assay",
+      "text": "Set me up a 5' nuclease assay with a fluorescent oligonucleotide between the two flanking primers.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "861a7e3e7d76b4bd144b456c08185cd787db637eeb40eb0804517c4eee66eda2",
+        "predicted": [
+          "molbio_design_taqman"
+        ],
+        "top": [
+          {
+            "id": "molbio_design_taqman",
+            "score": 9
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-protease-fragments",
+      "text": "Cut this protein at lysine and arginine with no missed sites and report each peptide's mass.",
+      "toolboxes": {
+        "hash": "378e0db6cc4ca8015539db26c967bf63b1eb084dd61d48b73f6dd61159f49e45",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 8
+          }
+        ]
+      },
+      "tools": {
+        "hash": "a9622d100f6a382af952296b1117c7ce52f765dbec7fc354e046c955b216da5c",
+        "predicted": [
+          "molbio_peptide_digest"
+        ],
+        "top": [
+          {
+            "id": "molbio_peptide_digest",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-thermal-ramp",
+      "text": "I have raw fluorescence readings across a temperature ramp; find the melting peaks and give me the derivative plot.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "36e25d25bdfa8b3f88e11b736883db0c3cf80d4116e97406b6fd66aec0a61602",
+        "predicted": [
+          "molbio_qpcr_curve"
+        ],
+        "top": [
+          {
+            "id": "molbio_qpcr_curve",
+            "score": 9
+          },
+          {
+            "id": "molbio_plot",
+            "score": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-cpg-rich",
+      "text": "Does this promoter have regions with unusually high CpG density?",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "e9dcdb05d89aabcb9a0432d43ab86105f440ac07419861e302325ec32a596890",
+        "predicted": [
+          "molbio_gc_composition"
+        ],
+        "top": [
+          {
+            "id": "molbio_gc_composition",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-family-tree",
+      "text": "Work out the evolutionary relationships among these four sequences and draw a labeled tree.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "1d5c0e0ca923a26334fe0003db496a797dbf12ddc607d040d3bf78ad4f0ec4d7",
+        "predicted": [
+          "molbio_phylogenetic_tree"
+        ],
+        "top": [
+          {
+            "id": "molbio_phylogenetic_tree",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-synonymous-removal",
+      "text": "Change the DNA so a restriction site vanishes, but the translated amino-acid chain stays exactly the same.",
+      "toolboxes": {
+        "hash": "460f95eea7eddde43435c2684a77c187161bef350e5e3b5629d6ce3971f06548",
+        "predicted": [],
+        "top": [
+          {
+            "id": "sequence",
+            "score": 3
+          }
+        ]
+      },
+      "tools": {
+        "hash": "ba31991422e73cdc0af70adcda445b7d60a8a9c3d447703de85a9a408f46261b",
+        "predicted": [
+          "molbio_silent_site_mutagenesis"
+        ],
+        "top": [
+          {
+            "id": "molbio_silent_site_mutagenesis",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-lineup-two",
+      "text": "Which parts of these two DNA strings line up, and where do they differ?",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "3f8cb5390253d1cffc363335b1f18a3e409d76c1dc788ace77a89cbc0169fe5a",
+        "predicted": [
+          "molbio_align"
+        ],
+        "top": [
+          {
+            "id": "molbio_align",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-trace-check",
+      "text": "Compare my capillary trace to the reference plasmid and list any base that disagrees.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "6364d6f1daa29251654ac71467385ef0429b597f20cd9a7315950e91ae988a5b",
+        "predicted": [
+          "molbio_verify_sanger"
+        ],
+        "top": [
+          {
+            "id": "molbio_verify_sanger",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "zh-flip-strand",
+      "text": "把这段序列翻成另一条链，方向也要反过来。",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "92def5d72f7fb36ce8515ee8fdd63d36a906770f58a735cb3a9b1c375364aac8",
+        "predicted": [
+          "molbio_reverse_complement"
+        ],
+        "top": [
+          {
+            "id": "molbio_reverse_complement",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "zh-gc-fraction",
+      "text": "这段扩增产物里 G 和 C 加起来占多大比例？",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "4daa9e8213e855aebc22e5af2512634ad056d99d80f65401eeeb1fbe1b503050",
+        "predicted": [
+          "molbio_gc_content"
+        ],
+        "top": [
+          {
+            "id": "molbio_gc_content",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "zh-vector-single-cut",
+      "text": "帮我挑一个只切载体一次、完全不切插入片段的酶。",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "818330114fcdb9504e91b3e1a637705ce488f93c7ebc6583728f3ba344659651",
+        "predicted": [
+          "molbio_unique_cutters"
+        ],
+        "top": [
+          {
+            "id": "molbio_unique_cutters",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "zh-one-tube-buffer",
+      "text": "哪两种限制酶能放在同一管里反应而不用补加别的缓冲体系？",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "adf246b36f037192cd967be7617125f89ee0b73a0cb010d55ff5430d2ea96c59",
+        "predicted": [
+          "molbio_double_digest"
+        ],
+        "top": [
+          {
+            "id": "molbio_double_digest",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "zh-fluorescent-assay",
+      "text": "给我设计一个带荧光标记寡核苷酸的 5' 核酸外切酶法检测体系。",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "861a7e3e7d76b4bd144b456c08185cd787db637eeb40eb0804517c4eee66eda2",
+        "predicted": [
+          "molbio_design_taqman"
+        ],
+        "top": [
+          {
+            "id": "molbio_design_taqman",
+            "score": 9
+          }
+        ]
+      }
+    },
+    {
+      "id": "zh-protease-fragments",
+      "text": "把这条蛋白从赖氨酸和精氨酸后面切开，列出每段的质荷比。",
+      "toolboxes": {
+        "hash": "672e5ae96c67f197c1439ce7b7c9623c2d3b193ed2e0bc5da0d2d5d3364d2da9",
+        "predicted": [],
+        "top": [
+          {
+            "id": "protein",
+            "score": 3
+          }
+        ]
+      },
+      "tools": {
+        "hash": "a9622d100f6a382af952296b1117c7ce52f765dbec7fc354e046c955b216da5c",
+        "predicted": [
+          "molbio_peptide_digest"
+        ],
+        "top": [
+          {
+            "id": "molbio_peptide_digest",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "zh-unwinding-peaks",
+      "text": "我有一组随温度变化的荧光读数，帮我找解链峰并画导数曲线。",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "7358853e3dc9f786d53beaa77bbc932f6bff6450c302325cfc1faaa84d82970c",
+        "predicted": [
+          "molbio_qpcr_curve"
+        ],
+        "top": [
+          {
+            "id": "molbio_qpcr_curve",
+            "score": 10
+          }
+        ]
+      }
+    },
+    {
+      "id": "zh-cpg-dense",
+      "text": "帮我看看这个启动子附近有没有 CpG 特别密集的区段。",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "e9dcdb05d89aabcb9a0432d43ab86105f440ac07419861e302325ec32a596890",
+        "predicted": [
+          "molbio_gc_composition"
+        ],
+        "top": [
+          {
+            "id": "molbio_gc_composition",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "zh-relationship-tree",
+      "text": "这几条序列的亲缘关系怎么排？给我画一棵树。",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "1d5c0e0ca923a26334fe0003db496a797dbf12ddc607d040d3bf78ad4f0ec4d7",
+        "predicted": [
+          "molbio_phylogenetic_tree"
+        ],
+        "top": [
+          {
+            "id": "molbio_phylogenetic_tree",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "zh-synonymous-site-removal",
+      "text": "不改变蛋白质序列的前提下，把这个酶切位点去掉。",
+      "toolboxes": {
+        "hash": "aea7e4df21e2ccd0402996aa7e13e0fd5295e54097cc71bf541776e7d757042d",
+        "predicted": [
+          "protein",
+          "cloning"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 6
+          },
+          {
+            "id": "cloning",
+            "score": 5
+          },
+          {
+            "id": "sequence",
+            "score": 3
+          }
+        ]
+      },
+      "tools": {
+        "hash": "e05fbe4296e4b343277c2b58d33251fbeb7426b9191df3f2be533834c5b43313",
+        "predicted": [
+          "molbio_silent_site_mutagenesis"
+        ],
+        "top": [
+          {
+            "id": "molbio_silent_site_mutagenesis",
+            "score": 13
+          }
+        ]
+      }
+    },
+    {
+      "id": "neg-en-align-translate",
+      "text": "Don't align anything; just translate this ORF.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "ddff68cb3582e6398564a58c9e245f6cb5c34e69370d867f7a18c50179702e99",
+        "predicted": [
+          "molbio_translate"
+        ],
+        "top": [
+          {
+            "id": "molbio_translate",
+            "score": 10
+          }
+        ]
+      }
+    },
+    {
+      "id": "neg-en-parser",
+      "text": "Skip the plasmid map; I only want the feature table from this GenBank file.",
+      "toolboxes": {
+        "hash": "940a7b8bab8143a7984f2d9b6553b0f9fc5c033ef774f561cd046116d9fd19e1",
+        "predicted": [
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "plasmids",
+            "score": 9
+          }
+        ]
+      },
+      "tools": {
+        "hash": "bdf5bbc1736c278b062ae372061257a0cf79ce1c41782c4ab01640f44fc8dbf6",
+        "predicted": [
+          "molbio_parse_genbank"
+        ],
+        "top": [
+          {
+            "id": "molbio_parse_genbank",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "neg-en-pcr-math",
+      "text": "Don't bother simulating PCR—just tell me how many templates are in this mass of DNA.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "bee36d8215069448ef39830a41e2014778757fe29e66bdcbff53e0eb27b07fcd",
+        "predicted": [
+          "molbio_lab_math"
+        ],
+        "top": [
+          {
+            "id": "molbio_lab_math",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "neg-zh-restriction-revcomp",
+      "text": "不用做酶切位点分析，只把我的插入片段反向互补一下。",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "b4d3ed2ddce2f7d7af86d36a62303d9891d5150060e8182f26ddfb39133f48c7",
+        "predicted": [
+          "molbio_reverse_complement"
+        ],
+        "top": [
+          {
+            "id": "molbio_reverse_complement",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "neg-zh-no-plot-primer-mw",
+      "text": "别画图，也不要给我推荐引物；我只想知道这条肽的分子量。",
+      "toolboxes": {
+        "hash": "64a37fd1f15b1b46fcda27ac53da7477605dd21e52e5574e8cfaca46dae3b0ac",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 7
+          }
+        ]
+      },
+      "tools": {
+        "hash": "615f98a322846b12c5774e7184d5f46d8c25051e9433c5111e7e4fcd75ad0aff",
+        "predicted": [
+          "molbio_protein_props"
+        ],
+        "top": [
+          {
+            "id": "molbio_protein_props",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "neg-en-no-probe-dimer",
+      "text": "I don't need a probe; just check whether these two primers form dimers.",
+      "toolboxes": {
+        "hash": "644b74a31576c393e88f873a7cace72d6a0af5b1b73948779f0a5516e402f615",
+        "predicted": [],
+        "top": [
+          {
+            "id": "primers",
+            "score": 3
+          }
+        ]
+      },
+      "tools": {
+        "hash": "2afe6da97c09d8b75bcdcb7242497a998e9251f7ccf7a05527b823ab1e09dc55",
+        "predicted": [
+          "molbio_primer_check"
+        ],
+        "top": [
+          {
+            "id": "molbio_primer_check",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-revcomp-gc",
+      "text": "Reverse-complement this insert, then calculate its GC content.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "e745b748fb2ed0d056402467ecc54f77d419fc6b7793ec1d0b1f228b8ae8f19b",
+        "predicted": [
+          "molbio_reverse_complement",
+          "molbio_gc_content"
+        ],
+        "top": [
+          {
+            "id": "molbio_reverse_complement",
+            "score": 8
+          },
+          {
+            "id": "molbio_gc_content",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-translate-signal",
+      "text": "Translate this ORF and check the protein for a secretion signal.",
+      "toolboxes": {
+        "hash": "2720babd0bea367c6bb8f7eb3f1106869d265e94abdabde01a7dd5067e97b71b",
+        "predicted": [],
+        "top": [
+          {
+            "id": "protein",
+            "score": 3
+          }
+        ]
+      },
+      "tools": {
+        "hash": "5be0271e19838792a09ca77ea2abe90c5a35ced7bd243107abce8297f8d703b7",
+        "predicted": [
+          "molbio_translate",
+          "molbio_signal_peptide"
+        ],
+        "top": [
+          {
+            "id": "molbio_translate",
+            "score": 10
+          },
+          {
+            "id": "molbio_signal_peptide",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-primers-dimers",
+      "text": "Design qPCR primers for this cDNA, then see whether they form dimers with each other.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "7b04017b6559a545467479be562cad5f2203e0bd6e5b0e24015b224d20543c67",
+        "predicted": [
+          "molbio_design_primers",
+          "molbio_primer_check"
+        ],
+        "top": [
+          {
+            "id": "molbio_design_primers",
+            "score": 5
+          },
+          {
+            "id": "molbio_primer_check",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-orf-hydropathy",
+      "text": "Find the open reading frames in this sequence and show the protein's hydropathy profile.",
+      "toolboxes": {
+        "hash": "721a367675816fcdb3d98166099167822f64913f315b59cf15ee5b84d4cfa0e1",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 8
+          }
+        ]
+      },
+      "tools": {
+        "hash": "35a6bb1d5287e4f8607d5043153c3a832306ea0a84398ce7b08f0706dd663abb",
+        "predicted": [
+          "molbio_translate",
+          "molbio_hydropathy_plot"
+        ],
+        "top": [
+          {
+            "id": "molbio_translate",
+            "score": 10
+          },
+          {
+            "id": "molbio_hydropathy_plot",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-methylation-double",
+      "text": "Check whether Dam methylation blocks EcoRI, and then plan an EcoRI/BamHI double digest.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "81ddaa3eecf1cb0bdca0918a9096d997d45e80e39ae9817110d3ce8a3eb0275d",
+        "predicted": [
+          "molbio_methylation_check",
+          "molbio_double_digest"
+        ],
+        "top": [
+          {
+            "id": "molbio_methylation_check",
+            "score": 10
+          },
+          {
+            "id": "molbio_double_digest",
+            "score": 10
+          },
+          {
+            "id": "molbio_peptide_digest",
+            "score": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-align-conserved",
+      "text": "Align these three sequences, then find the conserved columns.",
+      "toolboxes": {
+        "hash": "ae0367b3a9ece05c15f30f1b3c0dfc6f93e701fcb4419533d88a5b0931d6e11e",
+        "predicted": [
+          "alignment"
+        ],
+        "top": [
+          {
+            "id": "alignment",
+            "score": 13
+          }
+        ]
+      },
+      "tools": {
+        "hash": "507b0b21bff1dfe80c897edfafd50c518f6aa23e6dce2eb0876912d18a4eb42c",
+        "predicted": [
+          "molbio_conservation",
+          "molbio_msa_align"
+        ],
+        "top": [
+          {
+            "id": "molbio_conservation",
+            "score": 17
+          },
+          {
+            "id": "molbio_msa_align",
+            "score": 12
+          },
+          {
+            "id": "molbio_align",
+            "score": 4
+          }
+        ]
+      }
+    },
+    {
+      "id": "multi-zh-translate-hydropathy",
+      "text": "先把我这段 DNA 翻译一下，再画它的疏水性曲线。",
+      "toolboxes": {
+        "hash": "b77985ae51bb4cac585027e8b4dfb90a8d97cbb47e8b531abf23d0bb7a184b92",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "014c4b267390de8dfa534ded8d256a741ffa7f9cf92f210fc95e978c2729c443",
+        "predicted": [
+          "molbio_translate",
+          "molbio_hydropathy_plot"
+        ],
+        "top": [
+          {
+            "id": "molbio_translate",
+            "score": 5
+          },
+          {
+            "id": "molbio_hydropathy_plot",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "none-greeting",
+      "text": "Hello, how are you today?",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      }
+    },
+    {
+      "id": "none-weather-zh",
+      "text": "今天天气不错，随便聊两句。",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      }
+    },
+    {
+      "id": "none-pcr-concept",
+      "text": "Explain in one sentence what PCR is, without running any tool.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      }
+    },
+    {
+      "id": "none-thanks",
+      "text": "Thanks, that answer was helpful. No further analysis needed.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      }
+    },
+    {
+      "id": "none-snp-meaning",
+      "text": "What does the abbreviation SNP stand for?",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      }
+    },
+    {
+      "id": "none-quote-zh",
+      "text": "帮我写一句关于科学的名言。",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      }
+    },
+    {
+      "id": "file-ab1-compare",
+      "text": "Open this .ab1 and compare it with pUC118.dna.",
+      "toolboxes": {
+        "hash": "9b6cee01b7741e66e7c6e0f509691f0243aac7ffc06803f3f3c8b6b06f1d0057",
+        "predicted": [
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "plasmids",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "b0a6b8debc05017f30d0a7a5d77f24d2680f2d1e3e01c0b8f632627427cc0776",
+        "predicted": [
+          "molbio_verify_sanger"
+        ],
+        "top": [
+          {
+            "id": "molbio_verify_sanger",
+            "score": 10
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-gbk-picture",
+      "text": "Turn this .gbk file directly into a picture with the enzyme sites marked.",
+      "toolboxes": {
+        "hash": "71d0073f2ad52ff2f6db3d10d7bf48e0de8e9bbfd24ecf61ff548520055aa650",
+        "predicted": [
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "plasmids",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "0723a6c088e885c811dd8323357c6b04890fd9a019d7007f1959ee6522cca425",
+        "predicted": [
+          "molbio_plasmid_map_file"
+        ],
+        "top": [
+          {
+            "id": "molbio_plasmid_map_file",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-fastq-quality",
+      "text": "Read my amplicon sequences in reads.fastq and give per-read quality statistics.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "4f41f76412e4588e0543270a27c59fe698a2a52df96146b117da0dc003770270",
+        "predicted": [
+          "molbio_fastq_qc"
+        ],
+        "top": [
+          {
+            "id": "molbio_fastq_qc",
+            "score": 10
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-csv-volcano",
+      "text": "From results.csv, draw a volcano plot of log2 fold change against p-value.",
+      "toolboxes": {
+        "hash": "63dc60517b87209554022e7ef95dd57612879c4a5d5f657a3f89a8866538bd80",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "bb52038f88d733bc5ee9b281e18586b4d26803d08c5e05c5c7b65f899b1facfe",
+        "predicted": [
+          "molbio_plot"
+        ],
+        "top": [
+          {
+            "id": "molbio_plot",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-extract-fasta",
+      "text": "Save this sequence as FASTA after pulling out positions 10–50.",
+      "toolboxes": {
+        "hash": "2d6969754d8451e15073693d2fe3f9799421316cb400e892c6514504c4065092",
+        "predicted": [],
+        "top": [
+          {
+            "id": "alignment",
+            "score": 3
+          }
+        ]
+      },
+      "tools": {
+        "hash": "db271f898caa25808586e0ab9d81a81c40067d1730c932edbb8e765fdc39c9e5",
+        "predicted": [
+          "molbio_extract_region"
+        ],
+        "top": [
+          {
+            "id": "molbio_extract_region",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-dna-map",
+      "text": "Open pUC118.dna and draw it, marking EcoRI and HindIII.",
+      "toolboxes": {
+        "hash": "9b6cee01b7741e66e7c6e0f509691f0243aac7ffc06803f3f3c8b6b06f1d0057",
+        "predicted": [
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "plasmids",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "0723a6c088e885c811dd8323357c6b04890fd9a019d7007f1959ee6522cca425",
+        "predicted": [
+          "molbio_plasmid_map_file"
+        ],
+        "top": [
+          {
+            "id": "molbio_plasmid_map_file",
+            "score": 5
+          }
+        ]
+      }
+    }
+  ],
+  "probes": [
+    {
+      "id": "empty",
+      "text": "",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      }
+    },
+    {
+      "id": "whitespace",
+      "text": "   ",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      }
+    },
+    {
+      "id": "punctuation-gc",
+      "text": "What is the GC% of this sequence?",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "8e188988e322ebdf6844bba76b33bc78e855687e34f570c000ef27b33c67316d",
+        "predicted": [
+          "molbio_gc_content"
+        ],
+        "top": [
+          {
+            "id": "molbio_gc_content",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "punctuation-dna",
+      "text": "Open this .dna file",
+      "toolboxes": {
+        "hash": "9b6cee01b7741e66e7c6e0f509691f0243aac7ffc06803f3f3c8b6b06f1d0057",
+        "predicted": [
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "plasmids",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "3c32640b985d4c44152abc13023599ace049e52b457c2194ecb0a7be4e48a71d",
+        "predicted": [
+          "molbio_parse_snapgene"
+        ],
+        "top": [
+          {
+            "id": "molbio_parse_snapgene",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "mixed-cjk-crispr",
+      "text": "请用 Cas12a 设计向导RNA。",
+      "toolboxes": {
+        "hash": "5941a91c004a67aaab6f72b5243e7936a7a4f165f2f665690cf61d6633930689",
+        "predicted": [
+          "crispr"
+        ],
+        "top": [
+          {
+            "id": "crispr",
+            "score": 10
+          }
+        ]
+      },
+      "tools": {
+        "hash": "2cc6c8e0e284acd2e9ac7d2e495ffb2d9de1ef10c266498a4614d4e0139837b0",
+        "predicted": [
+          "molbio_grna_design"
+        ],
+        "top": [
+          {
+            "id": "molbio_grna_design",
+            "score": 10
+          }
+        ]
+      }
+    },
+    {
+      "id": "literature-vs-crispr",
+      "text": "Search the literature for CRISPR base-editing papers.",
+      "toolboxes": {
+        "hash": "f26383033f4d7db9695f28ea49d6dccca82a47fd9c61a214ff7d783985d97b75",
+        "predicted": [
+          "records",
+          "crispr"
+        ],
+        "top": [
+          {
+            "id": "records",
+            "score": 14
+          },
+          {
+            "id": "crispr",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "46ec3a48010070293dd08a7071c54e3adeebf9fd3f8ea296f1b96de44d7a56fc",
+        "predicted": [
+          "molbio_pubmed_search",
+          "molbio_grna_design"
+        ],
+        "top": [
+          {
+            "id": "molbio_pubmed_search",
+            "score": 9
+          },
+          {
+            "id": "molbio_grna_design",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "starter-only",
+      "text": "Give me the reverse-complement sequence and its GC content.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "e745b748fb2ed0d056402467ecc54f77d419fc6b7793ec1d0b1f228b8ae8f19b",
+        "predicted": [
+          "molbio_reverse_complement",
+          "molbio_gc_content"
+        ],
+        "top": [
+          {
+            "id": "molbio_reverse_complement",
+            "score": 8
+          },
+          {
+            "id": "molbio_gc_content",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "no-tool-greeting",
+      "text": "Hello, how are you today?",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      }
+    },
+    {
+      "id": "negation-en",
+      "text": "Don't align anything; just translate this ORF.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "ddff68cb3582e6398564a58c9e245f6cb5c34e69370d867f7a18c50179702e99",
+        "predicted": [
+          "molbio_translate"
+        ],
+        "top": [
+          {
+            "id": "molbio_translate",
+            "score": 10
+          }
+        ]
+      }
+    },
+    {
+      "id": "negation-zh",
+      "text": "别画图，也不要给我推荐引物；我只想知道这条肽的分子量。",
+      "toolboxes": {
+        "hash": "64a37fd1f15b1b46fcda27ac53da7477605dd21e52e5574e8cfaca46dae3b0ac",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 7
+          }
+        ]
+      },
+      "tools": {
+        "hash": "615f98a322846b12c5774e7184d5f46d8c25051e9433c5111e7e4fcd75ad0aff",
+        "predicted": [
+          "molbio_protein_props"
+        ],
+        "top": [
+          {
+            "id": "molbio_protein_props",
+            "score": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-ab1",
+      "text": "Open this .ab1 and compare it with pUC118.dna.",
+      "toolboxes": {
+        "hash": "9b6cee01b7741e66e7c6e0f509691f0243aac7ffc06803f3f3c8b6b06f1d0057",
+        "predicted": [
+          "plasmids"
+        ],
+        "top": [
+          {
+            "id": "plasmids",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "b0a6b8debc05017f30d0a7a5d77f24d2680f2d1e3e01c0b8f632627427cc0776",
+        "predicted": [
+          "molbio_verify_sanger"
+        ],
+        "top": [
+          {
+            "id": "molbio_verify_sanger",
+            "score": 10
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-csv-volcano",
+      "text": "From results.csv, draw a volcano plot of log2 fold change against p-value.",
+      "toolboxes": {
+        "hash": "63dc60517b87209554022e7ef95dd57612879c4a5d5f657a3f89a8866538bd80",
+        "predicted": [
+          "sequencing"
+        ],
+        "top": [
+          {
+            "id": "sequencing",
+            "score": 5
+          }
+        ]
+      },
+      "tools": {
+        "hash": "bb52038f88d733bc5ee9b281e18586b4d26803d08c5e05c5c7b65f899b1facfe",
+        "predicted": [
+          "molbio_plot"
+        ],
+        "top": [
+          {
+            "id": "molbio_plot",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "abstain-concept",
+      "text": "Why can two primers bind to each other and form dimers? I'm asking about the general idea only — I don't have any sequences to analyze.",
+      "toolboxes": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      },
+      "tools": {
+        "hash": "1dfcacf51f85a745b80a969dbb6641163abc4690f793e8d14b44ab6a2cccfe07",
+        "predicted": [],
+        "top": []
+      }
+    },
+    {
+      "id": "zh-conservation",
+      "text": "这份 DNA 多序列比对里，哪些列是保守的、哪些是可变的？给我一致性序列和各列的保守性得分。",
+      "toolboxes": {
+        "hash": "eefc1cb7cd17d37933ac730ed10f1a4065d1a01b6ed1858af101379dc175192f",
+        "predicted": [
+          "alignment"
+        ],
+        "top": [
+          {
+            "id": "alignment",
+            "score": 9
+          }
+        ]
+      },
+      "tools": {
+        "hash": "05342ae2d2a925ee71bb09635a9176f6b9106464c7f20bdf366be014b06ce004",
+        "predicted": [
+          "molbio_conservation"
+        ],
+        "top": [
+          {
+            "id": "molbio_conservation",
+            "score": 13
+          }
+        ]
+      }
+    },
+    {
+      "id": "records-protocol-pair",
+      "text": "Add this protocol to my library, then show me every protocol currently saved: name 'Miniprep', category 'cloning', steps ['Pellet cells', 'Lyse', 'Bind', 'Wash', 'Elute'].",
+      "toolboxes": {
+        "hash": "2b1ed31052ae6fa045dddd3b2e34bc4dfe5245ac67548ee9cad7a09cb4e0d4d6",
+        "predicted": [
+          "records"
+        ],
+        "top": [
+          {
+            "id": "records",
+            "score": 4
+          },
+          {
+            "id": "cloning",
+            "score": 2
+          }
+        ]
+      },
+      "tools": {
+        "hash": "2fd41a57ef9d73db562921df92bd84fa640d878f01e7d5734e9c08762f11bab4",
+        "predicted": [
+          "molbio_protocol_list",
+          "molbio_protocol_add"
+        ],
+        "top": [
+          {
+            "id": "molbio_protocol_list",
+            "score": 11
+          },
+          {
+            "id": "molbio_protocol_add",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "records-tag-update",
+      "text": "Skip the literature search — the paper is already in my library. Just change its tags to 'prime-editing' for the entry with PMID 12345678.",
+      "toolboxes": {
+        "hash": "6dbf5675b0fcf81b445f3b4c97d441ef3703574d7faea0acb8e9944a7398526a",
+        "predicted": [
+          "records"
+        ],
+        "top": [
+          {
+            "id": "records",
+            "score": 8
+          }
+        ]
+      },
+      "tools": {
+        "hash": "c5d0fac0190f276ab3d103cabe2eaac2ec84fd2f1ac66e3884588f67f3bdfef5",
+        "predicted": [
+          "molbio_paper_update"
+        ],
+        "top": [
+          {
+            "id": "molbio_paper_update",
+            "score": 10
+          },
+          {
+            "id": "molbio_pubmed_abstract",
+            "score": 3
+          }
+        ]
+      }
+    }
+  ]
+}

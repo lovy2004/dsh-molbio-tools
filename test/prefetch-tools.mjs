@@ -100,7 +100,7 @@ for (const task of tasks) {
 }
 assert.equal(withExpectations, 73);
 assert.equal(rawCovered, withExpectations, 'raw top-2 covers every expect_tools set: ' + rawMisses.join('; '));
-assert.equal(rawFirstHit, 69, 'raw first pick is an expected tool on 69/73 tasks');
+assert.equal(rawFirstHit, 71, 'raw first pick is an expected tool on 71/73 tasks');
 
 // ── current-stage replay: starter retained, group-gated concrete tools ─────
 
@@ -147,8 +147,8 @@ for (const task of tasks) {
 }
 assert.equal(hiddenTasks, 58);
 assert.equal(gatedCovered, hiddenTasks, 'group-gated top-2 covers every hidden expected tool: ' + gatedMisses.join('; '));
-assert.equal(gatedExtras, 7, 'the current-stage replay adds seven non-required hidden tools');
-assert.equal(gatedPredictions, 70, '70 hidden tools are predicted across the 75 tasks');
+assert.equal(gatedExtras, 5, 'the current-stage replay adds five non-required hidden tools');
+assert.equal(gatedPredictions, 68, '68 hidden tools are predicted across the 75 tasks');
 assert.equal(Math.max(...toolPayload) <= 30000, true, 'gated tool-level prefetch stays within 30,000 chars');
 assert.equal(toolPayload.filter((chars) => chars > 30000).length, 0);
 assert.ok(mean(groupPayload) - mean(toolPayload) > 8000, 'tool-level prefetch removes at least 8k chars on average');
@@ -170,9 +170,9 @@ for (const task of tasks) {
     noExpectExamples.push(`${task.id} -> ${predicted.join(',')}`);
   }
 }
-assert.equal(zeroPredictions, 100);
-assert.equal(mean(zeroPayload), 3536);
-assert.equal(Math.max(...zeroPayload), 7872);
+assert.equal(zeroPredictions, 98);
+assert.equal(mean(zeroPayload), 3598);
+assert.equal(Math.max(...zeroPayload), 13092);
 assert.equal(zeroPayload.filter((chars) => chars > 30000).length, 0);
 assert.equal(noExpectPredicted, 1, 'one of the two no-expectation tasks receives a concrete pick (lab_math)');
 

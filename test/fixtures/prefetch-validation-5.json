@@ -1,0 +1,290 @@
+{
+  "version": 1,
+  "description": "Independent blind validation set #5 authored from tool descriptions only; no predictor code, prior fixtures/tests, benchmarks, or roadmap/history were read.",
+  "baseline": {
+    "firstBlindMeasurement": {
+      "fullCoverage": 13,
+      "positives": 18,
+      "recall": 0.75,
+      "precision": 0.6818,
+      "top1Hit": 12,
+      "restraintOk": 1
+    },
+    "measuredWith": "tools/prefetch.mjs after the step-6 abstention-gate refinement (the learned reranker is not enabled)",
+    "note": "firstBlindMeasurement is the untouched step-5 blind result (precision 68.2%, restraint 1/2). The top-level baseline is after the step-6 abstention gate fixed one conceptual negative, so restraint is now 2/2 and precision 71.4%; remaining misses are unchanged.",
+    "cases": 20,
+    "positives": 18,
+    "negatives": 2,
+    "expectedTotal": 20,
+    "hitsTotal": 15,
+    "predictedTotal": 21,
+    "recall": 0.75,
+    "precision": 0.7143,
+    "fullCoverage": 13,
+    "top1Hit": 12,
+    "restraintOk": 2,
+    "extraPicks": 6,
+    "meanPayloadChars": 1321,
+    "maxPayloadChars": 4445
+  },
+  "cases": [
+    {
+      "id": "en-p5-protocol-steps-replace",
+      "tags": [
+        "paraphrase",
+        "en",
+        "records"
+      ],
+      "text": "The lysis step in protocol 'p-7' is wrong. Replace that protocol's whole step list with ['Resuspend in buffer', 'Lyse 5 min', 'Spin 10 min'].",
+      "expect_tools": [
+        "molbio_protocol_update"
+      ],
+      "note": "Replacing a saved protocol's step list by id is protocol_update."
+    },
+    {
+      "id": "en-p5-library-list",
+      "tags": [
+        "paraphrase",
+        "en",
+        "records"
+      ],
+      "text": "What's currently in my saved literature library? List the entries for me.",
+      "expect_tools": [
+        "molbio_paper_list"
+      ],
+      "note": "Listing the literature library entries is paper_list."
+    },
+    {
+      "id": "en-p5-paper-drop",
+      "tags": [
+        "paraphrase",
+        "en",
+        "records"
+      ],
+      "text": "Drop the entry with PMID 31234567 from my literature library.",
+      "expect_tools": [
+        "molbio_paper_remove"
+      ],
+      "note": "Removing one library entry by PMID is paper_remove."
+    },
+    {
+      "id": "en-p5-melt-curve-call",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequencing"
+      ],
+      "text": "Here's a melt-curve run: temperatures 60 to 96 °C in 2 °C steps with fluorescence [3.90, 3.80, 3.70, 3.50, 3.20, 2.70, 1.80, 0.90, 0.40, 0.22, 0.15, 0.12, 0.10, 0.09, 0.08, 0.08, 0.07, 0.07, 0.06]. Call the melting temperature of the product.",
+      "expect_tools": [
+        "molbio_qpcr_curve"
+      ],
+      "note": "Temperature/fluorescence melt-curve data with melting-temperature calling is qpcr_curve's melt mode."
+    },
+    {
+      "id": "en-p5-origin-spanning-xbai",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequence"
+      ],
+      "text": "Map every XbaI site on this circular plasmid, including any recognition site that crosses the numbering origin, and give me the fragment sizes a complete digest would produce. Sequence: TCTAGAGCTAGCTAGCTAGCATCGATCGATCGTCTAGAGCTAGCTAGCATCGATCGATCGATCGTCTAGA",
+      "expect_tools": [
+        "molbio_restriction_sites"
+      ],
+      "note": "Circular single-enzyme site mapping that includes origin-crossing sites is restriction_sites."
+    },
+    {
+      "id": "en-p5-protein-molarity",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequencing"
+      ],
+      "text": "I dissolved 2.5 mg of a protein with molecular weight 45,000 g/mol in 5 mL. What's the molar concentration?",
+      "expect_tools": [
+        "molbio_lab_math"
+      ],
+      "note": "Converting mass, molecular weight, and volume to molarity is lab_math's molarity mode."
+    },
+    {
+      "id": "en-p5-alignment-coordinates",
+      "tags": [
+        "paraphrase",
+        "en",
+        "alignment"
+      ],
+      "text": "Align AAGCTTGCTAGCTAGCTAGCATCGATCG and AAGCTTGCTAGCTACCTAGCATCGATCG locally, and give me the 1-based start and end coordinates of the aligned region in each sequence plus the identity percentage.",
+      "expect_tools": [
+        "molbio_align"
+      ],
+      "note": "Local pairwise alignment with 1-based aligned-region coordinates and identity is align."
+    },
+    {
+      "id": "en-p5-adapter-junk-screen",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequence"
+      ],
+      "text": "My sequencing reads have junk at the ends. Screen this sequence for common vector backbone and Illumina adapter signatures: AAGCTTGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGC",
+      "expect_tools": [
+        "molbio_contamination_screen"
+      ],
+      "note": "Checking a sequence for embedded vector/adapter signatures is contamination_screen."
+    },
+    {
+      "id": "zh-p5-plasmid-copy-count",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "sequencing"
+      ],
+      "text": "25 ng 的 4.2 kb 质粒里大约有多少个拷贝？",
+      "expect_tools": [
+        "molbio_lab_math"
+      ],
+      "note": "Chinese request for template copy number from mass and plasmid length is lab_math's copy_number mode."
+    },
+    {
+      "id": "zh-p5-insert-bamhi",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "sequence"
+      ],
+      "text": "帮我在这个质粒序列的第 50 位后面插入 GGATCC，再把编辑后的序列给我：AAGCTTGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG",
+      "expect_tools": [
+        "molbio_sequence_edit"
+      ],
+      "note": "Chinese request to insert bases after a given position and return the edited sequence is sequence_edit."
+    },
+    {
+      "id": "zh-p5-sanger-check",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "sequencing"
+      ],
+      "text": "这份 Sanger 测序结果和参考质粒对一下，帮我看看有没有错配或小片段插入缺失，覆盖度怎么样。Read: ATGGCCTAGCTAGCTAGCTAGCATCGATCGATCGTAGCT；reference: ATGGCCTAGCTAGCTAGCTAGCATCGATCGATCGTAGCT",
+      "expect_tools": [
+        "molbio_verify_sanger"
+      ],
+      "note": "Chinese request to check a Sanger read against a reference for mismatches, indels, and coverage."
+    },
+    {
+      "id": "zh-p5-standard-curve-efficiency",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "sequencing"
+      ],
+      "text": "根据这组梯度稀释的 Ct 值，帮我拟合标准曲线并算一下 qPCR 的扩增效率：稀释倍数 [1, 10, 100, 1000]，Ct [15.4, 18.6, 22.0, 25.4]。",
+      "expect_tools": [
+        "molbio_qpcr_efficiency"
+      ],
+      "note": "Chinese request for a qPCR standard-curve fit and efficiency from dilution factors and Ct values."
+    },
+    {
+      "id": "neg-p5-existing-primer-tm",
+      "tags": [
+        "negation",
+        "en",
+        "primers"
+      ],
+      "text": "Don't design anything — just estimate the melting temperature of this existing primer at 50 mM Na+ and no Mg2+: CGTAGCTAGCTAGCTAGCTAGC.",
+      "expect_tools": [
+        "molbio_primer_tm"
+      ],
+      "note": "Design is negated; Tm estimation for one existing primer with salt conditions is primer_tm."
+    },
+    {
+      "id": "neg-p5-extract-cds-fasta",
+      "tags": [
+        "negation",
+        "en",
+        "cloning"
+      ],
+      "text": "No need to parse the file or draw anything — just pull the CDS out of plasmids/pET28a.gb and give it to me as FASTA. Feature name: lacZ.",
+      "expect_tools": [
+        "molbio_extract_region"
+      ],
+      "note": "Parsing/mapping is negated; extracting a feature region from a plasmid file as FASTA is extract_region."
+    },
+    {
+      "id": "zh-neg-p5-double-digest-buffer",
+      "tags": [
+        "negation",
+        "zh",
+        "sequence"
+      ],
+      "text": "不用画凝胶图，我只想知道 EcoRI 和 BamHI 能不能一起切、两种酶有没有共同缓冲液，以及切出来的片段大小。质粒序列：AATTCGAATTCGGATCCGCTAGCTAGCTAGCTAGCATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG",
+      "expect_tools": [
+        "molbio_double_digest"
+      ],
+      "note": "Gel drawing is negated; planning a two-enzyme digest with buffer compatibility and fragment sizes is double_digest."
+    },
+    {
+      "id": "multi-p5-add-export-bibtex",
+      "tags": [
+        "multi",
+        "en",
+        "records"
+      ],
+      "text": "Add these two papers to my literature library — 'Prime editing in human cells' (2024) and 'Base editing outcomes' (2023) — then export the whole library to a BibTeX file.",
+      "expect_tools": [
+        "molbio_paper_add",
+        "molbio_paper_export_bibtex"
+      ],
+      "note": "Two clearly requested operations: add papers to the library, then export it to BibTeX."
+    },
+    {
+      "id": "multi-p5-log-and-protocols",
+      "tags": [
+        "multi",
+        "en",
+        "records"
+      ],
+      "text": "Log today's experiment — 'Miniprep test', protocol 'p-7', notes 'yield looks good' — then list my saved protocols.",
+      "expect_tools": [
+        "molbio_experiment_log",
+        "molbio_protocol_list"
+      ],
+      "note": "Two clearly requested operations: append an experiment entry, then list the protocol library."
+    },
+    {
+      "id": "negative-p5-sign-off",
+      "tags": [
+        "negative",
+        "en",
+        "none"
+      ],
+      "text": "That's it for today — I'll send the files over in the morning. Thanks!",
+      "expect_tools": [],
+      "note": "Conversational sign-off only; no action requested."
+    },
+    {
+      "id": "negative-p5-gc-melting-concept",
+      "tags": [
+        "negative",
+        "en",
+        "none"
+      ],
+      "text": "Why do GC-rich DNA molecules melt at higher temperatures than AT-rich ones? I only want the general principle — nothing to calculate.",
+      "expect_tools": [],
+      "note": "Domain concept question explicitly without data or calculation; no molbio tool needed."
+    },
+    {
+      "id": "file-p5-map-genbank-sites",
+      "tags": [
+        "file",
+        "en",
+        "plasmids"
+      ],
+      "text": "Render a plasmid map SVG from the GenBank file plasmids/pUC18.gb, and mark the EcoRI and HindIII cut sites on it.",
+      "expect_tools": [
+        "molbio_plasmid_map_file"
+      ],
+      "note": "Reading a .gb plasmid file and rendering its map with marked restriction sites in one call is plasmid_map_file."
+    }
+  ]
+}

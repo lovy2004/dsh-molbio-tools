@@ -148,7 +148,17 @@ export function benchmarkProfileRows(rows) {
  * @returns {object[]} a profile patch layer.
  */
 export function profilePatch(rows) {
-  return [{ insert: rows }];
+  // dsh-headless 0.4.1+ enables the PTC registry by default, which exposes only
+  // run_code and hides nested tool calls from the benchmark's JSON event stream
+  // (the Session log still records them, but foldEvents only sees the outer
+  // program). The one-shot benchmark measures direct tool selection, so restore
+  // the native registry for the profile, mirroring upstream's native.patch.yml.
+  // Both A/B arms use this same profile generator.
+  return [
+    { id: 'tool-registry-native', disabled: false },
+    { id: 'tool-registry-ptc', disabled: true },
+    { insert: rows },
+  ];
 }
 
 /** The `tool-molbio` row, pointing at this checkout by package name. */

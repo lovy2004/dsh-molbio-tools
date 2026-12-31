@@ -1,0 +1,588 @@
+{
+  "version": 1,
+  "description": "Developer-authored held-out-style set for the molbio prefetch predictor. Written as natural paraphrases, negations, multi-intent requests, no-tool restraint cases, and file/context cues, without copying cue-table phrases. It is NOT a blind set: treat scores as a regression/feasibility signal, not an unbiased accuracy claim.",
+  "mapping": {
+    "precision@2": "relevant predicted tools / predicted tools (1 when nothing is predicted and nothing is expected)",
+    "recall@2": "expected tools included in top-2 / expected tools",
+    "full coverage": "every expected tool appears in the top-2 predictions",
+    "restraint": "expected-tools is empty and the predictor returns nothing"
+  },
+  "baseline": {
+    "measuredWith": "tools/prefetch.mjs@1.2.0 after the semantic layer (step 3)",
+    "cases": 47,
+    "positives": 41,
+    "negatives": 6,
+    "expectedTotal": 48,
+    "hitsTotal": 48,
+    "predictedTotal": 48,
+    "recall": 1,
+    "precision": 1,
+    "fullCoverage": 41,
+    "top1Hit": 41,
+    "restraintOk": 6,
+    "extraPicks": 0,
+    "meanPayloadChars": 1848,
+    "maxPayloadChars": 6802
+  },
+  "cases": [
+    {
+      "id": "en-opposite-strand",
+      "tags": [
+        "paraphrase",
+        "en"
+      ],
+      "text": "I need the opposite strand of this DNA piece so I can paste it into my cloning vector.",
+      "expect_tools": [
+        "molbio_reverse_complement"
+      ],
+      "note": "opposite strand of an insert = reverse complement"
+    },
+    {
+      "id": "en-gc-fraction",
+      "tags": [
+        "paraphrase",
+        "en"
+      ],
+      "text": "What fraction of this amplicon is G or C?",
+      "expect_tools": [
+        "molbio_gc_content"
+      ],
+      "note": "G/C fraction is GC content"
+    },
+    {
+      "id": "en-cuts-once",
+      "tags": [
+        "paraphrase",
+        "en"
+      ],
+      "text": "Which restriction enzymes chop my vector at a single position but leave my insert untouched?",
+      "expect_tools": [
+        "molbio_unique_cutters"
+      ],
+      "note": "single vector cutter that never cuts the insert"
+    },
+    {
+      "id": "en-one-pot-enzymes",
+      "tags": [
+        "paraphrase",
+        "en"
+      ],
+      "text": "Can Acc65I and KpnI be used together in one digestion reaction without switching buffers?",
+      "expect_tools": [
+        "molbio_double_digest"
+      ],
+      "note": "two-enzyme digest buffer compatibility"
+    },
+    {
+      "id": "en-nuclease-assay",
+      "tags": [
+        "paraphrase",
+        "en"
+      ],
+      "text": "Set me up a 5' nuclease assay with a fluorescent oligonucleotide between the two flanking primers.",
+      "expect_tools": [
+        "molbio_design_taqman"
+      ],
+      "note": "5' nuclease assay = TaqMan hydrolysis probe design"
+    },
+    {
+      "id": "en-protease-fragments",
+      "tags": [
+        "paraphrase",
+        "en"
+      ],
+      "text": "Cut this protein at lysine and arginine with no missed sites and report each peptide's mass.",
+      "expect_tools": [
+        "molbio_peptide_digest"
+      ],
+      "note": "trypsin cleavage after K/R"
+    },
+    {
+      "id": "en-thermal-ramp",
+      "tags": [
+        "paraphrase",
+        "en"
+      ],
+      "text": "I have raw fluorescence readings across a temperature ramp; find the melting peaks and give me the derivative plot.",
+      "expect_tools": [
+        "molbio_qpcr_curve"
+      ],
+      "note": "melt curve analysis and derivative peaks"
+    },
+    {
+      "id": "en-cpg-rich",
+      "tags": [
+        "paraphrase",
+        "en"
+      ],
+      "text": "Does this promoter have regions with unusually high CpG density?",
+      "expect_tools": [
+        "molbio_gc_composition"
+      ],
+      "note": "CpG island detection"
+    },
+    {
+      "id": "en-family-tree",
+      "tags": [
+        "paraphrase",
+        "en"
+      ],
+      "text": "Work out the evolutionary relationships among these four sequences and draw a labeled tree.",
+      "expect_tools": [
+        "molbio_phylogenetic_tree"
+      ],
+      "note": "phylogenetic relationship tree"
+    },
+    {
+      "id": "en-synonymous-removal",
+      "tags": [
+        "paraphrase",
+        "en"
+      ],
+      "text": "Change the DNA so a restriction site vanishes, but the translated amino-acid chain stays exactly the same.",
+      "expect_tools": [
+        "molbio_silent_site_mutagenesis"
+      ],
+      "note": "silent site mutagenesis"
+    },
+    {
+      "id": "en-lineup-two",
+      "tags": [
+        "paraphrase",
+        "en"
+      ],
+      "text": "Which parts of these two DNA strings line up, and where do they differ?",
+      "expect_tools": [
+        "molbio_align"
+      ],
+      "note": "pairwise alignment"
+    },
+    {
+      "id": "en-trace-check",
+      "tags": [
+        "paraphrase",
+        "en"
+      ],
+      "text": "Compare my capillary trace to the reference plasmid and list any base that disagrees.",
+      "expect_tools": [
+        "molbio_verify_sanger"
+      ],
+      "note": "Sanger trace verification against a plasmid reference"
+    },
+    {
+      "id": "zh-flip-strand",
+      "tags": [
+        "paraphrase",
+        "zh"
+      ],
+      "text": "把这段序列翻成另一条链，方向也要反过来。",
+      "expect_tools": [
+        "molbio_reverse_complement"
+      ],
+      "note": "反向互补"
+    },
+    {
+      "id": "zh-gc-fraction",
+      "tags": [
+        "paraphrase",
+        "zh"
+      ],
+      "text": "这段扩增产物里 G 和 C 加起来占多大比例？",
+      "expect_tools": [
+        "molbio_gc_content"
+      ],
+      "note": "GC 含量"
+    },
+    {
+      "id": "zh-vector-single-cut",
+      "tags": [
+        "paraphrase",
+        "zh"
+      ],
+      "text": "帮我挑一个只切载体一次、完全不切插入片段的酶。",
+      "expect_tools": [
+        "molbio_unique_cutters"
+      ],
+      "note": "选单切酶"
+    },
+    {
+      "id": "zh-one-tube-buffer",
+      "tags": [
+        "paraphrase",
+        "zh"
+      ],
+      "text": "哪两种限制酶能放在同一管里反应而不用补加别的缓冲体系？",
+      "expect_tools": [
+        "molbio_double_digest"
+      ],
+      "note": "双酶切 buffer 兼容"
+    },
+    {
+      "id": "zh-fluorescent-assay",
+      "tags": [
+        "paraphrase",
+        "zh"
+      ],
+      "text": "给我设计一个带荧光标记寡核苷酸的 5' 核酸外切酶法检测体系。",
+      "expect_tools": [
+        "molbio_design_taqman"
+      ],
+      "note": "TaqMan 荧光探针测定"
+    },
+    {
+      "id": "zh-protease-fragments",
+      "tags": [
+        "paraphrase",
+        "zh"
+      ],
+      "text": "把这条蛋白从赖氨酸和精氨酸后面切开，列出每段的质荷比。",
+      "expect_tools": [
+        "molbio_peptide_digest"
+      ],
+      "note": "胰蛋白酶酶切模拟"
+    },
+    {
+      "id": "zh-unwinding-peaks",
+      "tags": [
+        "paraphrase",
+        "zh"
+      ],
+      "text": "我有一组随温度变化的荧光读数，帮我找解链峰并画导数曲线。",
+      "expect_tools": [
+        "molbio_qpcr_curve"
+      ],
+      "note": "熔解曲线峰识别"
+    },
+    {
+      "id": "zh-cpg-dense",
+      "tags": [
+        "paraphrase",
+        "zh"
+      ],
+      "text": "帮我看看这个启动子附近有没有 CpG 特别密集的区段。",
+      "expect_tools": [
+        "molbio_gc_composition"
+      ],
+      "note": "CpG 岛"
+    },
+    {
+      "id": "zh-relationship-tree",
+      "tags": [
+        "paraphrase",
+        "zh"
+      ],
+      "text": "这几条序列的亲缘关系怎么排？给我画一棵树。",
+      "expect_tools": [
+        "molbio_phylogenetic_tree"
+      ],
+      "note": "系统发生树"
+    },
+    {
+      "id": "zh-synonymous-site-removal",
+      "tags": [
+        "paraphrase",
+        "zh"
+      ],
+      "text": "不改变蛋白质序列的前提下，把这个酶切位点去掉。",
+      "expect_tools": [
+        "molbio_silent_site_mutagenesis"
+      ],
+      "note": "静默突变移除位点"
+    },
+    {
+      "id": "neg-en-align-translate",
+      "tags": [
+        "negation",
+        "en"
+      ],
+      "text": "Don't align anything; just translate this ORF.",
+      "expect_tools": [
+        "molbio_translate"
+      ],
+      "note": "negated align"
+    },
+    {
+      "id": "neg-en-parser",
+      "tags": [
+        "negation",
+        "en"
+      ],
+      "text": "Skip the plasmid map; I only want the feature table from this GenBank file.",
+      "expect_tools": [
+        "molbio_parse_genbank"
+      ],
+      "note": "negated plasmid map"
+    },
+    {
+      "id": "neg-en-pcr-math",
+      "tags": [
+        "negation",
+        "en"
+      ],
+      "text": "Don't bother simulating PCR—just tell me how many templates are in this mass of DNA.",
+      "expect_tools": [
+        "molbio_lab_math"
+      ],
+      "note": "negated PCR simulation"
+    },
+    {
+      "id": "neg-zh-restriction-revcomp",
+      "tags": [
+        "negation",
+        "zh"
+      ],
+      "text": "不用做酶切位点分析，只把我的插入片段反向互补一下。",
+      "expect_tools": [
+        "molbio_reverse_complement"
+      ],
+      "note": "negated restriction analysis"
+    },
+    {
+      "id": "neg-zh-no-plot-primer-mw",
+      "tags": [
+        "negation",
+        "zh"
+      ],
+      "text": "别画图，也不要给我推荐引物；我只想知道这条肽的分子量。",
+      "expect_tools": [
+        "molbio_protein_props"
+      ],
+      "note": "negated plotting and primer design"
+    },
+    {
+      "id": "neg-en-no-probe-dimer",
+      "tags": [
+        "negation",
+        "en"
+      ],
+      "text": "I don't need a probe; just check whether these two primers form dimers.",
+      "expect_tools": [
+        "molbio_primer_check"
+      ],
+      "note": "negated probe design"
+    },
+    {
+      "id": "multi-revcomp-gc",
+      "tags": [
+        "multi",
+        "en"
+      ],
+      "text": "Reverse-complement this insert, then calculate its GC content.",
+      "expect_tools": [
+        "molbio_reverse_complement",
+        "molbio_gc_content"
+      ],
+      "note": "two explicit operations"
+    },
+    {
+      "id": "multi-translate-signal",
+      "tags": [
+        "multi",
+        "en"
+      ],
+      "text": "Translate this ORF and check the protein for a secretion signal.",
+      "expect_tools": [
+        "molbio_translate",
+        "molbio_signal_peptide"
+      ],
+      "note": "translation + signal peptide"
+    },
+    {
+      "id": "multi-primers-dimers",
+      "tags": [
+        "multi",
+        "en"
+      ],
+      "text": "Design qPCR primers for this cDNA, then see whether they form dimers with each other.",
+      "expect_tools": [
+        "molbio_design_primers",
+        "molbio_primer_check"
+      ],
+      "note": "design + pair structure check"
+    },
+    {
+      "id": "multi-orf-hydropathy",
+      "tags": [
+        "multi",
+        "en"
+      ],
+      "text": "Find the open reading frames in this sequence and show the protein's hydropathy profile.",
+      "expect_tools": [
+        "molbio_translate",
+        "molbio_hydropathy_plot"
+      ],
+      "note": "ORF finding + hydropathy plot"
+    },
+    {
+      "id": "multi-methylation-double",
+      "tags": [
+        "multi",
+        "en"
+      ],
+      "text": "Check whether Dam methylation blocks EcoRI, and then plan an EcoRI/BamHI double digest.",
+      "expect_tools": [
+        "molbio_methylation_check",
+        "molbio_double_digest"
+      ],
+      "note": "methylation + double digest"
+    },
+    {
+      "id": "multi-align-conserved",
+      "tags": [
+        "multi",
+        "en"
+      ],
+      "text": "Align these three sequences, then find the conserved columns.",
+      "expect_tools": [
+        "molbio_msa_align",
+        "molbio_conservation"
+      ],
+      "note": "MSA + conservation"
+    },
+    {
+      "id": "multi-zh-translate-hydropathy",
+      "tags": [
+        "multi",
+        "zh"
+      ],
+      "text": "先把我这段 DNA 翻译一下，再画它的疏水性曲线。",
+      "expect_tools": [
+        "molbio_translate",
+        "molbio_hydropathy_plot"
+      ],
+      "note": "翻译 + 疏水性图"
+    },
+    {
+      "id": "none-greeting",
+      "tags": [
+        "negative",
+        "en"
+      ],
+      "text": "Hello, how are you today?",
+      "expect_tools": [],
+      "note": "small talk"
+    },
+    {
+      "id": "none-weather-zh",
+      "tags": [
+        "negative",
+        "zh"
+      ],
+      "text": "今天天气不错，随便聊两句。",
+      "expect_tools": [],
+      "note": "small talk"
+    },
+    {
+      "id": "none-pcr-concept",
+      "tags": [
+        "negative",
+        "en"
+      ],
+      "text": "Explain in one sentence what PCR is, without running any tool.",
+      "expect_tools": [],
+      "note": "conceptual question; tool use explicitly declined"
+    },
+    {
+      "id": "none-thanks",
+      "tags": [
+        "negative",
+        "en"
+      ],
+      "text": "Thanks, that answer was helpful. No further analysis needed.",
+      "expect_tools": [],
+      "note": "acknowledgement"
+    },
+    {
+      "id": "none-snp-meaning",
+      "tags": [
+        "negative",
+        "en"
+      ],
+      "text": "What does the abbreviation SNP stand for?",
+      "expect_tools": [],
+      "note": "terminology question"
+    },
+    {
+      "id": "none-quote-zh",
+      "tags": [
+        "negative",
+        "zh"
+      ],
+      "text": "帮我写一句关于科学的名言。",
+      "expect_tools": [],
+      "note": "writing, no bioinformatics tool"
+    },
+    {
+      "id": "file-ab1-compare",
+      "tags": [
+        "file",
+        "en"
+      ],
+      "text": "Open this .ab1 and compare it with pUC118.dna.",
+      "expect_tools": [
+        "molbio_verify_sanger"
+      ],
+      "note": "Sanger verification consumes both files"
+    },
+    {
+      "id": "file-gbk-picture",
+      "tags": [
+        "file",
+        "en"
+      ],
+      "text": "Turn this .gbk file directly into a picture with the enzyme sites marked.",
+      "expect_tools": [
+        "molbio_plasmid_map_file"
+      ],
+      "note": "file-to-map one-step tool"
+    },
+    {
+      "id": "file-fastq-quality",
+      "tags": [
+        "file",
+        "en"
+      ],
+      "text": "Read my amplicon sequences in reads.fastq and give per-read quality statistics.",
+      "expect_tools": [
+        "molbio_fastq_qc"
+      ],
+      "note": "FASTQ QC"
+    },
+    {
+      "id": "file-csv-volcano",
+      "tags": [
+        "file",
+        "en"
+      ],
+      "text": "From results.csv, draw a volcano plot of log2 fold change against p-value.",
+      "expect_tools": [
+        "molbio_plot"
+      ],
+      "note": "volcano plot; 'fold change' is incidental"
+    },
+    {
+      "id": "file-extract-fasta",
+      "tags": [
+        "file",
+        "en"
+      ],
+      "text": "Save this sequence as FASTA after pulling out positions 10–50.",
+      "expect_tools": [
+        "molbio_extract_region"
+      ],
+      "note": "extract region and save FASTA"
+    },
+    {
+      "id": "file-dna-map",
+      "tags": [
+        "file",
+        "en"
+      ],
+      "text": "Open pUC118.dna and draw it, marking EcoRI and HindIII.",
+      "expect_tools": [
+        "molbio_plasmid_map_file"
+      ],
+      "note": "one-step map from .dna"
+    }
+  ]
+}

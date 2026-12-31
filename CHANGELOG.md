@@ -1,5 +1,29 @@
 # 变更日志（Changelog）
 
+## [1.3.0] — 2026-12-31（按需预取预测器升级）
+
+**按需预取预测器升级为“语义层 + BM25 能力检索 + 置信门控融合”：覆盖中文改写、否定作用域、概念同义表达、文件/动作冲突和记录类动作，并加入概念型提问弃权门。三次真实模型全量 A/B 显示 loader 调用 −37%、总步数 −17.5%、总 token −17.0%，通过数无显著差异。73 个工具、75 题、DSH 0.4.1-alpha.1 与面板 0.1.23 不变。**
+
+### 修复
+
+- 修复按需预取在中文改写、否定作用域、概念同义表达、文件/动作冲突和记录类动作上漏选、错选工具的问题，减少 loader 调用、工具步数与 token 消耗。
+- 修复概念型/无数据提问在预取时误触发领域工具的问题，补全弃权门。
+
+### 内部（不计入 GitHub Release 说明）
+
+- 预取预测器：新增 `tools/prefetch/{normalize,vocab,semantics,capabilities,pipeline}.mjs` 阶段化管线；从 73 个工具注册表的名称/描述/schema 自动构建 BM25 能力索引；规则证据与检索证据采用置信门控融合；`scoreTools` 保留规则证据，`predictTools` 使用融合；行为锁覆盖 75 题 + 47 留出 + 16 探针。
+- 评测：新增 `test/prefetch-{pipeline,capabilities,heldout,validation,report}.mjs` 与 5 份独立盲验证集（85 例）+ 1 份 47 例留出集；`benchmark/run.mjs` 记录 `prefetch` 诊断；新增 `benchmark/prefetch-report.mjs` 回放真实报告。
+- 学习式 reranker 实验：新增 `build/prefetch-synthetic.mjs`、`build/train-prefetch-ranker.mjs`、`tools/prefetch/ranker*.mjs`；离线对照未超过当前 hybrid，默认不启用。
+- benchmark：DSH 0.4.1-alpha.1 的 headless 默认 PTC 只直接暴露 `run_code`，`benchmark/profile.mjs` 增加 native registry 覆盖，使一次性 benchmark 记录直接的 `molbio_*` 调用（与上游 `native.patch.yml` 等效）。
+- 真实模型 A/B（2026-12-31，deepseek-flash high / DSH 0.4.1-alpha.1 / 全量 75 题 × 3 轮，基线 vs 候选）：通过均值 74.00 vs 73.67（223/225 vs 221/225）；tools_ok 74.67→75.00；args_ok 74.33→74.67；loader 调用 12.67→8.00（−36.8%）；loader 任务 10.33→7.67；总步数 205.7→169.7（−17.5%）；总 token 3,001,397→2,489,810（−17.0%）；wall time 223.1s→208.6s。
+- 版本：根包 1.2.0 → 1.3.0；面板 0.1.23 不变（浏览器产物无变更）。
+
+### 验收（2026-12-31）
+
+- 三次真实模型全量 A/B（75 题/轮 × 3 轮/臂）完成；逐轮通过 73/74/75（基线）与 72/74/75（候选），候选每轮步数、loader 调用、总 token 均更低。
+- 相关 prefetch 套件、`build/check`、`benchmark --offline`（75 题）与 benchmark-profile/score/coverage/changed/jobs 通过；`release-preflight --tag v1.3.0 --offline` 与本地发布检查结果见发布记录。
+- 本机默认全局 DSH 为 0.3.0-rc.5，与仓库基线 0.4.1-alpha.1 不一致；真实模型 A/B 使用桌面版 0.4.1-alpha.1（Electron asar 路径）与 native registry profile。
+
 ## [1.2.0] — 2026-12-30（适配 DSH 0.4.1-alpha.1）
 
 **DSH 基线升至 0.4.1-alpha.1；molbio-lab 同步上游 `standard` 新增 `tool-cua` 行；工作区写入适配必填 FsWriteOptions；浏览器面板适配 `workspaceFiles.readBytes` 的 Blob 结果；按需工具箱组级 guidance 改为整组可见后一次性渲染，消除预取/加载反复改写提示段的缓存失效；73 个工具、75 题不变；面板 0.1.23。**

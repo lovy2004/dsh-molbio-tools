@@ -1,0 +1,289 @@
+{
+  "version": 1,
+  "description": "Independent blind validation set #2 authored from tool descriptions only; no predictor code, prior fixtures/tests, benchmarks, or roadmap/history were read.",
+  "baseline": {
+    "firstBlindMeasurement": {
+      "fullCoverage": 11,
+      "positives": 18,
+      "recall": 0.65,
+      "precision": 0.6842,
+      "top1Hit": 10,
+      "restraintOk": 2
+    },
+    "measuredWith": "tools/prefetch.mjs after the general second-round semantic fixes",
+    "cases": 20,
+    "positives": 18,
+    "negatives": 2,
+    "expectedTotal": 20,
+    "hitsTotal": 20,
+    "predictedTotal": 20,
+    "recall": 1,
+    "precision": 1,
+    "fullCoverage": 18,
+    "top1Hit": 18,
+    "restraintOk": 2,
+    "extraPicks": 0,
+    "meanPayloadChars": 2276,
+    "maxPayloadChars": 4793
+  },
+  "cases": [
+    {
+      "id": "en-p2-dotplot",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequence"
+      ],
+      "text": "I think this plasmid contains inverted repeats. Make a self-comparison dotplot of the sequence so I can see direct and inverted repeat patterns. Sequence: AAGCTTGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG",
+      "expect_tools": [
+        "molbio_dotplot"
+      ],
+      "note": "Self-comparison dotplot of one sequence to reveal direct/inverted repeats is dotplot."
+    },
+    {
+      "id": "en-p2-clone-simulation",
+      "tags": [
+        "paraphrase",
+        "en",
+        "cloning"
+      ],
+      "text": "Ligate this insert into the vector using EcoRI and XhoI, and give me the final plasmid sequence with features remapped. Vector: AAGCTTGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG; insert: GGATCCATGGCCTAGCTAGCTAGCTAGCATCGATCGTACG",
+      "expect_tools": [
+        "molbio_clone_simulate"
+      ],
+      "note": "Restriction-based ligation simulation returning the final plasmid with remapped features."
+    },
+    {
+      "id": "en-p2-site-directed-primers",
+      "tags": [
+        "paraphrase",
+        "en",
+        "cloning"
+      ],
+      "text": "I want to change position 123 of this template from A to G. Design the primer pair for that site-directed change. Template: ATGGCCTAGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG",
+      "expect_tools": [
+        "molbio_mutagenesis_primers"
+      ],
+      "note": "Site-directed substitution at a numbered position maps to mutagenesis_primers."
+    },
+    {
+      "id": "en-p2-trypsin-peptides",
+      "tags": [
+        "paraphrase",
+        "en",
+        "protein"
+      ],
+      "text": "Treat this protein as if it were digested with trypsin and list the resulting peptide masses, allowing up to one missed cut. Sequence: MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+      "expect_tools": [
+        "molbio_peptide_digest"
+      ],
+      "note": "In-silico trypsin digestion with a missed-cleavage limit and peptide masses."
+    },
+    {
+      "id": "en-p2-hydrolysis-probe-assay",
+      "tags": [
+        "paraphrase",
+        "en",
+        "primers"
+      ],
+      "text": "Set up a hydrolysis-probe qPCR assay for this template: pick the primers and a probe that sits between them. Template: ATGGCCTAGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG",
+      "expect_tools": [
+        "molbio_design_taqman"
+      ],
+      "note": "Hydrolysis-probe assay design (primers plus internal probe) is design_taqman."
+    },
+    {
+      "id": "en-p2-qpcr-standard-curve",
+      "tags": [
+        "paraphrase",
+        "en",
+        "sequencing"
+      ],
+      "text": "Fit a standard curve to these dilution factors and Ct values: dilutions [1, 10, 100, 1000], Ct [15.2, 18.5, 21.9, 25.3]. What's the amplification efficiency?",
+      "expect_tools": [
+        "molbio_qpcr_efficiency"
+      ],
+      "note": "Dilution-series Ct standard curve with an efficiency estimate."
+    },
+    {
+      "id": "en-p2-silent-site-removal",
+      "tags": [
+        "paraphrase",
+        "en",
+        "cloning"
+      ],
+      "text": "Remove the EcoRI site from this coding sequence without changing the protein sequence. CDS: ATGGAATTCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAG",
+      "expect_tools": [
+        "molbio_silent_site_mutagenesis"
+      ],
+      "note": "Remove a restriction site by synonymous codon changes only."
+    },
+    {
+      "id": "en-p2-pcr-binding-sites",
+      "tags": [
+        "paraphrase",
+        "en",
+        "bench"
+      ],
+      "text": "Where else can this primer pair bind in the template, and what product sizes would it produce? Template: ATGGCCTAGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG; primers: CGTAGCTAGCTAGCTAGCTAGC and GCTAGCTAGCTAGCTAGCTACG",
+      "expect_tools": [
+        "molbio_pcr_simulate"
+      ],
+      "note": "Off-target primer binding and expected amplicon sizes on a template is pcr_simulate."
+    },
+    {
+      "id": "zh-p2-protein-charge-ph",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "protein"
+      ],
+      "text": "这条蛋白的净电荷随 pH 会怎么变化？画出来给我看，顺便告诉我等电点在哪里。序列：MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ",
+      "expect_tools": [
+        "molbio_protein_charge"
+      ],
+      "note": "Chinese request for net charge versus pH curve plus pI."
+    },
+    {
+      "id": "zh-p2-neighbor-joining-tree",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "bench"
+      ],
+      "text": "用下面这几条序列建一棵邻接树，要有 bootstrap 支持度，最好能输出成图：ACGTACGTACGTACGT / ACGTACGTACGAACGT / ACGTACGAACGTACGT / ACGTACGTACGTACGA",
+      "expect_tools": [
+        "molbio_phylogenetic_tree"
+      ],
+      "note": "Chinese request for a neighbor-joining tree with bootstrap support."
+    },
+    {
+      "id": "zh-p2-contamination-screen",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "sequence"
+      ],
+      "text": "帮我查一下这条序列里有没有载体骨架或者 Illumina 接头的痕迹：AAGCTTGCTAGCTAGCTAGCATCGATCGATCG",
+      "expect_tools": [
+        "molbio_contamination_screen"
+      ],
+      "note": "Chinese request to screen a sequence for vector backbone and Illumina adapter signatures."
+    },
+    {
+      "id": "zh-p2-virtual-gel",
+      "tags": [
+        "paraphrase",
+        "zh",
+        "sequencing"
+      ],
+      "text": "我酶切之后预期会得到这些片段：1200、800、350 bp。帮我画一张虚拟琼脂糖凝胶图，方便和真实胶对照。",
+      "expect_tools": [
+        "molbio_virtual_gel"
+      ],
+      "note": "Chinese request to render expected fragment sizes as a virtual agarose gel."
+    },
+    {
+      "id": "neg-p2-codon-usage",
+      "tags": [
+        "negation",
+        "en",
+        "bench"
+      ],
+      "text": "Don't translate anything — I only want to know which codons in this CDS are rare in E. coli and what its CAI is. CDS: ATGGCCTAGCTAGCTAGCTAGCATCGATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG",
+      "expect_tools": [
+        "molbio_codon_usage"
+      ],
+      "note": "Translation is negated; rare-codon list and CAI for a host are codon_usage outputs."
+    },
+    {
+      "id": "neg-p2-fastq-trim",
+      "tags": [
+        "negation",
+        "en",
+        "bench"
+      ],
+      "text": "No need to run a full quality report — just remove the 3' adapter and low-quality tails from data/reads.fastq and write the cleaned reads to data/reads.trimmed.fastq.",
+      "expect_tools": [
+        "molbio_fastq_trim"
+      ],
+      "note": "QC report is negated; adapter/quality trimming and writing trimmed reads is fastq_trim."
+    },
+    {
+      "id": "zh-neg-p2-alignment-trim",
+      "tags": [
+        "negation",
+        "zh",
+        "alignment"
+      ],
+      "text": "不用重新做多序列比对，这份比对已经对齐好了：AS-1 ACGT---ACGT；AS-2 ACGT---ACGA；AS-3 ACGTAAAACGT。只要把 gap 太多的列去掉，再给我一致性序列。",
+      "expect_tools": [
+        "molbio_alignment_postprocess"
+      ],
+      "note": "Re-alignment is negated; gap-ratio column trimming plus consensus on a pre-aligned set is alignment_postprocess."
+    },
+    {
+      "id": "multi-p2-digest-gel",
+      "tags": [
+        "multi",
+        "en",
+        "sequence"
+      ],
+      "text": "Digest this plasmid with EcoRI and tell me the cut positions and fragment sizes, then render those expected bands on a virtual agarose gel. Plasmid: AATTCGAATTCGGATCCGCTAGCTAGCTAGCTAGCATCGATCGTAGCTAGCTAGCATCGATCGTACGATCGATCG",
+      "expect_tools": [
+        "molbio_restriction_sites",
+        "molbio_virtual_gel"
+      ],
+      "note": "Two clearly requested steps: single-enzyme site/fragment report, then a virtual gel of the expected bands."
+    },
+    {
+      "id": "multi-p2-msa-postprocess",
+      "tags": [
+        "multi",
+        "en",
+        "alignment"
+      ],
+      "text": "Align these five sequences with a progressive multiple alignment, then trim the gap-heavy columns and give me the consensus. Sequences: ACGTACGTACGT / ACGTACGAACGT / ACGTACGTACGA / ACGTTCGTACGT / ACGTACGTTCGT",
+      "expect_tools": [
+        "molbio_msa_align",
+        "molbio_alignment_postprocess"
+      ],
+      "note": "Two clearly requested steps: multiple sequence alignment, then gap-column trimming and consensus."
+    },
+    {
+      "id": "negative-p2-check-in",
+      "tags": [
+        "negative",
+        "en",
+        "none"
+      ],
+      "text": "Morning! Nothing to run today — just checking in before the lab meeting.",
+      "expect_tools": [],
+      "note": "Small talk only; no action requested."
+    },
+    {
+      "id": "negative-p2-primer-concept",
+      "tags": [
+        "negative",
+        "en",
+        "none"
+      ],
+      "text": "Why does the 3' end of a primer matter so much for PCR specificity? I'm asking about the principle only — there's no sequence to check.",
+      "expect_tools": [],
+      "note": "Conceptual question explicitly without sequence data; no molbio tool needed."
+    },
+    {
+      "id": "file-p2-fastq-qc",
+      "tags": [
+        "file",
+        "en",
+        "bench"
+      ],
+      "text": "Run a FastQC-style quality report on the FASTQ file at data/run01.fastq and give me the per-base quality numbers.",
+      "expect_tools": [
+        "molbio_fastq_qc"
+      ],
+      "note": "Read-level quality report on a FASTQ file path is fastq_qc."
+    }
+  ]
+}
