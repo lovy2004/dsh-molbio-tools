@@ -247,6 +247,7 @@ async function main() {
   try {
     await mkdir(decoy, { recursive: true });
     await writeFile(join(decoy, 'sentinel.txt'), 'old checkout stays intact', 'utf8');
+    const decoyReal = await realpath(decoy);
     const generated = await writeProfile({ dshHome, repoRoot, harnessRoot });
     const repoReal = await realpath(repoRoot);
     if (!samePath(generated.link.target, repoReal)) {
@@ -262,7 +263,11 @@ async function main() {
     await removeLinkEntry(link);
     await symlink(decoy, link, process.platform === 'win32' ? 'junction' : 'dir');
     const stale = await checkProfile({ dshHome, repoRoot, harnessRoot });
-    if (stale.ok || stale.state !== 'stale' || !String(stale.detail).includes(decoy)) {
+    // Compare the link target through realpath/samePath: on Windows the temp
+    // path created by mkdtemp can be an 8.3 short spelling (RUNNER~1) while the
+    // resolver reports the long one (runneradmin). A substring check on decoy
+    // failed CI for that spelling difference alone.
+    if (stale.ok || stale.state !== 'stale' || !samePath(stale.link?.target, decoyReal)) {
       failures.push(`checkProfile did not report a link pointing at another checkout: ${JSON.stringify(stale)}`);
     }
     const refreshed = await writeProfile({ dshHome, repoRoot, harnessRoot });
