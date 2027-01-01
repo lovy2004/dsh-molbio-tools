@@ -1,9 +1,10 @@
 // dsh-molbio-tools/tools/records.mjs — literature and records.
 
+import { resolve as resolvePath } from 'node:path';
 import { MolbioInputError } from '../lib.mjs';
 import { pubmedApiKey, pubmedFetchUrl, loadLibrary, toBibtex, workspaceFilePath, writeWorkspaceFile, libraryPath, pubmedSearchUrl, parseEsearch, pubmedSummaryUrl, parseEsummaryRecords, esummarySource, pmidFromUrl, addPapers, saveLibrary, updatePaper, removePaper } from '../papers.mjs';
 import { loadRecords, addProtocol, saveRecords, updateProtocol, addExperiment, recordPath } from '../records.mjs';
-import { parseXml } from '../snapgene.mjs';
+import { parseXml, textContent } from '../snapgene.mjs';
 import { define, requiredString } from './toolkit.mjs';
 import { fsService, resolveSandboxPolicy } from './workspace.mjs';
 
@@ -133,11 +134,16 @@ const pubmedAbstractTool = (ctx) => define({
       const pmid = pmidNode === undefined ? '' : pmidNode.text.trim();
       const articleInfo = citation === undefined ? undefined : citation.children.find((node) => node.tag === 'Article');
       const titleNode = articleInfo === undefined ? undefined : articleInfo.children.find((node) => node.tag === 'ArticleTitle');
-      const title = titleNode === undefined ? '' : titleNode.text.trim();
+      // PubMed marks gene names, superscripts, italics and bold with inline
+      // tags inside ArticleTitle/AbstractText. `node.text` holds only the
+      // directly enclosed runs, so reading it dropped those words (e.g.
+      // "A <i>KRAS</i> study" became "A  study"); textContent walks the
+      // element tree in document order and keeps them.
+      const title = titleNode === undefined ? '' : textContent(titleNode).trim();
       const abstractNode = articleInfo === undefined ? undefined : articleInfo.children.find((node) => node.tag === 'Abstract');
       let abstractText = '';
       if (abstractNode !== undefined) {
-        abstractText = abstractNode.children.filter((node) => node.tag === 'AbstractText').map((node) => node.text.trim()).filter((t) => t !== '').join(' ');
+        abstractText = abstractNode.children.filter((node) => node.tag === 'AbstractText').map((node) => textContent(node).trim()).filter((t) => t !== '').join(' ');
       }
       if (pmid !== '') byPmid.set(pmid, { title, abstract: abstractText });
     }
@@ -176,7 +182,7 @@ const bibtexTool = (ctx) => define({
   },
   async execute(args, exec) {
     const { fs, path, policy } = paperServiceDeps(ctx, exec, args);
-    const library = await loadLibrary(fs, path);
+    const library = await loadLibrary(fs, path, exec?.signal);
     const bibtex = toBibtex(library.papers, args.tag_filter);
     // Never fall back to the LIBRARY path itself: a custom `file` without a
     // .json suffix used to make this replace a no-op, so the export overwrote
@@ -185,6 +191,14 @@ const bibtexTool = (ctx) => define({
     const output = args.output_path !== undefined && args.output_path !== ''
       ? workspaceFilePath(args.output_path, exec, policy?.workspaceRoot)
       : defaultOutput;
+    const samePath = (a, b) => {
+      const left = resolvePath(a);
+      const right = resolvePath(b);
+      return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+    };
+    if (samePath(output, path)) {
+      throw new MolbioInputError('output_path must not be the paper library file itself; write the BibTeX export to a different path (the default is a .bib next to the library)');
+    }
     await writeWorkspaceFile(fs, output, bibtex, policy);
     return { output_path: output, count: bibtex.trim() === '' ? 0 : library.papers.filter((paper) => args.tag_filter === undefined || args.tag_filter.length === 0 || (paper.tags !== undefined && args.tag_filter.some((tag) => paper.tags.includes(tag)))).length };
   },
@@ -257,9 +271,9 @@ const protocolAddTool = (ctx) => define({
   },
   async execute(args, exec) {
     const { fs, path, policy } = recordDeps(ctx, exec, args, 'protocols.json');
-    const data = await loadRecords(fs, path, 'protocols');
+    const data = await loadRecords(fs, path, 'protocols', exec?.signal);
     const protocol = addProtocol(data.protocols, args);
-    await saveRecords(fs, path, data, policy);
+    await saveRecords(fs, path, data, policy, exec?.signal);
     return { file: path, protocol, total: data.protocols.length };
   },
 });
@@ -292,7 +306,7 @@ const protocolListTool = (ctx) => define({
   },
   async execute(args, exec) {
     const { fs, path } = recordDeps(ctx, exec, args, 'protocols.json');
-    const data = await loadRecords(fs, path, 'protocols');
+    const data = await loadRecords(fs, path, 'protocols', exec?.signal);
     return { file: path, protocols: data.protocols };
   },
 });
@@ -332,10 +346,10 @@ const protocolUpdateTool = (ctx) => define({
   },
   async execute(args, exec) {
     const { fs, path, policy } = recordDeps(ctx, exec, args, 'protocols.json');
-    const data = await loadRecords(fs, path, 'protocols');
+    const data = await loadRecords(fs, path, 'protocols', exec?.signal);
     const protocol = updateProtocol(data.protocols, args.id, args);
     if (protocol === undefined) return { file: path, found: false, total: data.protocols.length };
-    await saveRecords(fs, path, data, policy);
+    await saveRecords(fs, path, data, policy, exec?.signal);
     return { file: path, found: true, protocol, total: data.protocols.length };
   },
 });
@@ -377,9 +391,9 @@ const experimentLogTool = (ctx) => define({
   },
   async execute(args, exec) {
     const { fs, path, policy } = recordDeps(ctx, exec, args, 'experiments.json');
-    const data = await loadRecords(fs, path, 'experiments');
+    const data = await loadRecords(fs, path, 'experiments', exec?.signal);
     const experiment = addExperiment(data.experiments, args);
-    await saveRecords(fs, path, data, policy);
+    await saveRecords(fs, path, data, policy, exec?.signal);
     return { file: path, experiment, total: data.experiments.length };
   },
 });
@@ -412,7 +426,7 @@ const experimentListTool = (ctx) => define({
   },
   async execute(args, exec) {
     const { fs, path } = recordDeps(ctx, exec, args, 'experiments.json');
-    const data = await loadRecords(fs, path, 'experiments');
+    const data = await loadRecords(fs, path, 'experiments', exec?.signal);
     return { file: path, experiments: data.experiments };
   },
 });
@@ -597,9 +611,9 @@ const paperAddTool = (ctx) => define({
   },
   async execute(args, exec) {
     const { fs, path, policy } = paperServiceDeps(ctx, exec, args);
-    const library = await loadLibrary(fs, path);
+    const library = await loadLibrary(fs, path, exec?.signal);
     const added = addPapers(library, args.papers);
-    await saveLibrary(fs, path, library, policy);
+    await saveLibrary(fs, path, library, policy, exec?.signal);
     return { file: path, added, total: library.papers.length };
   },
 });
@@ -632,7 +646,7 @@ const paperListTool = (ctx) => define({
   },
   async execute(args, exec) {
     const { fs, path } = paperServiceDeps(ctx, exec, args);
-    const library = await loadLibrary(fs, path);
+    const library = await loadLibrary(fs, path, exec?.signal);
     return { file: path, papers: library.papers };
   },
 });
@@ -673,10 +687,10 @@ const paperUpdateTool = (ctx) => define({
   },
   async execute(args, exec) {
     const { fs, path, policy } = paperServiceDeps(ctx, exec, args);
-    const library = await loadLibrary(fs, path);
+    const library = await loadLibrary(fs, path, exec?.signal);
     const paper = updatePaper(library, args.id, args);
     if (paper === undefined) return { file: path, found: false, total: library.papers.length };
-    await saveLibrary(fs, path, library, policy);
+    await saveLibrary(fs, path, library, policy, exec?.signal);
     return { file: path, found: true, paper, total: library.papers.length };
   },
 });
@@ -710,9 +724,9 @@ const paperRemoveTool = (ctx) => define({
   },
   async execute(args, exec) {
     const { fs, path, policy } = paperServiceDeps(ctx, exec, args);
-    const library = await loadLibrary(fs, path);
+    const library = await loadLibrary(fs, path, exec?.signal);
     const removed = removePaper(library, args.id);
-    if (removed) await saveLibrary(fs, path, library, policy);
+    if (removed) await saveLibrary(fs, path, library, policy, exec?.signal);
     return { file: path, removed, total: library.papers.length };
   },
 });

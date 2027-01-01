@@ -12,6 +12,40 @@ import { alignToReference } from './align.mjs';
 // ── ABIF parsing ────────────────────────────────────────────────────────────
 
 /**
+ * Upper bound on the elements one PBAS/PCON block may declare. A real Sanger
+ * read is a few thousand bases, and the public parser rejects calls outside
+ * 20..20000; a directory entry claiming hundreds of millions of elements is
+ * corrupt, and must be rejected before the loop that would allocate one array
+ * slot per declared base (a 64-byte file could otherwise exhaust memory).
+ */
+const MAX_ABIF_ELEMENTS = 1_000_000;
+
+/**
+ * Validate a PBAS/PCON directory entry against the bytes actually present.
+ * `elementCount` and `dataOffset` come straight from the file and were trusted
+ * before this check: the read loop then walked past the end of the buffer (or
+ * allocated an array as large as the claimed count).
+ */
+function checkedCallEntry(bytes, entry, label) {
+  if (entry.elementSize !== 1 && entry.elementSize !== 2) {
+    throw new MolbioInputError(`unsupported ${label} element size ${entry.elementSize}; expected 1 or 2`);
+  }
+  if (!Number.isInteger(entry.elementCount) || entry.elementCount < 0) {
+    throw new MolbioInputError(`${label} entry has an invalid element count (${entry.elementCount})`);
+  }
+  if (!Number.isInteger(entry.dataOffset) || entry.dataOffset < 0) {
+    throw new MolbioInputError(`${label} entry has an invalid data offset (${entry.dataOffset})`);
+  }
+  if (entry.elementCount > MAX_ABIF_ELEMENTS) {
+    throw new MolbioInputError(`${label} entry declares ${entry.elementCount} elements; the parser reads at most ${MAX_ABIF_ELEMENTS}`);
+  }
+  const end = entry.dataOffset + entry.elementCount * entry.elementSize;
+  if (!Number.isSafeInteger(end) || end > bytes.length) {
+    throw new MolbioInputError(`${label} entry reads past the end of the file (offset ${entry.dataOffset}, ${entry.elementCount} x ${entry.elementSize} bytes, file ${bytes.length} bytes)`);
+  }
+}
+
+/**
  * Parse an ABIF file (.ab1): return called bases and, when present, per-base
  * quality values. Prefers PBAS2 (edited calls) over PBAS1, PCON2 over PCON1.
  * @param {Uint8Array} bytes
@@ -85,8 +119,9 @@ function parseAbif(bytes) {
  *   attributed, and "no quality" is honest where a shifted one is not.
  */
 function readCalls(bytes, basesEntry, qualityEntry) {
-  if (basesEntry.elementSize !== 1 && basesEntry.elementSize !== 2) throw new MolbioInputError('unsupported base-call element size');
-  const qualityUsable = qualityEntry !== undefined && (qualityEntry.elementSize === 1 || qualityEntry.elementSize === 2);
+  checkedCallEntry(bytes, basesEntry, 'base-call');
+  const qualityUsable = qualityEntry !== undefined;
+  if (qualityUsable) checkedCallEntry(bytes, qualityEntry, 'quality-score');
   const decodeAt = (entry, index) => (entry.elementSize === 1
     ? bytes[entry.dataOffset + index]
     : bytes[entry.dataOffset + index * 2] | bytes[entry.dataOffset + index * 2 + 1] << 8);

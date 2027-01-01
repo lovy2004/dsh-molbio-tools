@@ -421,8 +421,10 @@ export function callEditingOutcomes(reads, reference, options = {}) {
 
   const aligned = [];
   const unaligned = [];
+  const budgetFailures = [];
   for (const read of input) {
     let best = null;
+    let budgetError = null;
     for (const orientation of ['forward', 'reverse']) {
       const sequence = orientation === 'forward' ? read.sequence : reverseComplement(read.sequence);
       try {
@@ -430,19 +432,34 @@ export function callEditingOutcomes(reads, reference, options = {}) {
         if (best === null || result.identity_percent > best.result.identity_percent) {
           best = { orientation, sequence, result };
         }
-      } catch {
-        /* try the other orientation; a read with no local alignment is unaligned */
+      } catch (error) {
+        // Keep a budget/anchor refusal (the read x reference matrix was too
+        // large and no seed matched) apart from a read that simply has no
+        // local alignment: the former must be reported, not silently counted
+        // as unaligned below.
+        if (error !== null && typeof error === 'object' && error.code === 'ALIGNMENT_BUDGET' && budgetError === null) {
+          budgetError = error;
+        }
       }
     }
     const minimumSpan = Math.min(read.sequence.length, Math.max(20, Math.floor(read.sequence.length * 0.5)));
     if (best === null || best.result.identity_percent < identityThreshold * 100 || best.result.aligned_columns < minimumSpan) {
       unaligned.push({ name: read.name, identity: best === null ? 0 : best.result.identity_percent });
+      if (budgetError !== null) budgetFailures.push({ name: read.name, message: budgetError.message });
       continue;
     }
     const variants = describeVariants(best.result.differences);
     aligned.push({ name: read.name, orientation: best.orientation, identity: best.result.identity_percent, variants, signature: signatureOf(variants) });
   }
-  if (aligned.length === 0) throw new MolbioInputError('no read aligned to the reference; check that the reference is the right molecule');
+  if (aligned.length === 0) {
+    if (budgetFailures.length > 0) {
+      throw new MolbioInputError(
+        `no read could be aligned within the alignment budget: ${budgetFailures[0].name}: ${budgetFailures[0].message}`
+        + (budgetFailures.length > 1 ? ` (and ${budgetFailures.length - 1} other read(s) failed the same way)` : ''),
+      );
+    }
+    throw new MolbioInputError('no read aligned to the reference; check that the reference is the right molecule');
+  }
 
   const groups = new Map();
   for (const read of aligned) {
@@ -492,6 +509,9 @@ export function callEditingOutcomes(reads, reference, options = {}) {
   ];
   if (circular) notes.push('the reference is treated as circular (reads spanning the origin align against a doubled reference)');
   if (cdsStart !== undefined) notes.push('effect is classified inside the given CDS; variants outside it are reported but do not change the call');
+  if (budgetFailures.length > 0) {
+    notes.push(`${budgetFailures.length} read(s) are counted as unaligned because the alignment budget was exceeded and no exact seed anchored them (${budgetFailures.map((entry) => entry.name).join(', ')}), NOT because no similar sequence was found. ${budgetFailures[0].message}`);
+  }
   if (reported.length < alleles.length) notes.push(`${alleles.length - reported.length} allele(s) below min_frequency were omitted`);
   // The failure this catches: a hand-copied reference that is actually one of the
   // reads (or a trimmed copy of it) makes every read look edited. A fully edited

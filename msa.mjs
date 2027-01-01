@@ -49,11 +49,23 @@ export const MSA_SCORING = {
   kmerK: 5,
 };
 
-const MSA_LIMITS = {
+export const MSA_LIMITS = {
   maxSequences: 50,
   maxLength: 3000,
   maxTotalBases: 30000,
+  // Hard cap on the cells of ONE profile-alignment DP matrix. The matrix is
+  // three Int32Array score rows plus a Uint8Array traceback direction, i.e.
+  // 13 bytes per cell, so this is also the memory bound of a single merge
+  // (~325 MiB at the cap). Without it the documented input limits still let
+  // two ~15k-column profiles ask for ~225M cells (~2.7 GiB).
+  maxDpCells: 25_000_000,
+  // Cumulative cap over every merge of one progressiveAlign() call. One merge
+  // at the per-step cap takes on the order of a second, so this bounds the
+  // total CPU of a call as well as its peak memory.
+  maxTotalDpCells: 200_000_000,
 };
+
+const DP_CELL_BYTES = 13;
 
 const SYMBOLS = ['A', 'C', 'G', 'T', 'R', 'Y', 'S', 'W', 'K', 'M', 'B', 'D', 'H', 'V', 'N'];
 const SYMBOL_INDEX = {};
@@ -128,12 +140,33 @@ function makeProfile(rows) {
 }
 
 /**
+ * Reserve the DP matrix budget for one merge BEFORE allocating it. Throws a
+ * MolbioInputError that says how to shrink the input when either the per-step
+ * cell cap or the cumulative cap would be exceeded.
+ */
+function reserveDpBudget(la, lb, budget) {
+  const cells = (la + 1) * (lb + 1);
+  if (cells > MSA_LIMITS.maxDpCells) {
+    throw new MolbioInputError(
+      `profile alignment of ${la} and ${lb} columns needs a ${la + 1} x ${lb + 1} dynamic-programming matrix (${cells} cells), above the ${MSA_LIMITS.maxDpCells}-cell per-merge limit (~${Math.round((MSA_LIMITS.maxDpCells * DP_CELL_BYTES) / (1024 * 1024))} MiB); shorten the sequences, align fewer sequences at once, or split them into smaller groups`
+    );
+  }
+  if (budget.used + cells > MSA_LIMITS.maxTotalDpCells) {
+    throw new MolbioInputError(
+      `this alignment needs ${budget.used + cells} dynamic-programming cells in total, above the ${MSA_LIMITS.maxTotalDpCells}-cell cumulative limit; shorten the sequences, align fewer sequences at once, or split them into smaller groups`
+    );
+  }
+  budget.used += cells;
+  return cells;
+}
+
+/**
  * Affine-gap global alignment of two profiles with free terminal gaps.
  * Sum-of-pairs cell score: 8*matches - 4*pairs (each residue pair +4/-4);
  * residues aligned against gaps score 0. Returns the merged profile and the
  * alignment score.
  */
-function alignProfiles(profileA, profileB) {
+function alignProfiles(profileA, profileB, budget) {
   const ca = profileA.counts;
   const cb = profileB.counts;
   const ra = profileA.residues;
@@ -143,7 +176,7 @@ function alignProfiles(profileA, profileB) {
   const wa = profileA.width;
   const wb = profileB.width;
   const stride = lb + 1;
-  const size = (la + 1) * stride;
+  const size = reserveDpBudget(la, lb, budget);
   const H = new Int32Array(size);
   const F = new Int32Array(size); // last op: gap in B (consumed an A column)
   const E = new Int32Array(size); // last op: gap in A (consumed a B column)
@@ -373,7 +406,7 @@ export function progressiveAlign(entries) {
   }
   if (total > MSA_LIMITS.maxTotalBases) throw new MolbioInputError(`total input ${total} bases exceeds the ${MSA_LIMITS.maxTotalBases}-base limit`);
   if (n === 2) {
-    const result = alignProfiles(makeProfile([entries[0].sequence]), makeProfile([entries[1].sequence]));
+    const result = alignProfiles(makeProfile([entries[0].sequence]), makeProfile([entries[1].sequence]), { used: 0 });
     return {
       alignment: entries.map((entry, k) => ({ id: entry.id, sequence: result.profile.rows[k] })),
       columns: result.profile.columns,
@@ -383,12 +416,13 @@ export function progressiveAlign(entries) {
   const dist = kmerDistances(entries);
   const merges = upgmaGuide(dist);
   const groups = new Map(); // cluster id → { profile, order }
+  const dpBudget = { used: 0 };
   let totalScore = 0;
   for (let k = 0; k < n; k++) groups.set(k, { profile: makeProfile([entries[k].sequence]), order: [k] });
   for (const { i, j } of merges) {
     const left = groups.get(i);
     const right = groups.get(j);
-    const merged = alignProfiles(left.profile, right.profile);
+    const merged = alignProfiles(left.profile, right.profile, dpBudget);
     totalScore += merged.score;
     groups.set(i, { profile: merged.profile, order: left.order.concat(right.order) });
     groups.delete(j);

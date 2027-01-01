@@ -60,19 +60,25 @@ const hasPanelPackage = existsSync(join(ROOT, 'packages', 'molbio-panel', 'packa
 {
   assert.deepEqual(tagVersion('v0.19.0'), { version: '0.19.0' });
   assert.deepEqual(tagVersion('v1.2.3'), { version: '1.2.3' });
-  // A prerelease tag is still a release tag: `v0.20.0-rc.1` is a legitimate
-  // thing to publish, and the comparison below has to order it BELOW 0.20.0.
-  assert.deepEqual(tagVersion('v0.20.0-rc.1'), { version: '0.20.0-rc.1' });
+  // This repository publishes FINAL versions only, and the tag gate must agree
+  // with the manifest gate (`versionShapeProblem`, below). Accepting a
+  // prerelease tag here would let `v1.4.0-rc.1` pass, only for
+  // `packageVersionCheck` to fail on the very same version one line later.
+  // Ordering support for prereleases is still tested in section 2: the registry
+  // can carry them even though this repository does not tag them.
+  const prerelease = tagVersion('v1.4.0-rc.1');
+  assert.ok(prerelease.error !== undefined, 'a prerelease tag is not a release tag here');
+  assert.match(prerelease.error, /prerelease/, 'the refusal names the policy instead of looking like a typo');
   // The `v` is load-bearing: the workflow triggers on `v*`, so a tag without it
   // can never start a release, and accepting it here would pass a gate for a tag
   // that publishes nothing.
-  for (const rejected of ['0.19.0', 'v0.19', 'v0.19.0.1', 'v', 'release-0.19.0', 'v0.19.0-']) {
+  for (const rejected of ['0.19.0', 'v0.19', 'v0.19.0.1', 'v', 'release-0.19.0', 'v0.19.0-', 'v0.20.0-rc.1']) {
     assert.ok(tagVersion(rejected).error !== undefined, `${JSON.stringify(rejected)} must be rejected as a release tag`);
   }
   // Surrounding whitespace is trimmed rather than rejected: a tag arriving from a
   // shell or from `git describe` can carry it, and it changes no meaning.
   assert.deepEqual(tagVersion(' v0.19.0\n'), { version: '0.19.0' });
-  notes.push('the tag form is the one the workflow triggers on');
+  notes.push('the tag form is the one the workflow triggers on, and prerelease tags are refused consistently with the manifest gate');
 }
 
 // ── (2) version ordering, including prereleases ─────────────────────────────
@@ -121,6 +127,18 @@ const hasPanelPackage = existsSync(join(ROOT, 'packages', 'molbio-panel', 'packa
   const malformed = packageVersionCheck('0.19.0', [root, { ...panel, manifest: { version: '0.1' } }]);
   assert.equal(malformed.ok, false);
   assert.match(malformed.mismatches.join('\n'), /not a plain <major>\.<minor>\.<patch>/);
+
+  // THE COMBINATION. A prerelease tag and a prerelease root manifest are both
+  // refused: with the final-only policy the two gates can no longer disagree
+  // about `1.4.0-rc.1` (the tag used to be accepted while the manifest shape
+  // check rejected exactly the version the tag named). A stable tag passes both.
+  assert.ok(tagVersion('v1.4.0-rc.1').error !== undefined, 'tagVersion refuses the prerelease tag');
+  const prereleaseRoot = packageVersionCheck('1.4.0-rc.1', [{ ...root, manifest: { version: '1.4.0-rc.1' } }, panel]);
+  assert.equal(prereleaseRoot.ok, false, 'packageVersionCheck refuses the prerelease manifest, so neither gate accepts a prerelease');
+  assert.match(prereleaseRoot.mismatches.join('\n'), /not a plain <major>\.<minor>\.<patch>/);
+  assert.deepEqual(tagVersion('v1.4.0'), { version: '1.4.0' });
+  const stableRoot = packageVersionCheck('1.4.0', [{ ...root, manifest: { version: '1.4.0' } }, panel]);
+  assert.equal(stableRoot.ok, true, 'the stable tag and matching manifest pass the same pair of gates');
 
   // A manifest with no version at all is reported separately from a mismatch.
   const absent = packageVersionCheck('0.19.0', [root, { ...panel, manifest: {} }]);

@@ -226,7 +226,7 @@ export function probeCandidates(template, forwardInterval, reverseInterval, opts
   // applied to that chemistry (the MGB Tm window is the constraint instead).
   const tmReference = opts.chemistry === 'mgb' ? undefined : primerTmMax;
   // On `work`, a top-strand interval [s, e] corresponds to [n-1-e, n-1-s].
-  const windowStart = reverse ? n - 1 - gap[1] : gap[0] + minGap;
+  const windowStart = reverse ? n - 1 - gap[1] + minGap : gap[0] + minGap;
   const windowEnd = reverse ? n - 1 - gap[0] - minGap : gap[1] - minGap;
   const candidates = [];
   for (let length = opts.probeLenMin; length <= opts.probeLenMax; length++) {

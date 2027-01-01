@@ -111,7 +111,10 @@ export function renderPlasmidMap(input) {
   const enzymes = input.enzymes ?? [];
   const marks = input.marks ?? [];
   if (features.length > 200) throw new MolbioInputError('too many features (limit 200)');
-  if (enzymes.length > 50) throw new MolbioInputError('too many enzymes (limit 50)');
+  // The built-in table has 100+ enzymes and the plasmid-map tools expand
+  // `enzymes:['common']` to all of them; a 50-enzyme ceiling made that
+  // documented convenience path fail every time.
+  if (enzymes.length > 120) throw new MolbioInputError('too many enzymes (limit 120)');
   if (marks.length > 100) throw new MolbioInputError('too many marks (limit 100)');
   const name = input.name ?? 'plasmid';
   const title = input.title ?? `${name} · ${length} bp`;

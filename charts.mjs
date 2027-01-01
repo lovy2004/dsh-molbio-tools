@@ -87,6 +87,17 @@ const CHART_HEIGHT = 440;
 /** Series palette; index 0 is the package's usual chart blue. */
 export const SERIES_COLORS = ['#4a7dd8', '#c73a3a', '#1f883d', '#8250df', '#e8b400', '#0aa2c0', '#d1568b', '#57606a'];
 
+/**
+ * Per-chart ceiling on one-shape-per-point dots (line markers, volcano
+ * points). A table may hold MAX_ROWS (200,000) values, and one `<circle>` per
+ * point turned a legal 200k-row line chart into a 14 MB SVG that took ~9.5 s
+ * to rasterize. Charts above the ceiling now sample which dots they draw (and
+ * say so in their stats); the data, the joined line, and every statistic are
+ * still computed over all points. Small charts are untouched: at or below the
+ * ceiling the SVG is exactly what it was before.
+ */
+export const MAX_DRAWN_MARKERS = 2000;
+
 const FRAME_BORDER = '#d0d7de';
 const TICK_COLOR = '#57606a';
 const GRID_COLOR = '#eef0f2';
@@ -702,6 +713,19 @@ export function renderLineChart({ title, x_label, y_label, series, markers = tru
       dash: entry.dash,
     };
   });
+  // A dot per point is a readable default for ordinary series and a 200k-node
+  // SVG for a big table. When the chart would draw more dots than the ceiling,
+  // keep a deterministic, evenly spread sample of them (the line still joins
+  // every point, and the stats still count every point). The ordinal is global
+  // across series so many small series cannot each keep their first dot and
+  // slip past the ceiling.
+  const totalPoints = prepared.reduce((sum, entry) => sum + entry.xs.length, 0);
+  const markerRequested = markers === true;
+  const markerStride = markerRequested && totalPoints > MAX_DRAWN_MARKERS
+    ? Math.ceil(totalPoints / MAX_DRAWN_MARKERS)
+    : 1;
+  let markerOrdinal = 0;
+  let markersDrawn = 0;
   const allX = prepared.flatMap((entry) => entry.xs);
   const allY = prepared.flatMap((entry) => entry.ys);
   const [xMin, xMax] = padDomain(minData(allX), maxData(allX));
@@ -717,24 +741,36 @@ export function renderLineChart({ title, x_label, y_label, series, markers = tru
   for (const entry of prepared) {
     const points = entry.xs.map((value, index) => [x.of(value), y.of(entry.ys[index])]);
     parts.push(polyline(points, { stroke: entry.color, width: 1.8, dash: entry.dash }));
-    if (markers === true) {
+    if (markerRequested) {
       for (const [px, py] of points) {
+        const ordinal = markerOrdinal++;
+        if (ordinal % markerStride !== 0) continue;
         parts.push(`<circle cx="${round(px)}" cy="${round(py)}" r="2.6" fill="${entry.color}"/>`);
+        markersDrawn += 1;
       }
+    } else {
+      markerOrdinal += points.length;
     }
   }
   legend(parts, plot, prepared.map((entry) => ({ label: entry.label, color: entry.color })));
   const svg = finish(parts, { title, description: `line chart of ${prepared.length} series`, xTitle: x_label, yTitle: y_label, plot });
+  const stats = {
+    series: prepared.map((entry) => ({ label: entry.label, points: entry.xs.length, x_min: minData(entry.xs), x_max: maxData(entry.xs), y_min: minData(entry.ys), y_max: maxData(entry.ys) })),
+    series_count: prepared.length,
+    point_count: totalPoints,
+    x_range: [minData(allX), maxData(allX)],
+    y_range: [minData(allY), maxData(allY)],
+  };
+  // Only present when sampling actually happened, so a small chart's stats (and
+  // its SVG) stay byte-for-byte what they were before the ceiling existed.
+  if (markerRequested && markerStride > 1) {
+    stats.markers_drawn = markersDrawn;
+    stats.marker_note = `markers sampled: ${markersDrawn} of ${totalPoints} point dots drawn (limit ${MAX_DRAWN_MARKERS} per chart); the line still joins every point`;
+  }
   return {
     svg,
-    stats: {
-      series: prepared.map((entry) => ({ label: entry.label, points: entry.xs.length, x_min: minData(entry.xs), x_max: maxData(entry.xs), y_min: minData(entry.ys), y_max: maxData(entry.ys) })),
-      series_count: prepared.length,
-      point_count: prepared.reduce((sum, entry) => sum + entry.xs.length, 0),
-      x_range: [minData(allX), maxData(allX)],
-      y_range: [minData(allY), maxData(allY)],
-    },
-    marks: prepared.reduce((sum, entry) => sum + entry.xs.length, 0),
+    stats,
+    marks: totalPoints,
     plot,
   };
 }
@@ -883,6 +919,12 @@ export function renderViolinPlot({ title, x_label, y_label, series, bandwidth, s
  */
 export function renderVolcanoPlot({ title, x_label, y_label, points, fold_change_threshold = 1, p_threshold = 0.05, label_top = 0 }) {
   if (!Array.isArray(points) || points.length === 0) throw new MolbioInputError('a volcano plot needs at least one point');
+  if (typeof p_threshold !== 'number' || !Number.isFinite(p_threshold) || p_threshold <= 0 || p_threshold > 1) {
+    throw new MolbioInputError('p_threshold must be a number in (0, 1] (0 would make -log10(p) infinite)');
+  }
+  if (typeof fold_change_threshold !== 'number' || !Number.isFinite(fold_change_threshold) || fold_change_threshold < 0) {
+    throw new MolbioInputError('fold_change_threshold must be a non-negative finite number');
+  }
   const prepared = points.map((point, index) => {
     if (point === null || typeof point !== 'object') throw new MolbioInputError(`point ${index + 1} must be an object with log2fc and p`);
     const fold = point.log2fc;
@@ -922,32 +964,52 @@ export function renderVolcanoPlot({ title, x_label, y_label, points, fold_change
   const flat = '#9aa4ae';
   const ordered = [...prepared].sort((a, b) => b.significance - a.significance);
   const labelled = new Set(ordered.filter((point) => point.label !== '').slice(0, Math.max(0, label_top)).map((point) => point.label));
-  for (const point of prepared) {
+  // Same per-point ceiling as the line chart: a 200,000-row table would
+  // otherwise emit 200,000 <circle> elements. Above the ceiling an evenly
+  // spread sample of points is drawn, plus every labelled top hit (a label
+  // with no dot under it would point at empty plot). Statistics are still
+  // computed over every point, and the sampled set is reported in `stats`.
+  const pointStride = prepared.length > MAX_DRAWN_MARKERS
+    ? Math.ceil(prepared.length / MAX_DRAWN_MARKERS)
+    : 1;
+  const pointsSampled = pointStride > 1;
+  let pointsDrawn = 0;
+  for (let index = 0; index < prepared.length; index++) {
+    const point = prepared[index];
     const px = x.of(point.fold);
     const py = y.of(point.significance);
-    if (!significant(point)) {
+    const isSignificant = significant(point);
+    const drawLabel = isSignificant && labelled.has(point.label);
+    if (pointsSampled && index % pointStride !== 0 && !drawLabel) continue;
+    pointsDrawn += 1;
+    if (!isSignificant) {
       parts.push(circle({ cx: px, cy: py, r: 2.6, fill: flat, fillOpacity: 0.6 }));
       continue;
     }
     parts.push(circle({ cx: px, cy: py, r: 3.4, fill: point.fold > 0 ? up : down }));
-    if (labelled.has(point.label)) {
+    if (drawLabel) {
       parts.push(textRun({ x: px + 5, y: py + 3, text: point.label, size: 8, fill: '#24292f' }));
     }
   }
   parts.push(textRun({ x: plot.x + plot.width, y: plot.y - 6, text: `dashed: |log2FC| ${formatTick(fold_change_threshold)} and p ${formatTick(p_threshold)}`, size: 9, anchor: 'end', fill: TICK_COLOR }));
   const svg = finish(parts, { title, description: `volcano plot of ${prepared.length} points`, xTitle: x_label ?? 'log2 fold change', yTitle: y_label ?? '-log10 p', plot });
+  const stats = {
+    count: prepared.length,
+    significant_count: prepared.filter(significant).length,
+    up_count: prepared.filter((point) => significant(point) && point.fold > 0).length,
+    down_count: prepared.filter((point) => significant(point) && point.fold < 0).length,
+    fold_change_threshold,
+    p_threshold,
+    max_significance: maxData(ys),
+    labelled: [...labelled],
+  };
+  if (pointsSampled) {
+    stats.points_drawn = pointsDrawn;
+    stats.point_note = `points sampled: ${pointsDrawn} of ${prepared.length} dots drawn (limit ${MAX_DRAWN_MARKERS} per chart, labelled top hits kept); all points still count in the statistics`;
+  }
   return {
     svg,
-    stats: {
-      count: prepared.length,
-      significant_count: prepared.filter(significant).length,
-      up_count: prepared.filter((point) => significant(point) && point.fold > 0).length,
-      down_count: prepared.filter((point) => significant(point) && point.fold < 0).length,
-      fold_change_threshold,
-      p_threshold,
-      max_significance: maxData(ys),
-      labelled: [...labelled],
-    },
+    stats,
     marks: prepared.length,
     plot,
   };
@@ -956,7 +1018,7 @@ export function renderVolcanoPlot({ title, x_label, y_label, points, fold_change
 // ── heatmap ─────────────────────────────────────────────────────────────────
 
 /** Cap on cells, so a large matrix fails in the tool rather than in the rasterizer. */
-const MAX_HEATMAP_CELLS = 4000;
+export const MAX_HEATMAP_CELLS = 4000;
 
 /**
  * Heatmap of a row × column matrix, one `<rect>` per cell.
@@ -1012,7 +1074,7 @@ export function renderHeatmap({ title, x_label, y_label, rows, columns, matrix, 
   const min = minData(flat);
   const max = maxData(flat);
   const ramp = color_scale ?? (min < 0 ? 'divergingRedBlue' : 'viridis');
-  if (COLOR_RAMPS[ramp] === undefined) {
+  if (!Object.hasOwn(COLOR_RAMPS, ramp)) {
     throw new MolbioInputError(`unknown color_scale ${JSON.stringify(color_scale)}; use ${Object.keys(COLOR_RAMPS).join(', ')}`);
   }
   const position = (value) => (max === min ? 0.5 : (value - min) / (max - min));

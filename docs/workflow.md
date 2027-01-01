@@ -55,7 +55,7 @@ node benchmark/run.mjs --offline # benchmark 的期望值是否仍等于工具�
 ```
 
 `npm test` 依次跑全部套件：`test:unit`（smoke、sequence-input、svgpng、svgio、charts、structure 与客户端四套件）、
-`prompt`、`toolboxes`、`prefetch`、`prefetch-tools`、`prefetch-pipeline`、`prefetch-capabilities`、`prefetch-ranker`、`prefetch-heldout`、`prefetch-validation`、`prefetch-report`、`contract`、`drift-probe`、`preset-health`、`release`、`benchmark-profile`、
+`test:stability`（24 个稳定性回归套件）、`prompt`、`toolboxes`、`prefetch`、`prefetch-tools`、`prefetch-pipeline`、`prefetch-capabilities`、`prefetch-ranker`、`prefetch-heldout`、`prefetch-validation`、`prefetch-report`、`contract`、`drift-probe`、`preset-health`、`release`、`benchmark-profile`、
 `benchmark-score`、`benchmark-coverage`、`benchmark-changed`、`benchmark-jobs` 与 `bench:offline`。
 脚本用 `node --run` 串联而不是裸 `&&`——`&&` 是 npm 的 shell 语法、不是 node 的，
 在 Windows 的 cmd/PowerShell 下 `npm test` 会失败。

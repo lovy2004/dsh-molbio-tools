@@ -63,6 +63,19 @@ export const PUBLISHED_PACKAGES = [
 export const MIN_NPM_FOR_TRUSTED_PUBLISHING = [11, 5, 1];
 
 /**
+ * How long a registry request may wait before it is abandoned.
+ *
+ * A release job that hangs on an unanswered HTTP request is indistinguishable
+ * from a broken workflow, and GitHub Actions would only kill it at the job
+ * timeout — after the release lock has been held. Every registry call gets a
+ * signal with this deadline so the preflight can report its decision (the
+ * existing "unknown" state, or a skipped artifact check) instead of hanging.
+ * 30 seconds is generous for a metadata document or a tarball, and short enough
+ * that a dead endpoint is reported while a maintainer is still watching.
+ */
+export const REGISTRY_TIMEOUT_MS = 30_000;
+
+/**
  * Parse an npm CLI version string and say whether it can do trusted publishing.
  *
  * THIS EXISTS BECAUSE THE FIRST VERSION OF THIS CHECK READ
@@ -146,6 +159,11 @@ export function detectNpmVersion() {
  * `compareVersions`, and a prerelease panel published as a dependency of a
  * released root package is a trap for users. Released versions here are final.
  *
+ * This is the repository's policy, not an accident of the regexp: every tag
+ * this repository cuts is a final version (see CHANGELOG.md and docs/workflow.md
+ * §4), and `tagVersion` below rejects prerelease tags so the tag gate and the
+ * manifest gate cannot disagree about whether `1.4.0-rc.1` is publishable.
+ *
  * @param {string} version
  * @returns {string|undefined} a problem message, or undefined when acceptable.
  */
@@ -177,19 +195,30 @@ export function panelArtifactChanged(previous, current) {
 }
 
 /**
- * A release tag is `v` + a three-part semver, and the `v` is required.
+ * A release tag is `v` + a three-part FINAL semver, and the `v` is required.
  *
  * Requiring the prefix is not pedantry: the workflow triggers on `v*`, so a tag
  * without it never starts a release, and one silently accepted here would mean
  * the gate passes for a tag that can never publish.
  *
+ * Prerelease tags (`v1.4.0-rc.1`) are refused on purpose: this repository
+ * publishes final versions only. `packageVersionCheck` refuses a prerelease in
+ * any manifest, so accepting such a tag here would let `tagVersion` pass and
+ * then fail one line later — the contradiction this function used to have.
+ *
  * @param {string} tag
  * @returns {{version: string}|{error: string}}
  */
 export function tagVersion(tag) {
-  const match = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(String(tag).trim());
+  const text = String(tag).trim();
+  const match = /^v(\d+\.\d+\.\d+)$/.exec(text);
   if (match === null) {
-    return { error: `tag ${JSON.stringify(tag)} is not the release form "v<major>.<minor>.<patch>" (e.g. v0.19.0)` };
+    const prerelease = /^v\d+\.\d+\.\d+-/.test(text);
+    return {
+      error: prerelease
+        ? `tag ${JSON.stringify(tag)} is a prerelease; this repository publishes final versions only, so use "v<major>.<minor>.<patch>" (e.g. v1.4.0)`
+        : `tag ${JSON.stringify(tag)} is not the release form "v<major>.<minor>.<patch>" (e.g. v0.19.0)`,
+    };
   }
   return { version: match[1] };
 }
@@ -200,9 +229,9 @@ export function tagVersion(tag) {
  * `rc.2 < rc.10`, and that is not a detail: comparing the strings as text gives
  * `rc.10 < rc.2`, so a release of `rc.2` after `rc.10` would look like a
  * DOWNGRADE and the gate would refuse a legitimate publish (or, in the other
- * direction, wave through a stale one). This repository does cut prereleases
- * (the harness baseline itself is `0.2.1-rc.3`), so the rule is implemented
- * rather than approximated.
+ * direction, wave through a stale one). The registry can carry prereleases even
+ * though this repository only cuts final tags, and `publishedState` compares
+ * against whatever npm has, so the rule is implemented rather than approximated.
  *
  * Semver's rule: split on dots; numeric identifiers compare numerically and rank
  * below alphanumeric ones; otherwise compare as text.
@@ -458,11 +487,12 @@ function readJson(path) {
  * @param {string} version
  * @returns {Promise<{packageExists?: boolean, version?: string, artifact?: string, error?: string}>}
  */
-export async function probeRegistry(name, version) {
-  const base = process.env.npm_config_registry ?? 'https://registry.npmjs.org';
+export async function probeRegistry(name, version, { fetchImpl = fetch, timeoutMs = REGISTRY_TIMEOUT_MS, registry } = {}) {
+  const base = registry ?? process.env.npm_config_registry ?? 'https://registry.npmjs.org';
   try {
-    const response = await fetch(`${base.replace(/\/$/, '')}/${encodeURIComponent(name)}`, {
+    const response = await fetchImpl(`${base.replace(/\/$/, '')}/${encodeURIComponent(name)}`, {
       headers: { accept: 'application/vnd.npm.install-v1+json, application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (response.status === 404) return { packageExists: false };
     if (!response.ok) return { error: `registry answered HTTP ${response.status}` };
@@ -473,6 +503,9 @@ export async function probeRegistry(name, version) {
     const tarball = published?.dist?.tarball;
     return { version, latest, artifact: typeof tarball === 'string' ? tarball : undefined };
   } catch (error) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      return { error: `registry request timed out after ${timeoutMs}ms` };
+    }
     return { error: `${error?.cause?.code ?? error?.code ?? error.message}`.toString().trim() };
   }
 }
@@ -536,10 +569,10 @@ export function clientArtifactFromTar(archive) {
  *
  * @returns {Promise<string|undefined>}
  */
-async function fetchPublishedArtifact(url) {
+export async function fetchPublishedArtifact(url, { fetchImpl = fetch, timeoutMs = REGISTRY_TIMEOUT_MS } = {}) {
   if (url === undefined) return undefined;
   try {
-    const response = await fetch(url);
+    const response = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) return undefined;
     return clientArtifactFromTarball(new Uint8Array(await response.arrayBuffer()));
   } catch {

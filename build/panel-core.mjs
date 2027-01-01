@@ -117,8 +117,12 @@ export function sortEntries(entries) {
 
 /** Join a workspace-relative directory and a child name into a workspace path. */
 export function childPath(parent, name) {
-  const base = String(parent ?? '').replace(/[\\/]+$/, '');
-  return base === '' ? String(name) : `${base}/${String(name)}`;
+  const raw = String(parent ?? '');
+  const base = raw.replace(/[\\/]+$/, '');
+  if (base !== '') return `${base}/${String(name)}`;
+  // A POSIX root '/' must stay absolute ('/a.dna'), not collapse to the
+  // relative 'a.dna' that the host's workspace authorization rejects.
+  return raw.startsWith('/') ? `/${String(name)}` : String(name);
 }
 
 /**
@@ -259,9 +263,20 @@ export function structureImage(record, options = {}) {
  * panel shows exactly what `molbio_msa_align` would produce for the same input.
  *
  * @param {Uint8Array} bytes raw FASTA content.
+ * @param {string} [name] file name used in the too-large message.
  * @returns {{ids: string[], rows: string[], single: boolean}}
  */
-export function parseAlignmentFile(bytes) {
+export function parseAlignmentFile(bytes, name = 'the FASTA file') {
+  if (!(bytes instanceof Uint8Array)) throw new MolbioInputError('file content must be a Uint8Array');
+  // The same browser-only cap as parsePlasmidFile/parseStructureFile: a
+  // 15 MB protein FASTA used to be accepted and handed whole to a <pre>,
+  // which blocks the UI thread while decoding and laying out millions of
+  // characters. Refuse it before parsing with a readable message instead.
+  if (bytes.length > MAX_PANEL_FILE_BYTES) {
+    throw new MolbioInputError(
+      `${name} is ${(bytes.length / 1024 / 1024).toFixed(1)} MB; the panel opens alignment files up to ${MAX_PANEL_FILE_BYTES / 1024 / 1024} MB`,
+    );
+  }
   const text = new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, '');
   const ids = [];
   const rows = [];
@@ -414,8 +429,20 @@ export function mapCardView(meta) {
 
 /** A one-line summary of a map card, for the card header and for tests. */
 export function mapCardSummary(view) {
-  const parts = [view.name, `${view.length} bp`, view.circular ? 'circular' : 'linear', `${view.featureCount} feature(s)`];
-  if (view.enzymeCount > 0) parts.push(`${view.enzymeCount} cut mark(s)`);
+  const safe = view !== null && typeof view === 'object' ? view : {};
+  const name = typeof safe.name === 'string' && safe.name !== '' ? safe.name : '';
+  const length = Number.isInteger(safe.length) ? safe.length : null;
+  // A notice for an absent/foreign/failed result carries no map fields to
+  // describe: say what the card is instead of printing "undefined · undefined
+  // bp" above an empty body (a running or failed call reaches this path).
+  if (name === '' && length === null) return 'Plasmid map';
+  const parts = [
+    name === '' ? 'Plasmid map' : name,
+    `${length ?? 0} bp`,
+    safe.circular !== false ? 'circular' : 'linear',
+    `${Number.isInteger(safe.featureCount) ? safe.featureCount : 0} feature(s)`,
+  ];
+  if (Number.isInteger(safe.enzymeCount) && safe.enzymeCount > 0) parts.push(`${safe.enzymeCount} cut mark(s)`);
   return parts.join(' · ');
 }
 
@@ -464,15 +491,29 @@ function cardGuide(row) {
  *   csvPath: string, mapPath: string, guides: Array}}
  */
 export function figureCardView(meta) {
+  // Every branch returns the same shape, including the early notices: the
+  // component reads `view.guides` and friends unconditionally, and a block
+  // whose meta is absent (a call still running, an older log entry, another
+  // tool's result) must degrade to an empty drawable view, never a TypeError
+  // that would make the keyed toolview unsubscribe.
+  const empty = {
+    figure: '',
+    summary: '',
+    svgPath: '',
+    csvPath: '',
+    mapPath: '',
+    guides: [],
+    svg: '',
+  };
   if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) {
-    return { kind: 'notice', message: 'No figure data was attached to this call.' };
+    return { kind: 'notice', message: 'No figure data was attached to this call.', ...empty };
   }
   if (meta.kind !== FIGURE_CARD_KIND) {
-    return { kind: 'notice', message: 'This call carries no figure.' };
+    return { kind: 'notice', message: 'This call carries no figure.', ...empty };
   }
   const figure = meta.figure === 'grna' ? 'grna' : meta.figure === 'logo' ? 'logo' : '';
   if (figure === '') {
-    return { kind: 'notice', message: 'This call carries an unknown figure type.' };
+    return { kind: 'notice', message: 'This call carries an unknown figure type.', ...empty };
   }
   const base = {
     figure,
@@ -498,10 +539,14 @@ export function figureCardView(meta) {
   return { kind: 'figure', ...base, svg: meta.svg };
 }
 
-/** The header line for a figure card, with a stable fallback. */
+/** The header line for a figure card, with a stable fallback for notices. */
 export function figureCardSummary(view) {
-  if (view.summary !== '') return view.summary;
-  return view.figure === 'logo' ? 'Sequence logo' : 'gRNA design';
+  if (view !== null && typeof view === 'object') {
+    if (typeof view.summary === 'string' && view.summary !== '') return view.summary;
+    if (view.figure === 'logo') return 'Sequence logo';
+    if (view.figure === 'grna') return 'gRNA design';
+  }
+  return 'Figure';
 }
 
 // ── literature library (papers.json) ────────────────────────────────────────
@@ -665,7 +710,11 @@ export function isMolbioDetailSubject(subject) {
   if (subject === null || typeof subject !== 'object') return false;
   if (subject.kind !== 'bundle' && subject.kind !== 'row') return false;
   const pkg = subject.pkg;
-  return pkg !== null && typeof pkg === 'object' && pkg.name === 'dsh-molbio-tools';
+  // Both published packages carry this panel: the plugin package (tools +
+  // panel) and the panel-only package. Hardcoding the first name hid the key
+  // section on the second package's detail page.
+  return pkg !== null && typeof pkg === 'object'
+    && (pkg.name === 'dsh-molbio-tools' || pkg.name === 'dsh-molbio-panel');
 }
 
 /**

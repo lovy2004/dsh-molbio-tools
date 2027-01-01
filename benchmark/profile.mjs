@@ -30,8 +30,8 @@
  */
 
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { lstat, mkdir, readFile, realpath, rm, rmdir, symlink, unlink, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 
 import { findHarnessRoot, loaderYaml } from './harness.mjs';
 import { presetPlugins } from '../test/preset-rows.mjs';
@@ -208,6 +208,88 @@ export function profileDir(dshHome, name = PROFILE_NAME) {
   return join(dshHome, 'profiles', name);
 }
 
+/** Whether two paths name the same location (case-insensitive on Windows). */
+export function samePath(left, right) {
+  const a = resolve(left);
+  const b = resolve(right);
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+/**
+ * Remove a link/junction (or an ordinary directory occupying its place)
+ * WITHOUT ever following the link into its target.
+ *
+ * On Windows a junction can look like a plain directory to `lstat`, and
+ * `unlink` fails with EPERM; `rmdir` removes the reparse point itself and
+ * leaves the target untouched. So: try unlink (POSIX symlinks), then rmdir
+ * (junctions and empty directories), and only recurse once both prove this is a
+ * real non-empty directory. Recursing into a junction would delete the old
+ * checkout's files, which is exactly what this must never do.
+ */
+async function removeProfileEntry(path) {
+  try {
+    await unlink(path);
+    return;
+  } catch (error) {
+    if (error?.code === 'ENOENT') return;
+    if (!['EPERM', 'EISDIR', 'ENOTDIR'].includes(error?.code)) throw error;
+  }
+  try {
+    await rmdir(path);
+    return;
+  } catch (error) {
+    if (error?.code === 'ENOENT') return;
+    if (!['ENOTEMPTY', 'EEXIST', 'ENOTDIR', 'EINVAL'].includes(error?.code)) throw error;
+  }
+  // Only a real, non-empty directory reaches here; a junction was removed by
+  // rmdir above, and a symlink was removed by unlink.
+  await rm(path, { recursive: true, force: true });
+}
+
+/** Remove a generated profile directory without following its package link. */
+async function removeProfileDir(dir) {
+  const link = join(dir, 'node_modules', 'dsh-molbio-tools');
+  const entry = await lstat(link).catch(() => undefined);
+  if (entry !== undefined) await removeProfileEntry(link);
+  await rm(dir, { recursive: true, force: true });
+}
+
+/**
+ * Point the profile's package link at THIS checkout, replacing a stale one.
+ *
+ * `existsSync(link)` is not enough: a junction created by an earlier checkout
+ * still exists after the repository moves, and the profile silently keeps
+ * loading the old code. The link is therefore validated by its real target on
+ * every write. Only the link itself is removed — never the directory it points
+ * at.
+ *
+ * @param {string} link the profile's node_modules/dsh-molbio-tools entry.
+ * @param {string} repoRoot this checkout.
+ * @returns {Promise<string>} the resolved real path of the link.
+ */
+async function ensureProfileLink(link, repoRoot) {
+  const wanted = await realpath(repoRoot).catch(() => resolve(repoRoot));
+  let entry;
+  try {
+    entry = await lstat(link);
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+  if (entry !== undefined) {
+    const target = await realpath(link).catch(() => undefined);
+    if (target !== undefined && samePath(target, wanted)) return target;
+    // Wrong target, broken link, or another directory: replace the entry. Never
+    // recurse into it — if it is a junction, that would delete the old checkout.
+    await removeProfileEntry(link);
+  }
+  await symlink(repoRoot, link, process.platform === 'win32' ? 'junction' : 'dir');
+  const actual = await realpath(link);
+  if (!samePath(actual, wanted)) {
+    throw new Error(`benchmark: profile link ${link} resolves to ${actual}, expected ${wanted}`);
+  }
+  return actual;
+}
+
 /**
  * Write the profile: manifest, plugin link, and patch layer.
  *
@@ -224,7 +306,7 @@ export function profileDir(dshHome, name = PROFILE_NAME) {
 export async function writeProfile(options) {
   const dir = profileDir(options.dshHome);
   const patchPath = join(dir, 'cordis.patch.yml');
-  if (options.reset === true && existsSync(dir)) await rm(dir, { recursive: true, force: true });
+  if (options.reset === true && existsSync(dir)) await removeProfileDir(dir);
   await mkdir(dir, { recursive: true });
 
   const manifestPath = join(dir, 'package.json');
@@ -250,7 +332,8 @@ export async function writeProfile(options) {
   // RESOLVABLE (the profile bundle entry names it).
   const link = join(dir, 'node_modules', 'dsh-molbio-tools');
   await mkdir(join(dir, 'node_modules'), { recursive: true });
-  if (!existsSync(link)) await symlink(options.repoRoot, link, 'junction');
+  // Validate the target, not just existence: each run must load THIS checkout.
+  const target = await ensureProfileLink(link, options.repoRoot);
 
   const patch = await renderProfilePatch({
     presetPath: join(options.repoRoot, 'preset', 'molbio-lab', 'agent.cordis.yml'),
@@ -263,7 +346,7 @@ export async function writeProfile(options) {
     await readFile(join(options.repoRoot, 'preset', 'molbio-lab', 'agent.cordis.yml'), 'utf8'),
   );
   const { kept, skipped } = benchmarkProfileRows(presetPlugins(document));
-  return { dir, patchPath, rows: kept.length, skipped };
+  return { dir, patchPath, rows: kept.length, skipped, link: { path: link, target } };
 }
 
 /**
@@ -277,9 +360,28 @@ export async function writeProfile(options) {
  * where it could only ever fail: CI has never generated a profile.
  */
 export async function checkProfile(options) {
-  const patchPath = join(profileDir(options.dshHome), 'cordis.patch.yml');
+  const dir = profileDir(options.dshHome);
+  const patchPath = join(dir, 'cordis.patch.yml');
+  const link = join(dir, 'node_modules', 'dsh-molbio-tools');
+  const linkTarget = await realpath(link).catch(() => undefined);
   if (!existsSync(patchPath)) {
-    return { ok: false, state: 'absent', detail: `no profile at ${patchPath} — generate it with \`node benchmark/profile.mjs\`` };
+    return {
+      ok: false,
+      state: 'absent',
+      detail: `no profile at ${patchPath} — generate it with \`node benchmark/profile.mjs\``,
+      link: { path: link, target: linkTarget },
+    };
+  }
+  const wantedRoot = await realpath(options.repoRoot).catch(() => resolve(options.repoRoot));
+  if (linkTarget === undefined || !samePath(linkTarget, wantedRoot)) {
+    return {
+      ok: false,
+      state: 'stale',
+      detail: linkTarget === undefined
+        ? `the profile plugin link ${link} is missing — run \`node benchmark/profile.mjs\``
+        : `the profile plugin link ${link} points at ${linkTarget}, not ${wantedRoot} — run \`node benchmark/profile.mjs\``,
+      link: { path: link, target: linkTarget },
+    };
   }
   const current = await readFile(patchPath, 'utf8');
   const wanted = await renderProfilePatch({
@@ -287,8 +389,18 @@ export async function checkProfile(options) {
     harnessRoot: options.harnessRoot,
   });
   return current === wanted
-    ? { ok: true, state: 'ok', detail: `${patchPath} matches the preset` }
-    : { ok: false, state: 'stale', detail: `${patchPath} is stale — run \`node benchmark/profile.mjs\`` };
+    ? {
+        ok: true,
+        state: 'ok',
+        detail: `${patchPath} matches the preset; plugin link -> ${linkTarget}`,
+        link: { path: link, target: linkTarget },
+      }
+    : {
+        ok: false,
+        state: 'stale',
+        detail: `${patchPath} is stale — run \`node benchmark/profile.mjs\``,
+        link: { path: link, target: linkTarget },
+      };
 }
 
 // ── CLI ─────────────────────────────────────────────────────────────────────
@@ -319,6 +431,7 @@ async function main() {
   const result = await writeProfile({ dshHome, repoRoot, harnessRoot, reset: argv.includes('--reset') });
   console.log(`profile ${PROFILE_NAME}: ${result.dir}`);
   console.log(`  patch : ${result.patchPath}`);
+  console.log(`  link  : ${result.link.path} -> ${result.link.target}`);
   console.log(`  rows  : ${result.rows} host rows mounted`);
   for (const skipped of result.skipped) console.log(`  skip  : ${skipped.row.id ?? skipped.row.name} — ${skipped.reason}`);
 }

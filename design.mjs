@@ -154,7 +154,7 @@ export function evaluateSeq(seq, opts, tmCenter) {
  * false skips the variant search entirely, which keeps mismatch mode fast on
  * large templates.
  */
-function mismatchesCouldRescue(failure, seed, opts) {
+export function mismatchesCouldRescue(failure, seed, opts) {
   const maxMismatches = opts.maxMismatches ?? DESIGN_DEFAULTS.maxMismatches;
   // a mismatch can break a run, rebalance GC, or nudge a marginal Tm — nothing else
   if (failure.reason === 'run') return true;
@@ -168,7 +168,10 @@ function mismatchesCouldRescue(failure, seed, opts) {
     // a substitution shifts the NN Tm by roughly 1-3 °C; a miss further out
     // cannot be repaired within the mismatch budget
     const tol = 3 + 1.5 * maxMismatches;
-    return failure.tm !== undefined && (failure.tm < opts.tmMin + tol || failure.tm > opts.tmMax - tol);
+    // Only a MARGINAL miss is worth enumerating: the old condition was true
+    // for almost every Tm (including far-outside windows), so every Tm-failing
+    // window entered the combinatorial variant search.
+    return failure.tm !== undefined && failure.tm >= opts.tmMin - tol && failure.tm <= opts.tmMax + tol;
   }
   return false; // clamp, end_gc, end_stability, self, self_end, hairpin
 }
@@ -188,10 +191,17 @@ function mismatchesCouldRescue(failure, seed, opts) {
  * Returns [{ sequence, offsets: [{ p, base }] }] where `p` is the 0-based
  * position in the primer (5'→3') and `base` the substituted base. Generation
  * order is deterministic (positions from the 5' side, bases sorted).
+ * `budget` caps how many variants are generated: generation stops as soon as
+ * that many exist, so callers never pay for combinations they would slice off.
  */
-export function mismatchVariants(seed, k, opts, failure) {
+export function mismatchVariants(seed, k, opts, failure, budget = Infinity) {
   const mismatch3PrimeZone = opts.mismatch3PrimeZone ?? DESIGN_DEFAULTS.mismatch3PrimeZone;
   const max3PrimeMismatches = opts.max3PrimeMismatches ?? DESIGN_DEFAULTS.max3PrimeMismatches;
+  // Stop generating as soon as `budget` variants exist. Callers used to build
+  // the full C(pool,k)*2^k combination set and slice it afterwards, which made
+  // a tiny per-window evaluation budget cost exponential memory/time.
+  const limit = Number.isFinite(budget) ? Math.max(0, Math.floor(budget)) : Infinity;
+  if (limit <= 0) return [];
   const len = seed.length;
   const zoneFrom = Math.max(1, len - mismatch3PrimeZone - 1); // 0-based index of the first 3'-zone position (distance ≤ zone)
 
@@ -245,6 +255,7 @@ export function mismatchVariants(seed, k, opts, failure) {
   const seen = new Set();
   const combo = [];
   const build = (comboPos, seq, offsets) => {
+    if (variants.length >= limit) return;
     if (comboPos === k) {
       if (!seen.has(seq)) {
         seen.add(seq);
@@ -254,10 +265,12 @@ export function mismatchVariants(seed, k, opts, failure) {
     }
     const { p } = combo[comboPos];
     for (const base of combo[comboPos].bases) {
+      if (variants.length >= limit) return;
       build(comboPos + 1, seq.slice(0, p) + base + seq.slice(p + 1), [...offsets, { p, base }]);
     }
   };
   const gen = (start) => {
+    if (variants.length >= limit) return;
     if (combo.length === k) {
       const zoneCount = combo.filter((entry) => entry.zone).length;
       if (zoneCount <= max3PrimeMismatches) build(0, seed, []);
@@ -267,6 +280,7 @@ export function mismatchVariants(seed, k, opts, failure) {
       combo.push(pool[i]);
       gen(i + 1);
       combo.pop();
+      if (variants.length >= limit) return;
     }
   };
   gen(0);
@@ -307,7 +321,9 @@ function scanCandidates(strand, from, to, opts, clampFrom) {
       let sawFixableFailure = false; // a variant failed on gc/run — more substitutions could help
       let budget = MAX_MISMATCH_EVALS_PER_WINDOW;
       for (let k = 1; k <= allowedMismatches && !hitAny && budget > 0; k++) {
-        const variants = mismatchVariants(seed, k, opts, exact).slice(0, Math.min(MAX_MISMATCH_VARIANTS_PER_K, budget));
+        // Generate at most the per-k cap AND the remaining window budget, so
+        // the enumeration stops early instead of building every combination.
+        const variants = mismatchVariants(seed, k, opts, exact, Math.min(MAX_MISMATCH_VARIANTS_PER_K, budget));
         budget -= variants.length;
         let kept = 0;
         for (const variant of variants) {
@@ -476,7 +492,25 @@ export function designPrimerPairs(template, opts) {
   // Forward candidates: 3' end must stay inside the region.
   const fwd = scanCandidates(template, regionStart, regionEnd - opts.lenMin + 1, opts);
   // Reverse candidates on the reverse complement, mapped to template coordinates.
-  const revOnRc = scanCandidates(rc, 0, rc.length - opts.lenMin, opts);
+  // M7: walk only the RC window that can map back INSIDE the requested region.
+  // A RC hit at `q` of length `len` maps to template
+  // [length - (q + len), length - 1 - q]; keeping that span inside
+  // [regionStart, regionEnd] gives
+  //   q >= length - 1 - regionEnd
+  //   q <= length - regionStart - len <= length - regionStart - lenMin
+  // (ampliconMax is NOT usable for a tighter global lower bound: a forward
+  // primer can start anywhere up to the region's end, so it only bounds the
+  // anchor relative to that individual forward start, which the pair loop
+  // already enforces). Scanning the whole RC made a narrow region still pay
+  // for the whole template on the reverse strand; every candidate dropped by
+  // these bounds was already rejected by the region/amplicon filters in the
+  // pair loop. For a full-template region this is exactly the old 0..len-lenMin.
+  const rcWindowFrom = Math.max(
+    0,
+    length - 1 - regionEnd,
+  );
+  const rcWindowTo = length - regionStart - opts.lenMin;
+  const revOnRc = scanCandidates(rc, rcWindowFrom, rcWindowTo, opts);
   const rev = revOnRc
     .map((candidate) => {
       const q = candidate.start;
@@ -528,7 +562,10 @@ export function designPrimerPairs(template, opts) {
       let rMispriming = { count: 0, sites: [] };
       if (misprimingIndex !== undefined) {
         const misK = opts.mispriming3PrimeBases ?? DESIGN_DEFAULTS.mispriming3PrimeBases;
-        fMispriming = misprimingForCandidate(f, f.sequence.slice(-misK), misprimingIndex, opts, f.start);
+        // Exclude the forward primer's OWN 3'-tail window, exactly as the
+        // reverse branch below does with r.anchor. Passing f.start excluded the
+        // 5' end instead, so the intended site was counted as a mispriming hit.
+        fMispriming = misprimingForCandidate(f, f.sequence.slice(-misK), misprimingIndex, opts, f.start + f.length - misK);
         if (fMispriming.count > maxSites) continue;
         rMispriming = misprimingForCandidate(r, r.sequence.slice(-misK), misprimingIndex, opts, r.anchor);
         if (rMispriming.count > maxSites) continue;
@@ -577,7 +614,7 @@ export function designPrimerPairs(template, opts) {
           mismatches: fMismatches,
           mispriming_count: fMispriming.count,
           mispriming_sites: fMispriming.sites,
-          ...(rTargetDistance !== undefined ? { target_distance: rTargetDistance } : {}),
+          ...(fTargetDistance !== undefined ? { target_distance: fTargetDistance } : {}),
         },
         reverse: {
           sequence: r.sequence,
@@ -595,7 +632,7 @@ export function designPrimerPairs(template, opts) {
           mismatches: rMismatches,
           mispriming_count: rMispriming.count,
           mispriming_sites: rMispriming.sites,
-          ...(fTargetDistance !== undefined ? { target_distance: fTargetDistance } : {}),
+          ...(rTargetDistance !== undefined ? { target_distance: rTargetDistance } : {}),
         },
         amplicon: {
           start: ampliconStart + 1,
@@ -782,6 +819,16 @@ function designIntronSpanningPrimers(genomic, exons, opts) {
   const minSide = opts.minJunctionBases ?? 6;
   const minGenomicSpan = opts.minGenomicSpan ?? 0;
 
+  // M8: the whole spliced transcript is scanned (forward, reverse complement,
+  // and optionally the mispriming k-mer index), so apply the same per-call
+  // scan window limit as designPrimers and reject before building any arrays.
+  // The intron tool has no region_start/region_end, so the actionable advice is
+  // to pass only the exons that flank the target junction.
+  const splicedLength = sorted.reduce((sum, exon) => sum + (exon.end - exon.start + 1), 0);
+  if (splicedLength > MAX_PRIMER_SCAN_BP) {
+    throw new MolbioInputError(`intron primer design scans the whole spliced transcript (${splicedLength} bp); the limit is ${MAX_PRIMER_SCAN_BP} bp — pass only the exons around the target junction (or narrow the exon spans) so the spliced transcript is at most ${MAX_PRIMER_SCAN_BP} bp`);
+  }
+
   // Build the spliced transcript plus coordinate maps.
   let spliced = '';
   const splicedToGenomic = [];
@@ -796,7 +843,6 @@ function designIntronSpanningPrimers(genomic, exons, opts) {
     }
   });
   if (spliced.length < 24) throw new MolbioInputError('the spliced transcript is too short for primer design');
-  const splicedLength = spliced.length;
   const rcSpliced = reverseComplement(spliced);
 
   // v13 target position preference (coordinates on the spliced transcript).

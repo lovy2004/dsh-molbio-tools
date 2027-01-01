@@ -30,6 +30,18 @@ const ALIGN_LIMITS = {
 };
 
 /**
+ * Build the error thrown when the requested alignment cannot be done within
+ * the DP budget. The `code` marker lets callers (callEditingOutcomes) tell a
+ * budget/anchor failure apart from a read that simply has no local alignment,
+ * so a budget error is never silently reported as "unaligned".
+ */
+function alignmentBudgetError(message) {
+  const error = new MolbioInputError(message);
+  error.code = 'ALIGNMENT_BUDGET';
+  return error;
+}
+
+/**
  * Smith-Waterman local alignment of `a` against `b`.
  * @returns {object} aligned strings, start offsets, identity, and a unified
  *   difference list (kind: mismatch|deletion|insertion; ref positions 1-based
@@ -38,7 +50,7 @@ const ALIGN_LIMITS = {
 export function smithWaterman(a, b, { match = 2, mismatch = -2, gap = -1 } = {}) {
   const cells = a.length * b.length;
   if (cells > ALIGN_LIMITS.maxCells) {
-    throw new MolbioInputError(
+    throw alignmentBudgetError(
       `alignment of ${a.length} x ${b.length} bases needs ${cells} matrix cells (limit ${ALIGN_LIMITS.maxCells}); `
       + 'align a window instead — an exact 21-mer anchor keeps a read-vs-reference alignment linear in practice (see molbio_verify_sanger)',
     );
@@ -187,6 +199,75 @@ function anchorWindows(trace, reference, { k = 21, window = 600, limit = 48 } = 
 }
 
 /**
+ * Trace positions for shorter fallback seeds, ordered from the read centre
+ * outwards. The centre is the most likely part of a Sanger trace to be high
+ * quality, and a window around it covers the whole read; the outer probes are
+ * only needed when the centre diverges too much for an exact seed.
+ */
+function centredProbeStarts(traceLength, k, count) {
+  const span = traceLength - k;
+  if (span < 0 || count < 1) return [];
+  const fractions = [];
+  for (let i = 0; i < count; i++) fractions.push(count === 1 ? 0.5 : 0.05 + (0.9 * i) / (count - 1));
+  fractions.sort((x, y) => Math.abs(x - 0.5) - Math.abs(y - 0.5) || x - y);
+  const starts = [];
+  const seen = new Set();
+  for (const fraction of fractions) {
+    const start = Math.round(span * fraction);
+    if (seen.has(start)) continue;
+    seen.add(start);
+    starts.push(start);
+  }
+  return starts;
+}
+
+/**
+ * Bounded windows for a read that has no exact 21-mer anchor (a divergent
+ * Sanger read, or low-quality trace ends). Shorter exact seeds are searched at
+ * many trace positions; each hit yields a window around it, and candidates
+ * that cover the same locus are collapsed so the DP work stays bounded.
+ * Returns [] when no seed matches at all — the caller decides whether a
+ * whole-reference alignment is affordable or must be refused.
+ */
+function robustAnchorWindows(trace, reference, { window = 600, limit = 48 } = {}) {
+  // 16-mers are specific enough that a random hit is negligible at kb scale and
+  // still survive ~10% divergence at 32 probe positions; 13-mers catch reads
+  // that diverge further. Both tiers only run when the 21-mer tier found none.
+  const tiers = [{ k: 16, probes: 32 }, { k: 13, probes: 64 }];
+  for (const { k, probes } of tiers) {
+    if (trace.length < k) continue;
+    const found = [];
+    const seen = new Set();
+    for (const startPos of centredProbeStarts(trace.length, k, probes)) {
+      const probe = trace.slice(startPos, startPos + k);
+      let from = 0;
+      while (found.length < limit) {
+        const idx = reference.indexOf(probe, from);
+        if (idx === -1) break;
+        from = idx + 1;
+        const start = Math.max(0, idx - window);
+        const end = Math.min(reference.length, idx + k + window);
+        const key = `${start}:${end}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        // A shifted probe from the same locus yields a nearly identical
+        // window; scoring it again only repeats almost all of the DP work.
+        let overlaps = false;
+        for (const other of found) {
+          const shared = Math.min(other.end, end) - Math.max(other.start, start);
+          if (shared > 0.5 * Math.min(other.end - other.start, end - start)) { overlaps = true; break; }
+        }
+        if (overlaps) continue;
+        found.push({ start, end, found: true, offset: start, anchor: idx });
+      }
+      if (found.length >= limit) break;
+    }
+    if (found.length > 0) return found;
+  }
+  return [];
+}
+
+/**
  * Find one exact 21-mer anchor of `trace` inside `reference` and return a
  * window around it; falls back to the whole reference. Keeps alignment fast
  * for kb-scale references.
@@ -200,7 +281,21 @@ function anchorWindows(trace, reference, { k = 21, window = 600, limit = 48 } = 
 export function alignToReference(trace, reference, circular = false) {
   const effective = circular ? reference + reference : reference;
   let chosen;
-  for (const window of anchorWindows(trace, effective)) {
+  let windows = anchorWindows(trace, effective);
+  const cells = trace.length * effective.length;
+  if (!windows.some((window) => window.found) && cells > ALIGN_LIMITS.maxCells) {
+    // No exact 21-mer anchor and the whole (possibly doubled) reference is too
+    // large to align against. Look for shorter seeds instead of allocating an
+    // over-budget matrix for the entire reference.
+    windows = robustAnchorWindows(trace, effective);
+    if (windows.length === 0) {
+      throw alignmentBudgetError(
+        `cannot anchor the ${trace.length}-bp read to the ${reference.length}-bp reference: no exact seed matched (21-, 16- and 13-mers were tried), and aligning against the whole ${circular ? 'doubled ' : ''}reference would need ${cells} matrix cells (limit ${ALIGN_LIMITS.maxCells}); `
+        + 'check that the reference is the correct molecule, trim low-quality trace ends, or align a shorter reference region with molbio_align',
+      );
+    }
+  }
+  for (const window of windows) {
     const slice = effective.slice(window.start, window.end);
     const result = smithWaterman(trace, slice);
     if (chosen === undefined

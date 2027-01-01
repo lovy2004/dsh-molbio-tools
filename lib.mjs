@@ -12,6 +12,14 @@
 export const DNA_BASES = new Set(['A', 'C', 'G', 'T']);
 
 /**
+ * Longest primer the structure-scoring tools accept. Self-end scoring and
+ * hairpin enumeration grow faster than linearly, so a multi-kb "primer" would
+ * block the event loop instead of producing a useful report. 200 is the same
+ * limit the duplex model uses (thermo.mjs MAX_OLIGO_LENGTH).
+ */
+export const MAX_PRIMER_LENGTH = 200;
+
+/**
  * The four bases a bitmask is built from, in bit order (A=1, C=2, G=4, T=8).
  * The order is load-bearing: `BASE_INDEX` and every `1 << …` derive from it.
  */
@@ -159,18 +167,16 @@ function toDna(seq) {
 }
 
 function orfsInFrame(seq, minOrfAa, code) {
-  const starts = ['ATG'];
   const table = CODON_TABLE[code] ?? CODON_TABLE.standard;
   const orfs = [];
   let index = 0;
   while (index + 3 <= seq.length) {
-    const codon = seq.slice(index, index + 3);
-    if (!starts.includes(codon)) {
+    if (seq.slice(index, index + 3) !== 'ATG') {
       index += 3;
       continue;
     }
     let cursor = index;
-    let protein = '';
+    let length = 0;
     let end = -1;
     while (cursor + 3 <= seq.length) {
       const aa = table[seq.slice(cursor, cursor + 3)] ?? 'X';
@@ -178,18 +184,22 @@ function orfsInFrame(seq, minOrfAa, code) {
         end = cursor;
         break;
       }
-      protein += aa;
+      length++;
       cursor += 3;
     }
     if (end === -1) {
-      index += 3; // run off the end without a stop; move on
-      continue;
+      // No stop anywhere downstream of this ATG. A later start cannot find one
+      // either, so leave the frame now instead of re-scanning the same tail
+      // from every ATG (which was O(n^2) on stop-free ATG repeats).
+      break;
     }
-    if (protein.length >= minOrfAa) {
+    if (length >= minOrfAa) {
+      let protein = '';
+      for (let position = index; position < end; position += 3) protein += table[seq.slice(position, position + 3)] ?? 'X';
       orfs.push({
         start: index,
         end: end + 2, // inclusive, 0-based
-        length_aa: protein.length,
+        length_aa: length,
         sequence: protein,
       });
     }
@@ -937,30 +947,6 @@ function localAlignScore(a, b) {
   return best;
 }
 
-/** Linear-gap global alignment score of two strings (match +1, mismatch -1, gap -0.25). */
-function globalAlignScore(a, b) {
-  const n = a.length;
-  const m = b.length;
-  const MATCH = 1.0;
-  const MISMATCH = -1.0;
-  const GAP = -0.25;
-  let prev = new Float64Array(m + 1);
-  for (let j = 1; j <= m; j++) prev[j] = prev[j - 1] + GAP;
-  for (let i = 1; i <= n; i++) {
-    const cur = new Float64Array(m + 1);
-    cur[0] = prev[0] + GAP;
-    for (let j = 1; j <= m; j++) {
-      cur[j] = Math.max(
-        prev[j - 1] + (a[i - 1] === b[j - 1] ? MATCH : MISMATCH),
-        prev[j] + GAP,
-        cur[j - 1] + GAP,
-      );
-    }
-    prev = cur;
-  }
-  return prev[m];
-}
-
 /**
  * Primer3-style ANY self-complementarity: local alignment score between the
  * primer and its own reverse complement. In the anti-parallel register a
@@ -983,19 +969,43 @@ export function selfAnyScore(seq) {
 export function selfEndScore(seq) {
   const n = seq.length;
   if (n < 2) return 0;
-  let best = -Infinity;
-  for (let j = 0; j < n; j++) {
-    if (COMPLEMENT[seq[n - 1]] !== seq[j]) continue; // the terminal base pairs copy position j
-    // anti-parallel copy of seq (3'→5') with position j removed, complemented
-    let right = '';
-    for (let m = n - 1; m >= 0; m--) {
-      if (m === j) continue;
-      right += complement(seq[m]);
-    }
-    const score = globalAlignScore(seq.slice(0, n - 1), right) + 1.0;
-    if (score > best) best = score;
+  // Equivalent to the old per-j loop — for every j whose base pairs with the
+  // terminal base, align seq[0..n-2] globally against the anti-parallel copy
+  // with that one position deleted — but done as one O(n^2) DP instead of n
+  // alignments (O(n^3)). The second sequence here is the full reverse
+  // complement; a "deleted" column is one where a partner position is matched
+  // to a gap, which is allowed exactly once and only at a base that pairs with
+  // the terminal one. The extra GAP is the deleted column's own cost; add it
+  // back, then the +1 for the terminal pair itself.
+  const GAP = -0.25;
+  const NEG = -Infinity;
+  const partnerBase = COMPLEMENT[seq[n - 1]];
+  const head = seq.slice(0, n - 1);
+  const reverse = reverseComplement(seq);
+  let prevNo = new Float64Array(n + 1).fill(NEG);
+  let prevYes = new Float64Array(n + 1).fill(NEG);
+  prevNo[0] = 0;
+  for (let q = 1; q <= n; q++) {
+    prevNo[q] = prevNo[q - 1] + GAP;
+    prevYes[q] = prevYes[q - 1] + GAP;
+    if (seq[n - q] === partnerBase) prevYes[q] = Math.max(prevYes[q], prevNo[q - 1] + GAP);
   }
-  return best === -Infinity ? 0 : best;
+  for (let i = 1; i <= n - 1; i++) {
+    const curNo = new Float64Array(n + 1).fill(NEG);
+    const curYes = new Float64Array(n + 1).fill(NEG);
+    curNo[0] = prevNo[0] + GAP;
+    curYes[0] = prevYes[0] + GAP;
+    for (let q = 1; q <= n; q++) {
+      const substitution = head[i - 1] === reverse[q - 1] ? 1 : -1;
+      curNo[q] = Math.max(prevNo[q - 1] + substitution, prevNo[q] + GAP, curNo[q - 1] + GAP);
+      curYes[q] = Math.max(prevYes[q - 1] + substitution, prevYes[q] + GAP, curYes[q - 1] + GAP);
+      if (seq[n - q] === partnerBase) curYes[q] = Math.max(curYes[q], curNo[q - 1] + GAP);
+    }
+    prevNo = curNo;
+    prevYes = curYes;
+  }
+  if (!Number.isFinite(prevYes[n])) return 0;
+  return prevYes[n] - GAP + 1.0;
 }
 
 /**
@@ -1462,7 +1472,7 @@ export function methylationSites(seq, marks = Object.keys(METHYLATION_SITES)) {
         starts: [
           ...findAllMatches(seq, pattern).map((hit) => hit.start),
           ...findAllMatches(seq, reverseComplement(pattern)).map((hit) => hit.start),
-        ],
+        ].sort((a, b) => a - b),
       };
       hitCache.set(name, cached);
     }
@@ -1490,9 +1500,18 @@ export function methylationSites(seq, marks = Object.keys(METHYLATION_SITES)) {
         // Recognition-event overlap, not "cut position overlap": what matters is
         // whether the methylated base sits inside the enzyme's own site.
         const { pattern, starts } = hitsOf(name);
-        if (starts.some((start) => start <= site.span[1] && start + pattern.length - 1 >= site.span[0])) {
-          overlapping.push(name);
+        // The starts are sorted, so an overlap query is a binary search for the
+        // first start that could reach the mark site: start >= span[0]-len+1.
+        // Re-scanning with .some() made every (site x enzyme) pair linear in the
+        // number of enzyme hits (quadratic on repetitive GATC templates).
+        const lowestStart = site.span[0] - pattern.length + 1;
+        let low = 0;
+        let high = starts.length;
+        while (low < high) {
+          const mid = (low + high) >> 1;
+          if (starts[mid] < lowestStart) low = mid + 1; else high = mid;
         }
+        if (low < starts.length && starts[low] <= site.span[1]) overlapping.push(name);
       }
       out.push({
         mark,
@@ -1649,6 +1668,7 @@ export function percentile(sortedValues, fraction) {
  * is skipped: it may or may not pair). Map value is the list of 0-based starts.
  */
 export function buildKmerIndex(seq, k) {
+  if (!Number.isInteger(k) || k < 1) throw new MolbioInputError(`k must be a positive integer (got ${String(k)})`);
   const index = new Map();
   for (let start = 0; start + k <= seq.length; start++) {
     const key = seq.slice(start, start + k);

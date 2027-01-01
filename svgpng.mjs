@@ -57,8 +57,39 @@ import { FONT_UNITS_PER_EM, GLYPH_ADVANCE } from './font-metrics.mjs';
 /** Hard ceiling on one raster, in pixels, before supersampling. */
 export const MAX_RASTER_PIXELS = 16_000_000;
 
+/**
+ * Hard ceiling on the canvas actually ALLOCATED, counted in samples:
+ * `width * height * supersample^2`. `MAX_RASTER_PIXELS` bounds the output
+ * picture, but the canvas is that picture scaled by `supersample` in each
+ * axis, so it needs its own budget. The 1700-column logo (44,302 x 348) sits
+ * just under the output limit yet asked for 61.7M samples — a 185 MB buffer —
+ * at the default 2x. With this budget it renders at 1x instead.
+ */
+export const MAX_RASTER_SAMPLES = 16_000_000;
+
 /** Default supersampling factor (2 = 4 samples per output pixel). */
 export const DEFAULT_SUPERSAMPLE = 2;
+
+/**
+ * The supersampling factor to use for an output of `width` x `height`.
+ *
+ * Starts from the requested factor, clamped to 1..4, and lowers it until the
+ * scaled canvas fits {@link MAX_RASTER_SAMPLES}. Lowering supersampling only
+ * costs edge antialiasing; rejecting the picture would cost the whole image,
+ * so the result reports the factor actually used. The output-pixel ceiling
+ * (`MAX_RASTER_PIXELS`) already guarantees 1x fits the sample budget.
+ *
+ * @param {number} width - output width in pixels.
+ * @param {number} height - output height in pixels.
+ * @param {number} [requested] - desired supersampling factor.
+ * @returns {number} factor in 1..4 such that width*height*factor^2 <= MAX_RASTER_SAMPLES when the output itself is allowed.
+ */
+export function resolveRasterSupersample(width, height, requested = DEFAULT_SUPERSAMPLE) {
+  const wanted = Number.isFinite(requested) ? Math.round(requested) : DEFAULT_SUPERSAMPLE;
+  let factor = Math.max(1, Math.min(4, wanted));
+  while (factor > 1 && width * height * factor * factor > MAX_RASTER_SAMPLES) factor -= 1;
+  return factor;
+}
 
 // ── colour ──────────────────────────────────────────────────────────────────
 
@@ -1132,18 +1163,27 @@ function drawElement(context, element) {
 /**
  * Rasterize one SVG document produced by this package into PNG bytes.
  * @param {string} svg - the SVG document text.
- * @param {{supersample?: number}} [options] - supersampling factor (default 2).
- * @returns {{data: Uint8Array, width: number, height: number, unsupported: string[], missing_glyphs: string[]}}
+ * @param {{supersample?: number}} [options] - requested supersampling factor
+ *   (default 2). It is lowered automatically when the scaled canvas would
+ *   exceed {@link MAX_RASTER_SAMPLES}; the factor actually used is returned.
+ * @returns {{data: Uint8Array, width: number, height: number, supersample: number, unsupported: string[], missing_glyphs: string[]}}
  */
 export function renderSvgToPng(svg, options = {}) {
   if (typeof svg !== 'string' || !svg.includes('<svg')) {
     throw new MolbioInputError('renderSvgToPng needs an SVG document');
   }
-  const supersample = Math.max(1, Math.min(4, Math.round(options.supersample ?? DEFAULT_SUPERSAMPLE)));
   const parsed = parseSvgDocument(svg);
   const { width, height, viewBox } = resolveCanvasSize(parsed.root);
   if (width * height > MAX_RASTER_PIXELS) {
     throw new MolbioInputError(`cannot rasterize a ${width}x${height} SVG (limit ${MAX_RASTER_PIXELS} pixels)`);
+  }
+  // Decide the sample budget BEFORE allocating the canvas: the supersampled
+  // canvas is width*ss x height*ss pixels, so checking only width*height (as
+  // this used to) let a large picture allocate 4x the memory at the default
+  // 2x. `resolveRasterSupersample` lowers the factor to fit or leaves it at 1.
+  const supersample = resolveRasterSupersample(width, height, options.supersample);
+  if (width * height * supersample * supersample > MAX_RASTER_SAMPLES) {
+    throw new MolbioInputError(`cannot rasterize a ${width}x${height} SVG at ${supersample}x (limit ${MAX_RASTER_SAMPLES} samples)`);
   }
   const originX = viewBox !== undefined && viewBox.length === 4 ? finiteOr(viewBox[0], 0) : 0;
   const originY = viewBox !== undefined && viewBox.length === 4 ? finiteOr(viewBox[1], 0) : 0;
@@ -1164,6 +1204,7 @@ export function renderSvgToPng(svg, options = {}) {
     data: encodePng({ width, height, rgb: canvas.downsample(supersample) }),
     width,
     height,
+    supersample,
     unsupported: context.unsupported,
     missing_glyphs: [...context.missingGlyphs],
   };

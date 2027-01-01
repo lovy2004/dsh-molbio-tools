@@ -399,8 +399,15 @@ export function renderCompositionSvg(report, { title = 'GC composition' } = {}) 
       if (values.length === 0) {
         return textRun({ x: plot.x, y: plot.y + 20, text: 'not enough windows for a skew profile', size: 11, fill: '#57606a' });
       }
-      const low = Math.min(0, ...values);
-      const high = Math.max(0, ...values);
+      // Find the extremes by loop: spreading a large window array into
+      // Math.min/Math.max exceeds the call-stack argument limit (a 300 kbp
+      // sequence at window=10 has ~300k windows and used to throw RangeError).
+      let low = 0;
+      let high = 0;
+      for (const value of values) {
+        if (value < low) low = value;
+        if (value > high) high = value;
+      }
       // A sequence with no G/C asymmetry has an all-zero profile; without a
       // floor the whole curve and both markers would collapse onto the axis.
       const span = high - low === 0 ? 1 : high - low;

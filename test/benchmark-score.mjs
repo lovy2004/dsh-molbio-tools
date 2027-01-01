@@ -41,7 +41,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { foldEvents, loadTasks, scoreTrace } from '../benchmark/score.mjs';
+import { applyProcessStatus, foldEvents, loadTasks, scoreTrace } from '../benchmark/score.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..');
@@ -182,4 +182,67 @@ assert.deepEqual(
   assert.equal(impossible.answer_ok, false, 'the scorer must be able to fail a recorded response');
 }
 
-console.log(`benchmark-score checks passed: ${checked} recorded response(s) re-verified, tool attribution and truncation reporting covered`);
+// ── (5) no final answer is a FAILED answer, even for a tool-only task ──────
+//
+// Regression (M29): the missing-answer failure was pushed but never cleared
+// `answer_ok`, so a task whose assertions were all `where: "tool"` could report
+// `passed: true` with a non-empty failures list.
+{
+  const task = {
+    id: 'tool-only-no-answer',
+    assertions: [{ where: 'tool', pattern: 'expected tool text' }],
+    expect_tools: ['molbio_x'],
+  };
+  const presented = foldEvents([
+    { type: 'tool_call', callId: 'c', tool: 'molbio_x', input: {} },
+    { type: 'tool_result', callId: 'c', status: 'completed', result: 'expected tool text' },
+    { type: 'final', text: 'done' },
+  ]);
+  assert.equal(scoreTrace(task, presented).passed, true, 'the control trace passes all three verdicts');
+
+  const answerless = foldEvents([
+    { type: 'tool_call', callId: 'c', tool: 'molbio_x', input: {} },
+    { type: 'tool_result', callId: 'c', status: 'completed', result: 'expected tool text' },
+  ]);
+  const scored = scoreTrace(task, answerless);
+  assert.equal(scored.tools_ok, true, 'the tool selection itself was fine');
+  assert.equal(scored.answer_ok, false, 'a run with no final answer has not answered');
+  assert.equal(scored.passed, false, 'an answerless run must never pass, even with tool-only assertions');
+  assert.ok(
+    scored.failures.some((failure) => failure.kind === 'answer' && /no final answer/.test(failure.detail)),
+    'the missing answer is recorded in failures',
+  );
+}
+
+// ── (6) the child process outcome participates in the score ────────────────
+//
+// Regression (M28): a timeout or non-zero exit was recorded on the result but
+// never consulted, so a partial trace could score PASS and the summary/exit
+// code stayed green.
+{
+  const task = { id: 'process-status-probe', assertions: [{ where: 'answer', pattern: '42' }], expect_tools: ['molbio_x'] };
+  const trace = foldEvents([
+    { type: 'tool_call', callId: 'c', tool: 'molbio_x', input: {} },
+    { type: 'tool_result', callId: 'c', status: 'completed', result: 'ok' },
+    { type: 'final', text: '42' },
+  ]);
+  const clean = scoreTrace(task, trace);
+  assert.equal(clean.passed, true);
+  assert.equal(applyProcessStatus(clean, { code: 0, timedOut: false }), clean, 'a clean exit leaves the score untouched');
+  for (const run of [
+    { code: 1, timedOut: false },
+    { code: 0, timedOut: true },
+    { code: null, timedOut: false },
+    { code: 1, timedOut: true },
+  ]) {
+    const scored = applyProcessStatus(clean, run);
+    assert.equal(scored.passed, false, `a run with code=${run.code}, timedOut=${run.timedOut} must fail`);
+    assert.ok(
+      scored.failures.some((failure) => failure.kind === 'infrastructure'),
+      'the process failure is recorded as an infrastructure failure',
+    );
+    assert.equal(scored.passed, false, 'the result is failed, so the summary fail count and exit code follow');
+  }
+}
+
+console.log(`benchmark-score checks passed: ${checked} recorded response(s) re-verified, tool attribution, truncation, missing-answer and process-status scoring covered`);

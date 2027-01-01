@@ -65,26 +65,73 @@ function availableRecords(entries) {
   return shown + (entries.length > 5 ? ', ...' : '');
 }
 
+/** Basename used for extension checks: a directory name may itself contain a dot. */
+function baseNameOf(path) {
+  return String(path).split(/[\\/]/).pop() ?? '';
+}
+
+/**
+ * Whether the first meaningful line is a FASTA header. Blank lines and ';'
+ * comment lines may precede it (parseFasta accepts both), so testing only
+ * `trimStart().startsWith('>')` misclassified commented FASTA as plain text.
+ */
+function looksLikeFasta(text) {
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line === '' || line.startsWith(';')) continue;
+    return line.startsWith('>');
+  }
+  return false;
+}
+
 /** Choose one record from FASTA/FASTQ by id or 1-based index. Ambiguity is an error. */
 function selectRecord(entries, record, path, label) {
-  if (entries.length === 1) {
-    if (record === undefined || record === null || record === '') return entries[0];
-    const wanted = String(record).trim();
-    if (wanted === '1' || wanted.toLowerCase() === entries[0].id.toLowerCase()) return entries[0];
-    throw new MolbioInputError(`${label} file "${path}" holds only record "${entries[0].id}"; record "${wanted}" was not found`);
+  // An id that names two different records can never be resolved safely, even
+  // if the caller selects by index; reject the ambiguity before any lookup.
+  const seenIds = new Set();
+  const duplicateIds = new Set();
+  for (const entry of entries) {
+    if (seenIds.has(entry.id)) duplicateIds.add(entry.id);
+    seenIds.add(entry.id);
+  }
+  if (duplicateIds.size > 0) {
+    throw new MolbioInputError(`${label} file "${path}" has duplicate record id(s): ${[...duplicateIds].join(', ')}; rename them so one id cannot mean two records`);
   }
   if (record === undefined || record === null || record === '') {
+    if (entries.length === 1) return entries[0];
     throw new MolbioInputError(`${label} file "${path}" holds ${entries.length} records (${availableRecords(entries)}); pass record as an id or 1-based index`);
   }
   const wanted = String(record).trim();
-  if (/^\d+$/.test(wanted)) {
-    const index = Number(wanted);
-    if (index >= 1 && index <= entries.length) return entries[index - 1];
+  // Resolve the id and the numeric index independently. A purely numeric id
+  // used to be treated as an index before any id lookup, so a file whose
+  // first record was `>2` returned the SECOND record (whatever it was) for
+  // record:"2". Exact ids now win, and if the same string also denotes a
+  // different record by position the request is ambiguous and must fail.
+  const exact = entries.find((entry) => entry.id === wanted);
+  const numeric = /^\d+$/.test(wanted);
+  const index = numeric ? Number(wanted) : undefined;
+  const byIndex = numeric && index >= 1 && index <= entries.length ? entries[index - 1] : undefined;
+  const ambiguity = (byId) => new MolbioInputError(`${label} file "${path}": record "${wanted}" is ambiguous — it is the id of record "${byId.id}" but 1-based index ${index} is record "${byIndex.id}"; rename the ids or pass a unique id`);
+  if (exact !== undefined && byIndex !== undefined && exact !== byIndex) throw ambiguity(exact);
+  if (exact !== undefined) return exact;
+  const lower = wanted.toLowerCase();
+  const caseInsensitive = entries.filter((entry) => entry.id.toLowerCase() === lower);
+  if (caseInsensitive.length > 1) {
+    throw new MolbioInputError(`${label} file "${path}": record "${wanted}" is ambiguous — ids differing only by case match several records (${caseInsensitive.map((entry) => entry.id).join(', ')}); rename them`);
+  }
+  const byId = caseInsensitive[0];
+  if (byId !== undefined && byIndex !== undefined && byId !== byIndex) throw ambiguity(byId);
+  if (byId !== undefined) return byId;
+  if (numeric) {
+    if (byIndex !== undefined) return byIndex;
+    if (entries.length === 1) {
+      throw new MolbioInputError(`${label} file "${path}" holds only record "${entries[0].id}"; record "${wanted}" was not found`);
+    }
     throw new MolbioInputError(`${label} file "${path}" has no record ${index}; valid 1-based indexes are 1-${entries.length}`);
   }
-  const lower = wanted.toLowerCase();
-  const chosen = entries.find((entry) => entry.id === wanted) ?? entries.find((entry) => entry.id.toLowerCase() === lower);
-  if (chosen !== undefined) return chosen;
+  if (entries.length === 1) {
+    throw new MolbioInputError(`${label} file "${path}" holds only record "${entries[0].id}"; record "${wanted}" was not found`);
+  }
   throw new MolbioInputError(`${label} file "${path}" has no record id "${wanted}"; available: ${availableRecords(entries)}`);
 }
 
@@ -113,9 +160,13 @@ async function loadSequenceRecords(ctx, exec, path, options = {}) {
   const bytes = await readFileBytes(ctx, exec, path);
   const raw = new TextDecoder().decode(bytes).replace(/^\uFEFF/, '');
   const lower = String(path).toLowerCase();
+  // Extension checks use the basename: a dotted directory name is not an
+  // extension, and a file named 'plainseq' inside 'dir.with.dot/' is still
+  // a plain-text sequence file.
+  const baseName = baseNameOf(lower);
   const trimmed = raw.trimStart();
 
-  if (lower.endsWith('.dna')) {
+  if (baseName.endsWith('.dna')) {
     const parsed = parseSnapGeneBytes(bytes);
     return {
       format: 'snapgene',
@@ -125,7 +176,7 @@ async function loadSequenceRecords(ctx, exec, path, options = {}) {
       records: [{ id: parsed.name, sequence: parsed.sequence, features: parsed.features }],
     };
   }
-  if (GB_FILE.test(lower) || /^LOCUS\s/.test(trimmed)) {
+  if (GB_FILE.test(baseName) || /^LOCUS\s/.test(trimmed)) {
     const parsed = parseGenBank(raw);
     return {
       format: 'genbank',
@@ -135,13 +186,15 @@ async function loadSequenceRecords(ctx, exec, path, options = {}) {
       records: [{ id: parsed.name, sequence: parsed.sequence, features: parsed.features }],
     };
   }
-  if (trimmed.startsWith('>')) {
+  // The extension is authoritative for FASTA; without one, skip leading blank
+  // and ';' comment lines before looking for the first header.
+  if (FASTA_FILE.test(baseName) || looksLikeFasta(raw)) {
     return { format: 'fasta', records: parseFasta(raw) };
   }
-  if (FASTQ_FILE.test(lower) || (trimmed.startsWith('@') && raw.includes('\n+'))) {
+  if (FASTQ_FILE.test(baseName) || (trimmed.startsWith('@') && raw.includes('\n+'))) {
     return { format: 'fastq', records: parseFastq(raw) };
   }
-  const knownText = !lower.includes('.') || PLAIN_FILE.test(lower) || FASTA_FILE.test(lower);
+  const knownText = !baseName.includes('.') || PLAIN_FILE.test(baseName) || FASTA_FILE.test(baseName);
   if (!knownText) {
     throw new MolbioInputError(`${label} file "${path}" has an unsupported extension; use .fa/.fasta/.fna/.faa/.txt/.seq/.gb/.gbk/.dna/.fastq`);
   }

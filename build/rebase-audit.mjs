@@ -25,15 +25,27 @@
  *
  *   node build/rebase-audit.mjs            # audit the enzymes in lib.mjs
  *   node build/rebase-audit.mjs EcoRI      # audit specific enzymes
+ *   node build/rebase-audit.mjs --out evidence.json --no-backup
+ *
+ * WRITING IS A DECISION, NOT A SIDE EFFECT. The committed
+ * `build/rebase-audit.json` is evidence from a GOOD run; overwriting it with a
+ * report full of `unreachable after 8 attempts` errors (and exiting 0) destroys
+ * that evidence while telling CI the audit succeeded. So a run writes only when
+ * every requested enzyme answered and at least one REBASE m6/m4 record was
+ * actually read. Otherwise the previous file is left byte-for-byte untouched,
+ * the failure is printed, and the process exits non-zero. A successful write
+ * first copies the previous file to `<out>.bak` (disable with `--no-backup`).
  */
 
-import { writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { copyFile, rename, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { METHYLATION_SENSITIVITY, METHYLATION_SITES, enzymePattern } from '../lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENDPOINT = 'http://rebase.neb.com/cgi-bin/msget?';
+const DEFAULT_OUT = join(HERE, 'rebase-audit.json');
 
 const VERDICT_BY_COLOUR = {
   '#008000': 'cut',
@@ -104,42 +116,166 @@ async function fetchPage(enzyme) {
   return null; // exhausted
 }
 
-const requested = process.argv.slice(2);
-const enzymes = requested.length > 0 ? requested : Object.keys(METHYLATION_SENSITIVITY).sort();
-const report = {};
-const unsupported = [];
-for (const enzyme of enzymes) {
-  const claim = METHYLATION_SENSITIVITY[enzyme];
-  const site = enzymePattern(enzyme)?.pattern;
-  const html = await fetchPage(enzyme);
-  if (html === undefined || html === null) {
-    report[enzyme] = { claim, recognitionSite: site, error: html === null ? 'unreachable after 8 attempts' : 'no REBASE record' };
-    console.log(`${enzyme.padEnd(9)} ${html === null ? 'UNREACHABLE' : 'NO RECORD'}`);
-    continue;
+/**
+ * Decide whether a run is usable evidence.
+ *
+ * `recorded` counts enzymes for which at least one m6/m4 record was parsed, and
+ * `unreachable` counts pages whose fetch was exhausted. A run with an
+ * unreachable page is incomplete (writing it would replace one enzyme's real
+ * records with an error), and a run with no records at all is not evidence.
+ * Pure so the failure paths are tested without the network.
+ *
+ * @param {{requested?: number, recorded?: number, noRecord?: number, unreachable?: number}} counts
+ * @returns {{ok: boolean, problems: string[]}}
+ */
+export function auditDecision(counts) {
+  const problems = [];
+  if ((counts?.unreachable ?? 0) > 0) {
+    problems.push(`${counts.unreachable} enzyme page(s) could not be fetched from REBASE`);
   }
-  const dam = reduce(html).dam;
-  const dcm = reduce(html).dcm;
-  const claimed = (mark) => (claim?.blocked?.includes(mark) ? 'blocked' : claim?.sensitive?.includes(mark) ? 'impaired' : 'not sensitive');
-  const claimDam = claimed('dam');
-  const claimDcm = claimed('dcm');
-  // A claim is "unsupported" only when REBASE has NO record of that modification
-  // at all — a page full of disagreeing records needs a human, not a verdict.
-  if (claimDam !== 'not sensitive' && dam.rows === 0) unsupported.push(`${enzyme} (dam claim: ${claimDam}, no m6 record)`);
-  if (claimDcm !== 'not sensitive' && dcm.rows === 0) unsupported.push(`${enzyme} (dcm claim: ${claimDcm}, no m4 record)`);
-  report[enzyme] = { claim, claimVerdict: { dam: claimDam, dcm: claimDcm }, recognitionSite: site, rebase: { dam, dcm } };
-  const fmt = (entry) => (entry.rows === 0 ? 'no record' : `${entry.rows} rec: ${entry.detail.join(', ')}`);
-  console.log(`${enzyme.padEnd(9)} ${String(site ?? '?').padEnd(8)} dam=${claimDam.padEnd(13)} ${fmt(dam)}`);
-  console.log(`${''.padEnd(9)} ${''.padEnd(8)} dcm=${claimDcm.padEnd(13)} ${fmt(dcm)}`);
+  if ((counts?.recorded ?? 0) === 0) {
+    problems.push('no enzyme returned any REBASE m6/m4 record, so this run is not usable evidence');
+  }
+  return { ok: problems.length === 0, problems };
 }
-report._sites = METHYLATION_SITES;
-report._unsupported = unsupported;
-await writeFile(join(HERE, 'rebase-audit.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-console.log(
-  `\n${unsupported.length} claim(s) have NO corresponding REBASE record (the strongest signal here):`
-  + (unsupported.length === 0 ? ' none' : `\n  - ${unsupported.join('\n  - ')}`),
-);
-console.log(
-  '\nRead the records before editing lib.mjs: a "not cut" record often means "blocked only through a\n'
-  + 'flanking site", and multiple disagreeing records are normal (different methylases/substrates).\n'
-  + `raw records written to ${join(HERE, 'rebase-audit.json')}`,
-);
+
+/**
+ * Write the report, keeping the previous file as `<out>.bak`. The JSON is
+ * written to a sibling temporary file and renamed into place, so an interrupted
+ * write cannot leave a half-written evidence file.
+ *
+ * @param {string} outPath
+ * @param {object} report
+ * @param {{backup?: boolean}} [options]
+ * @returns {Promise<{backedUp: boolean}>}
+ */
+export async function writeAuditReport(outPath, report, { backup = true } = {}) {
+  let backedUp = false;
+  if (backup && existsSync(outPath)) {
+    await copyFile(outPath, `${outPath}.bak`);
+    backedUp = true;
+  }
+  const temporary = `${outPath}.tmp-${process.pid}`;
+  try {
+    await writeFile(temporary, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+    await rename(temporary, outPath);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+  return { backedUp };
+}
+
+/**
+ * Audit the given enzymes, printing the same per-enzyme report as before and
+ * writing ONLY when `auditDecision` accepts the run. `fetchPageImpl` is
+ * injectable so tests can simulate an unreachable REBASE offline.
+ *
+ * @param {string[]} enzymes
+ * @param {{fetchPageImpl?: (enzyme: string) => Promise<string|undefined|null>, log?: (line: string) => void, outPath?: string, backup?: boolean}} [options]
+ */
+export async function runRebaseAudit(enzymes, { fetchPageImpl = fetchPage, log = console.log, outPath = DEFAULT_OUT, backup = true } = {}) {
+  const report = {};
+  const unsupported = [];
+  const counts = { requested: enzymes.length, recorded: 0, noRecord: 0, unreachable: 0 };
+  for (const enzyme of enzymes) {
+    const claim = METHYLATION_SENSITIVITY[enzyme];
+    const site = enzymePattern(enzyme)?.pattern;
+    const html = await fetchPageImpl(enzyme);
+    if (html === undefined || html === null) {
+      if (html === null) counts.unreachable += 1;
+      else counts.noRecord += 1;
+      report[enzyme] = { claim, recognitionSite: site, error: html === null ? 'unreachable after 8 attempts' : 'no REBASE record' };
+      log(`${enzyme.padEnd(9)} ${html === null ? 'UNREACHABLE' : 'NO RECORD'}`);
+      continue;
+    }
+    const { dam, dcm } = reduce(html);
+    if (dam.rows + dcm.rows > 0) counts.recorded += 1;
+    else counts.noRecord += 1;
+    const claimed = (mark) => (claim?.blocked?.includes(mark) ? 'blocked' : claim?.sensitive?.includes(mark) ? 'impaired' : 'not sensitive');
+    const claimDam = claimed('dam');
+    const claimDcm = claimed('dcm');
+    // A claim is "unsupported" only when REBASE has NO record of that modification
+    // at all — a page full of disagreeing records needs a human, not a verdict.
+    if (claimDam !== 'not sensitive' && dam.rows === 0) unsupported.push(`${enzyme} (dam claim: ${claimDam}, no m6 record)`);
+    if (claimDcm !== 'not sensitive' && dcm.rows === 0) unsupported.push(`${enzyme} (dcm claim: ${claimDcm}, no m4 record)`);
+    report[enzyme] = { claim, claimVerdict: { dam: claimDam, dcm: claimDcm }, recognitionSite: site, rebase: { dam, dcm } };
+    const fmt = (entry) => (entry.rows === 0 ? 'no record' : `${entry.rows} rec: ${entry.detail.join(', ')}`);
+    log(`${enzyme.padEnd(9)} ${String(site ?? '?').padEnd(8)} dam=${claimDam.padEnd(13)} ${fmt(dam)}`);
+    log(`${''.padEnd(9)} ${''.padEnd(8)} dcm=${claimDcm.padEnd(13)} ${fmt(dcm)}`);
+  }
+  report._sites = METHYLATION_SITES;
+  report._unsupported = unsupported;
+  const decision = auditDecision(counts);
+  if (!decision.ok) {
+    return { ok: false, report, unsupported, counts, problems: decision.problems, outPath, written: false };
+  }
+  await writeAuditReport(outPath, report, { backup });
+  log(
+    `\n${unsupported.length} claim(s) have NO corresponding REBASE record (the strongest signal here):`
+    + (unsupported.length === 0 ? ' none' : `\n  - ${unsupported.join('\n  - ')}`),
+  );
+  log(
+    '\nRead the records before editing lib.mjs: a "not cut" record often means "blocked only through a\n'
+    + 'flanking site", and multiple disagreeing records are normal (different methylases/substrates).\n'
+    + `raw records written to ${outPath}`,
+  );
+  return { ok: true, report, unsupported, counts, problems: [], outPath, written: true };
+}
+
+/**
+ * Parse `[--out <file>] [--no-backup] [Enzyme ...]`.
+ * @param {string[]} argv
+ * @returns {{enzymes: string[], outPath: string, backup: boolean, errors: string[]}}
+ */
+export function parseRebaseArgs(argv) {
+  const enzymes = [];
+  let outPath = DEFAULT_OUT;
+  let backup = true;
+  const errors = [];
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index];
+    if (arg === '--out') {
+      const value = argv[index + 1];
+      if (value === undefined || value === '' || value.startsWith('--')) errors.push('--out needs a file path');
+      else {
+        outPath = resolve(value);
+        index += 1;
+      }
+    } else if (arg === '--no-backup') {
+      backup = false;
+    } else if (arg.startsWith('--')) {
+      errors.push(`unknown option ${arg}`);
+    } else {
+      enzymes.push(arg);
+    }
+  }
+  return { enzymes, outPath, backup, errors };
+}
+
+/**
+ * CLI entry point. Returns the process exit code; failure keeps the old file.
+ */
+export async function main(argv = process.argv.slice(2)) {
+  const parsed = parseRebaseArgs(argv);
+  if (parsed.errors.length > 0) {
+    for (const error of parsed.errors) console.error(`rebase-audit: ${error}`);
+    console.error('usage: node build/rebase-audit.mjs [--out <file>] [--no-backup] [Enzyme ...]');
+    return 1;
+  }
+  const enzymes = parsed.enzymes.length > 0 ? parsed.enzymes : Object.keys(METHYLATION_SENSITIVITY).sort();
+  const result = await runRebaseAudit(enzymes, { outPath: parsed.outPath, backup: parsed.backup });
+  if (result.ok) return 0;
+  for (const problem of result.problems) console.error(`rebase-audit FAILED: ${problem}`);
+  console.error(`rebase-audit FAILED: ${parsed.outPath} was left untouched (this run has no usable evidence)`);
+  return 1;
+}
+
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+  main().then((code) => {
+    if (code !== 0) process.exit(code);
+  }).catch((error) => {
+    console.error(`rebase-audit FAILED: ${error.message}`);
+    process.exit(1);
+  });
+}

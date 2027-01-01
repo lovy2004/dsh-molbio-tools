@@ -223,7 +223,7 @@ const translateTool = define({
 
 const restrictionTool = define({
   name: 'molbio_restriction_sites',
-  description: 'Find restriction enzyme recognition sites in a sequence and compute the expected digestion fragments (linear or circular). Both strands are searched: a reverse-complement site is reported with its orientation and top-strand cut, and a circular sequence also finds sites that cross the origin. Pass the enzyme names you care about, or ["common"] to scan every enzyme in the built-in table. Cut positions use the standard cut notation of each site (e.g. EcoRI G^AATTC). With ["common"] only the enzymes that actually cut are listed — pass only_cutting: false for the full table, or name the enzymes you care about.',
+  description: 'Find restriction enzyme recognition sites in a sequence and compute the expected digestion fragments (linear or circular). Both strands are searched: a reverse-complement site is reported with its orientation and top-strand cut, and a circular sequence also finds sites that cross the origin. Pass the enzyme names you care about, or ["common"] to scan every enzyme in the built-in table. Cut positions use the standard cut notation of each site (e.g. EcoRI G^AATTC). With ["common"] only the enzymes that actually cut are listed — pass only_cutting: false for the full table, or name the enzymes you care about. Duplicate names are reported once.',
   parameters: {
     type: 'object',
     required: ['sequence', 'enzymes'],
@@ -294,7 +294,17 @@ const restrictionTool = define({
     let enzymes = args.enzymes;
     if (!Array.isArray(enzymes) || enzymes.length === 0) throw new MolbioInputError('enzymes must be a non-empty array of enzyme names');
     const expandAll = enzymes.length === 1 && enzymes[0] === 'common';
-    if (expandAll) enzymes = ENZYME_NAMES;
+    if (expandAll) {
+      enzymes = ENZYME_NAMES;
+    } else {
+      // Repeated names used to re-scan the whole sequence once per entry: 2000
+      // copies of EcoRI on a 200kb template took 18 seconds. One name is one
+      // report row, so de-duplicate and cap the list at the table size.
+      enzymes = [...new Set(enzymes)];
+      if (enzymes.length > ENZYME_NAMES.length) {
+        throw new MolbioInputError(`enzymes names at most ${ENZYME_NAMES.length} unique enzymes (got ${enzymes.length} after de-duplication)`);
+      }
+    }
     const circular = args.circular === true;
     const results = digest(seq, enzymes, circular);
     const onlyCutting = args.only_cutting ?? expandAll;
@@ -337,7 +347,7 @@ const ENZYME_LOOKUP_SCHEMA = {
 
 const enzymeLookupTool = define({
   name: 'molbio_enzyme_lookup',
-  description: 'Look up restriction enzymes in the built-in table (90+ entries including type IIS): recognition site, cut geometry, overhang length, and — when a sequence is given — every cut event with fragment sizes. Both strand orientations are reported: a type IIS enzyme such as BsaI also cuts at REVERSE-COMPLEMENTED recognition sites (e.g. GAGACC on the top strand); molbio_restriction_sites uses the same complete cut set. Use this to check whether an enzyme cuts an insert/vector before cloning.',
+  description: 'Look up restriction enzymes in the built-in table (90+ entries including type IIS): recognition site, cut geometry, overhang length, and — when a sequence is given — every cut event with fragment sizes. Both strand orientations are reported: a type IIS enzyme such as BsaI also cuts at REVERSE-COMPLEMENTED recognition sites (e.g. GAGACC on the top strand); molbio_restriction_sites uses the same complete cut set. Use this to check whether an enzyme cuts an insert/vector before cloning. Duplicate names are reported once and a lookup can name at most the size of the built-in table.',
   parameters: {
     type: 'object',
     properties: {
@@ -372,9 +382,15 @@ const enzymeLookupTool = define({
     return lines.join('\n');
   },
   execute(args) {
-    const names = args.enzymes !== undefined && args.enzymes.length > 0 && !(args.enzymes.length === 1 && args.enzymes[0] === 'common')
-      ? args.enzymes
-      : ENZYME_NAMES;
+    let names;
+    if (args.enzymes !== undefined && args.enzymes.length > 0 && !(args.enzymes.length === 1 && args.enzymes[0] === 'common')) {
+      names = [...new Set(args.enzymes)];
+      if (names.length > ENZYME_NAMES.length) {
+        throw new MolbioInputError(`enzymes names at most ${ENZYME_NAMES.length} unique enzymes (got ${names.length} after de-duplication)`);
+      }
+    } else {
+      names = ENZYME_NAMES;
+    }
     const sequence = args.sequence !== undefined && args.sequence !== '' ? normalizeSequence(args.sequence) : undefined;
     const circular = args.circular === true;
     let entries = names.map((name) => enzymeCatalog(name, sequence, circular));

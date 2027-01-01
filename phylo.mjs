@@ -38,8 +38,12 @@ export const PHYLO_LIMITS = {
   max_sequences: 200,
   max_alignment_length: 20000,
   max_bootstrap: 1000,
-  /** Work budget for bootstrap = replicates x pairs x columns. */
-  max_bootstrap_work: 10_000_000,
+  /**
+   * Work budget for bootstrap = replicates x pairs x columns. 50M allows the
+   * default 100 replicates on a 20-sequence x 1000-column alignment (40M),
+   * which the old 10M limit rejected even though every input was legal.
+   */
+  max_bootstrap_work: 50_000_000,
 };
 
 export const DISTANCE_MODELS = ['p-distance', 'jukes-cantor', 'kimura-2p', 'tn93'];
@@ -164,28 +168,38 @@ export function distanceMatrix(rows, { model = 'jukes-cantor' } = {}) {
           distance = (-1 / 2) * Math.log(first) - (1 / 4) * Math.log(second);
         }
       } else {
-        // Tamura-Nei 1993: the two transition classes are separated (C<->T and
-        // A<->G) and the equilibrium base composition enters the coefficients.
+        // Tamura-Nei 1993: separate the A<->G and C<->T transition classes
+        // and weight them by the equilibrium composition. With equal base
+        // frequencies this reduces to the Kimura two-parameter distance, and
+        // identical sequences are distance 0 (even when only A/G are present).
         const gR = composition.A + composition.G;
         const gY = composition.C + composition.T;
-        const gT = composition.T;
-        const gC = composition.C;
         const gA = composition.A;
         const gG = composition.G;
-        // The transition probabilities P1 (C<->T) and P2 (A<->G) are broken out
-        // of the overall difference p: P1 + P2 + Q = p, with Q the transversions.
-        const p1 = cToT / sites;
-        const p2 = aToG / sites;
-        const coefficient1 = 1 - (p1 / (2 * gY)) - (((gR - gY) / (2 * gR * gY)) * p);
-        const coefficient2 = 1 - (p2 / (2 * gR)) - (((gY - gR) / (2 * gR * gY)) * p);
-        const coefficient3 = 1 - (p / (2 * gR * gY));
-        if (coefficient1 <= 0 || coefficient2 <= 0 || coefficient3 <= 0) {
+        const gC = composition.C;
+        const gT = composition.T;
+        // k1, k2, k3 are the equilibrium weights of the two transition
+        // classes and the transversion term in Tamura & Nei (1993).
+        const k1 = gR > 0 ? (2 * gA * gG) / gR : 0;
+        const k2 = gY > 0 ? (2 * gC * gT) / gY : 0;
+        const k3 = gR > 0 && gY > 0
+          ? 2 * (gR * gY - (gA * gG * gY) / gR - (gC * gT * gR) / gY)
+          : 0;
+        if (differences === 0) {
+          distance = 0;
+        } else if (!(k1 > 0) || !(k2 > 0) || !(k3 > 0)) {
           distance = 1;
-          reason = 'the Tamura-Nei coefficients are not all positive';
+          reason = 'Tamura-Nei cannot be estimated when a base class or equilibrium coefficient is zero';
         } else {
-          distance = -2 * gR * gY * Math.log(coefficient3)
-            + 2 * gA * gG * Math.log(coefficient2) / gR
-            + 2 * gT * gC * Math.log(coefficient1) / gY;
+          const c1 = 1 - (aToG / sites) / k1 - q / (2 * gR);
+          const c2 = 1 - (cToT / sites) / k2 - q / (2 * gY);
+          const c3 = 1 - q / (2 * gR * gY);
+          if (c1 <= 0 || c2 <= 0 || c3 <= 0) {
+            distance = 1;
+            reason = 'the Tamura-Nei coefficients are not all positive';
+          } else {
+            distance = -k1 * Math.log(c1) - k2 * Math.log(c2) - k3 * Math.log(c3);
+          }
         }
       }
       if (!Number.isFinite(distance)) {
@@ -479,15 +493,17 @@ export function parseNewick(text) {
     if (!Number.isFinite(value)) throw new MolbioInputError(`invalid branch length ${JSON.stringify(out.trim())} in Newick at offset ${index}`);
     return value;
   };
-  const parseNode = () => {
+  const MAX_NEWICK_DEPTH = 1000;
+  const parseNode = (depth = 0) => {
     skip();
+    if (depth > MAX_NEWICK_DEPTH) throw new MolbioInputError(`Newick nesting is deeper than ${MAX_NEWICK_DEPTH} levels; flatten the tree or split it first`);
     if (index >= source.length) throw new MolbioInputError('unexpected end of Newick text');
     let node;
     if (source[index] === '(') {
       index++;
       const children = [];
       for (;;) {
-        children.push(parseNode());
+        children.push(parseNode(depth + 1));
         skip();
         if (source[index] === ',') {
           index++;

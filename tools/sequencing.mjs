@@ -1,6 +1,6 @@
 // dsh-molbio-tools/tools/sequencing.mjs — sequencing and qPCR data.
 
-import { resolveTable, numericColumn, findColumn, numericColumns, renderHistogram, renderBoxPlot, renderViolinPlot, renderLineChart, renderVolcanoPlot, renderHeatmap } from '../charts.mjs';
+import { resolveTable, numericColumn, findColumn, numericColumns, renderHistogram, renderBoxPlot, renderViolinPlot, renderLineChart, renderVolcanoPlot, renderHeatmap, MAX_HEATMAP_CELLS } from '../charts.mjs';
 import { MolbioInputError, analyzeQpcr, labMath, normalizeSequence } from '../lib.mjs';
 import { workspaceFilePath, writeWorkspaceFile } from '../papers.mjs';
 import { linearFit, renderScatterChart, renderBarChart, renderGel } from '../plot.mjs';
@@ -219,6 +219,13 @@ const verifySangerTool = (ctx) => define({
   async execute(args, exec) {
     const traceBytes = await readFileBytes(ctx, exec, args.trace_path);
     const trace = readTraceFromBytes(traceBytes, args.trace_path);
+    // The anchored Smith-Waterman scans trace.length x ~1221 cells per anchor
+    // window against ALIGN_LIMITS.maxCells (50M); above ~40k bases every trace
+    // fails with an opaque matrix-budget error. A Sanger read is far shorter —
+    // refuse a genome-sized "trace" with a clear message instead.
+    if (trace.bases.length > 40_000) {
+      throw new MolbioInputError(`the trace is ${trace.bases.length} bases; verify_sanger supports Sanger reads up to 40,000 bases. Use molbio_align for longer sequences.`);
+    }
     let reference;
     let circular = true;
     if (args.reference !== undefined && args.reference !== '') {
@@ -850,6 +857,9 @@ const plotTool = (ctx) => define({
           // than silently summing or overwriting without a trace.
           lookup.set(key, value);
         }
+        if (rowLabels.length * columnLabels.length > MAX_HEATMAP_CELLS) {
+          throw new MolbioInputError(`the long-form heatmap grid is ${rowLabels.length} x ${columnLabels.length} = ${rowLabels.length * columnLabels.length} cells; the limit is ${MAX_HEATMAP_CELLS} (a larger grid cannot be drawn legibly in one figure)`);
+        }
         rows = rowLabels;
         columns = columnLabels;
         matrix = rowLabels.map((row) => columnLabels.map((column) => {
@@ -877,6 +887,9 @@ const plotTool = (ctx) => define({
           ? Array.from({ length: table.row_count }, (_, index) => `row ${index + 1}`)
           : labelColumn.values.map((value) => (value === null ? '' : String(value)));
         columns = selected.map((column) => column.name);
+        if (rows.length * columns.length > MAX_HEATMAP_CELLS) {
+          throw new MolbioInputError(`the heatmap grid is ${rows.length} x ${columns.length} = ${rows.length * columns.length} cells; the limit is ${MAX_HEATMAP_CELLS} (a larger grid cannot be drawn legibly in one figure)`);
+        }
         matrix = selected.map((column) => column.values).reduce((acc, values) => {
           values.forEach((value, index) => {
             if (acc[index] === undefined) acc[index] = [];

@@ -104,9 +104,9 @@ assert.equal(rawFirstHit, 71, 'raw first pick is an expected tool on 71/73 tasks
 
 // ── current-stage replay: starter retained, group-gated concrete tools ─────
 
-const STARTER_PLUS_LOADER = 23470; // same declaration baseline as test/toolboxes.mjs
+const STARTER_PLUS_LOADER = 23605; // same declaration baseline as test/toolboxes.mjs
 const starterPayload = sum([...starter].map(payload));
-assert.equal(starterPayload, 22802);
+assert.equal(starterPayload, 22937);
 const basePayload = STARTER_PLUS_LOADER;
 const groupPayload = [];
 const toolPayload = [];
@@ -171,8 +171,8 @@ for (const task of tasks) {
   }
 }
 assert.equal(zeroPredictions, 98);
-assert.equal(mean(zeroPayload), 3598);
-assert.equal(Math.max(...zeroPayload), 13092);
+assert.equal(mean(zeroPayload), 3618);
+assert.equal(Math.max(...zeroPayload), 12956);
 assert.equal(zeroPayload.filter((chars) => chars > 30000).length, 0);
 assert.equal(noExpectPredicted, 1, 'one of the two no-expectation tasks receives a concrete pick (lab_math)');
 

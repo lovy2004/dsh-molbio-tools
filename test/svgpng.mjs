@@ -377,7 +377,7 @@ test('guard rails: what it cannot draw, it reports or refuses', () => {
   assert.throws(() => renderSvgToPng(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tooBig} ${tooBig}"></svg>`), /cannot rasterize/);
   const unsupported = renderSvgToPng(wrap('<linearGradient id="g"></linearGradient><rect width="10" height="10" fill="#000000"/>', 20, 20));
   assert.ok(unsupported.unsupported.includes('<linearGradient>'), 'an unknown element is counted, not silently dropped');
-  assert.ok(unsupported.unsupported.includes('<g>') === false || true, 'groups are reported when present');
+  assert.equal(unsupported.unsupported.includes('<g>'), false, 'a document with no group does not report one');
   const group = renderSvgToPng(wrap('<g transform="translate(5 5)"><rect width="10" height="10" fill="#000000"/></g>', 20, 20));
   assert.ok(group.unsupported.includes('<g>'), 'a group transform is reported rather than mis-drawn');
   const missing = renderSvgToPng(wrap('<text x="5" y="15" font-size="12">質粒</text>', 40, 20));

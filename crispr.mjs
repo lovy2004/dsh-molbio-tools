@@ -155,6 +155,26 @@ export const CAS_FAMILIES = {
 
 export const CAS_FAMILY_NAMES = Object.keys(CAS_FAMILIES);
 
+/**
+ * Number of distinct sequences within `mismatches` substitutions of a guide of
+ * `length` nt: sum over d of C(length, d) * 3^d. Small integer arithmetic, used
+ * to size the off-target enumeration cap from the documented maximum.
+ */
+function mismatchVariantCount(length, mismatches) {
+  let total = 1;
+  let combinations = 1; // C(length, 0)
+  let substitutions = 1; // 3^d
+  for (let d = 1; d <= mismatches; d++) {
+    combinations = (combinations * (length - d + 1)) / d;
+    substitutions *= 3;
+    total += combinations * substitutions;
+  }
+  return total;
+}
+
+/** Longest protospacer the family table allows; used only to size the variant cap. */
+const MAX_SUPPORTED_GUIDE_LENGTH = Math.max(...Object.values(CAS_FAMILIES).map((family) => family.guideLengthMax));
+
 /** Look up a family, with a useful error instead of a silent SpCas9 fallback. */
 export function resolveCasFamily(raw = 'spcas9') {
   const family = CAS_FAMILIES[raw];
@@ -169,7 +189,11 @@ export const CRISPR_LIMITS = {
   maxSequenceLength: 200_000,
   maxOffTargetGuides: 200,
   maxMismatches: 4,
-  maxVariantsPerGuide: 400_000,
+  // Sized so max_mismatches=4 (the documented maximum) is actually enumerable
+  // for EVERY supported guide length, not just 20 nt SpCas9: a 20 nt guide needs
+  // 424,996 variants, the 30 nt Cas13b maximum needs 2,333,431. A flat 400,000
+  // cap made the documented max_mismatches=4 always throw for SpCas9.
+  maxVariantsPerGuide: mismatchVariantCount(MAX_SUPPORTED_GUIDE_LENGTH, 4),
   maxReportedSites: 20,
   // A Cas13 scan has no PAM to thin the candidate set: every window of the
   // guide length is a candidate. 200 kb would be ~200,000 windows and each

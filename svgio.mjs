@@ -86,6 +86,9 @@ export function linearScale(domain, range) {
   return { of, invert, domain: [d0, d1], range: [r0, r1] };
 }
 
+/** Hard ceiling on ticks per candidate step; normal domains use ~`count` of them. */
+const MAX_NICE_TICKS = 1000;
+
 /**
  * Human-friendly tick values covering `domain` (steps of 1/2/5 × 10ⁿ).
  *
@@ -103,11 +106,23 @@ export function niceTicks(domain, count = 5) {
   const candidates = [];
   for (const factor of [1, 2, 5, 10]) {
     const step = factor * magnitude;
+    // A degenerate magnitude (underflow, a non-finite span) has no grid to
+    // offer: `step` would be 0/NaN and the loop below would spin on NaN.
+    if (!(step > 0) || !Number.isFinite(step)) continue;
     const ticks = [];
-    for (let value = Math.ceil(d0 / step - 1e-9) * step; value <= d1 + step * 1e-9; value += step) {
+    const end = d1 + step * 1e-9;
+    let value = Math.ceil(d0 / step - 1e-9) * step;
+    // `value += step` stops advancing once the step is below the value's ULP
+    // (e.g. [1e16, 1e16 + 2] with a 0.1 step); the old loop then pushed ticks
+    // until the heap died. Stop at the first non-advancing step, and cap the
+    // count independently so no domain or `count` can make this unbounded.
+    while (ticks.length < MAX_NICE_TICKS && value <= end) {
       // `+ 0` normalises -0: it renders as "-0" in SVG and is a different
       // value to assert against, for no benefit.
       ticks.push(round(value, 10) + 0);
+      const next = value + step;
+      if (!(next > value)) break;
+      value = next;
     }
     if (ticks.length >= 2) candidates.push({ step, ticks });
   }
@@ -475,7 +490,7 @@ export const COLOR_RAMPS = {
  * that is not on the scale).
  */
 export function colorRamp(t, name = 'divergingRedBlue') {
-  const stops = COLOR_RAMPS[name] ?? COLOR_RAMPS.divergingRedBlue;
+  const stops = Object.hasOwn(COLOR_RAMPS, name) ? COLOR_RAMPS[name] : COLOR_RAMPS.divergingRedBlue;
   const value = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
   const span = stops.length - 1;
   const scaled = value * span;

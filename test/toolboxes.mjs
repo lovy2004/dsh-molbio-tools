@@ -172,9 +172,9 @@ const eagerEntries = createToolEntries({});
 const eag = { systemPrompt: { section() {} }, get() { return undefined; }, tools: { register() {} } };
 plugin.apply(eag);
 // (eager's 73 definitions are the baseline number; its own registration is checked in smoke)
-assert.ok(toolPayload(entries.map((entry) => entry.definition)) === 137032, 'the 73-tool declaration payload is the known baseline');
+assert.ok(toolPayload(entries.map((entry) => entry.definition)) === 138045, 'the 73-tool declaration payload is the known baseline');
 const initialPayload = toolPayload(world.visible(agentA));
-assert.ok(initialPayload <= 30000, `the initial visible declaration payload is ${initialPayload} chars (budget 30000; eager is 131937)`);
+assert.ok(initialPayload <= 30000, `the initial visible declaration payload is ${initialPayload} chars (budget 30000; eager is 138045)`);
 const initialText = world.sections[0].text + '\n' + loader.guidance.text();
 assert.ok(initialText.length < 6000, `starter prompt text is ${initialText.length} chars`);
 

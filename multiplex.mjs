@@ -32,6 +32,7 @@ import {
   buildKmerIndex,
   hamming,
   round2,
+  MAX_PRIMER_LENGTH,
 } from './lib.mjs';
 
 /** Bounds for the multiplex checker. */
@@ -151,8 +152,23 @@ export function checkMultiplex(rawTargets, rawOptions = {}) {
   }
   if (!Array.isArray(rawTargets) || rawTargets.length === 0) throw new MolbioInputError('targets must be a non-empty array of {name, sequence, forward, reverse}');
   if (rawTargets.length > opts.maxTargets) throw new MolbioInputError(`targets has ${rawTargets.length} entries; the limit is ${opts.maxTargets} per call`);
-  if (!(opts.dimerTmThreshold > 0)) throw new MolbioInputError('dimer_tm_threshold must be a positive temperature in °C');
+  if (!(typeof opts.dimerTmThreshold === 'number' && Number.isFinite(opts.dimerTmThreshold) && opts.dimerTmThreshold > 0)) throw new MolbioInputError('dimer_tm_threshold must be a positive temperature in °C');
   if (!Number.isInteger(opts.minSizeSeparationBp) || opts.minSizeSeparationBp < 0) throw new MolbioInputError('min_size_separation_bp must be a non-negative integer');
+  if (!Number.isInteger(opts.warnSizeSeparationBp) || opts.warnSizeSeparationBp < 0 || opts.warnSizeSeparationBp < opts.minSizeSeparationBp) {
+    throw new MolbioInputError(`warn_size_separation_bp must be an integer at least min_size_separation_bp (${opts.minSizeSeparationBp})`);
+  }
+  if (!Number.isInteger(opts.mispriming3PrimeBases) || opts.mispriming3PrimeBases < 6 || opts.mispriming3PrimeBases > 10) {
+    throw new MolbioInputError('mispriming_3prime_bases must be an integer between 6 and 10');
+  }
+  if (!Number.isInteger(opts.misprimingMaxMismatches) || opts.misprimingMaxMismatches < 0 || opts.misprimingMaxMismatches > 2) {
+    throw new MolbioInputError('mispriming_max_mismatches must be an integer between 0 and 2');
+  }
+  if (!Number.isInteger(opts.maxSitesReported) || opts.maxSitesReported < 0) {
+    throw new MolbioInputError('max_sites_reported must be a non-negative integer');
+  }
+  if (opts.misprimingMaxSites !== undefined && (!Number.isInteger(opts.misprimingMaxSites) || opts.misprimingMaxSites < 0 || opts.misprimingMaxSites > 20)) {
+    throw new MolbioInputError('mispriming_max_sites must be an integer between 0 and 20');
+  }
   if (!(typeof opts.annealingOffsetC === 'number' && Number.isFinite(opts.annealingOffsetC) && opts.annealingOffsetC >= 0 && opts.annealingOffsetC <= 15)) {
     throw new MolbioInputError('annealing_offset_c must be a number between 0 and 15 (°C below the lowest primer Tm)');
   }
@@ -178,6 +194,11 @@ export function checkMultiplex(rawTargets, rawOptions = {}) {
     const reverse = target.reverse === undefined ? undefined : normalizeSequence(target.reverse, `target ${label} reverse primer`);
     if ((forward === undefined) !== (reverse === undefined)) {
       throw new MolbioInputError(`target ${JSON.stringify(label)} must give both forward and reverse primers, or neither`);
+    }
+    for (const [role, primer] of [['forward', forward], ['reverse', reverse]]) {
+      if (primer !== undefined && primer.length > MAX_PRIMER_LENGTH) {
+        throw new MolbioInputError(`target ${JSON.stringify(label)} ${role} primer is ${primer.length} bases; the limit is ${MAX_PRIMER_LENGTH} bases (dimer and self-complementarity scoring is not a genome-scale model)`);
+      }
     }
     return {
       name: String(label),
@@ -280,25 +301,42 @@ export function checkMultiplex(rawTargets, rawOptions = {}) {
     }
   }
   const ownTemplateId = (target) => templateIndexBySequence.get(target.template);
-  const isOwnSite = (site, target, primer) => {
+  // Full-primer mismatch count at a tail-hit site. A primer designed with
+  // deliberate mismatches (QuickChange-style) still has its intended binding
+  // site at the best (usually unique) full-length match; comparing only exact
+  // equality reported that intended site as an `own_template` mispriming hit.
+  const primerMismatchAt = (site, target, primer) => {
     const position = site.position - 1;
     const length = primer.sequence.length;
     if (site.strand === 'top') {
-      // The top strand holds RC(tail): the primer itself matches RC(window).
       const window = target.template.slice(position, position + length);
-      return window.length === length && reverseComplement(window) === primer.sequence;
+      if (window.length !== length) return Infinity;
+      return hamming(reverseComplement(window), primer.sequence);
     }
-    // The top strand holds tail itself: the primer matches the top-strand
-    // window and its tail is the window's last k bases, so step back by
-    // length - k rather than treating the tail hit as the primer start.
     const start = position - (length - opts.mispriming3PrimeBases);
-    return start >= 0 && target.template.slice(start, start + length) === primer.sequence;
+    if (start < 0) return Infinity;
+    const window = target.template.slice(start, start + length);
+    if (window.length !== length) return Infinity;
+    return hamming(window, primer.sequence);
   };
   const mispriming = [];
   for (const primer of primers) {
     const tail = primer.sequence.slice(-opts.mispriming3PrimeBases);
     const own = targets[primer.targetIndex];
-    const ownSites = annealSites(tail, own.template, ownIndexes[primer.targetIndex], opts).filter((site) => !isOwnSite(site, own, primer));
+    const candidates = annealSites(tail, own.template, ownIndexes[primer.targetIndex], opts);
+    const scored = candidates.map((site) => ({ site, mismatches: primerMismatchAt(site, own, primer) }));
+    const finite = scored.filter((entry) => Number.isFinite(entry.mismatches));
+    let ownSites = candidates;
+    if (finite.length > 0) {
+      let best = Infinity;
+      for (const entry of finite) if (entry.mismatches < best) best = entry.mismatches;
+      const bestSites = finite.filter((entry) => entry.mismatches === best);
+      // A unique best full-length match is the primer's intended site (even
+      // with a designed mismatch); when several tie (repetitive template) we
+      // cannot tell which one was intended, so none is suppressed.
+      const excluded = bestSites.length === 1 ? bestSites[0] : undefined;
+      ownSites = scored.filter((entry) => entry !== excluded).map((entry) => entry.site);
+    }
     if (ownSites.length > 0) {
       mispriming.push({
         primer: `${primer.target}/${primer.role}`,

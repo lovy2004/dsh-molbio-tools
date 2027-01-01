@@ -21,6 +21,53 @@ import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 
+/**
+ * Where a global npm prefix keeps the harness package.
+ *
+ * The two layouts are not platform-specific in practice: npm_config_prefix can
+ * point at either, so both are always tried rather than guessing from
+ * process.platform.
+ */
+export function packageDirsUnderPrefix(prefix) {
+  return [
+    join(prefix, 'node_modules', '@deepseek-ai', 'dsh'),
+    join(prefix, 'lib', 'node_modules', '@deepseek-ai', 'dsh'),
+  ];
+}
+
+/**
+ * The command that answers `npm prefix -g`.
+ *
+ * On Windows, spawning `npm.cmd` without a shell throws EINVAL (Node refuses to
+ * execute a .cmd directly). Running npm's own JS entry with this Node avoids a
+ * shell entirely; when that entry is not beside node, fall back to shell:true.
+ * That fallback is safe because every argument here is a literal — no task text
+ * or user value is ever concatenated into the command.
+ */
+export function npmPrefixInvocation() {
+  const args = ['prefix', '-g'];
+  const npmCli = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  if (existsSync(npmCli)) return { command: process.execPath, args: [npmCli, ...args], shell: false };
+  if (process.platform === 'win32') return { command: 'npm.cmd', args, shell: true };
+  return { command: 'npm', args, shell: false };
+}
+
+/** The global npm prefix, or undefined when npm is absent or cannot be queried. */
+export function npmGlobalPrefix() {
+  try {
+    const invocation = npmPrefixInvocation();
+    const prefix = execFileSync(invocation.command, invocation.args, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      shell: invocation.shell,
+      windowsHide: true,
+    }).trim();
+    return prefix === '' ? undefined : prefix;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Strip the `@deepseek-ai/` scope for the npm/global-prefix probe. */
 function harnessCandidates() {
   const candidates = [];
@@ -30,22 +77,12 @@ function harnessCandidates() {
   // to start with) is wrong on every machine but one, and there is no way to
   // tell from the code that it is wrong — the resolver just falls through and
   // reports "no harness installed".
-  const globalPrefixes = [
-    process.env.APPDATA === undefined ? undefined : join(process.env.APPDATA, 'npm', 'node_modules', '@deepseek-ai', 'dsh'),
-    process.env.npm_config_prefix === undefined ? undefined : join(process.env.npm_config_prefix, 'lib', 'node_modules', '@deepseek-ai', 'dsh'),
-  ];
-  try {
-    const prefix = execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['prefix', '-g'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-    if (prefix) candidates.push(join(prefix, 'node_modules', '@deepseek-ai', 'dsh'));
-  } catch {
-    /* npm absent: fall through to the remaining probes */
-  }
-  for (const candidate of globalPrefixes) {
-    if (candidate !== undefined) candidates.push(candidate);
-  }
+  const prefix = npmGlobalPrefix();
+  if (prefix) candidates.push(...packageDirsUnderPrefix(prefix));
+  // The npm_config_prefix fallback supports BOTH layouts: Windows installs put
+  // packages under <prefix>/node_modules, Unix under <prefix>/lib/node_modules.
+  if (process.env.npm_config_prefix) candidates.push(...packageDirsUnderPrefix(process.env.npm_config_prefix));
+  if (process.env.APPDATA !== undefined) candidates.push(...packageDirsUnderPrefix(join(process.env.APPDATA, 'npm')));
   for (const probe of ['/usr/local/lib/node_modules/@deepseek-ai/dsh', '/usr/lib/node_modules/@deepseek-ai/dsh']) {
     candidates.push(probe);
   }
@@ -125,19 +162,42 @@ export async function importPackage(name, harnessRoot) {
 export async function loaderYaml(harnessRoot) {
   const include = await importPackage('@deepseek-ai/cordis-plugin-include', harnessRoot);
   const { entryListSchema } = include;
-  const yaml = (await importPackage('js-yaml', harnessRoot)).default;
+  const hasParse = typeof include.parseEntryYaml === 'function';
+  const hasStringify = typeof include.stringifyEntryYaml === 'function';
   // The dialect is js-yaml's JSON schema plus one tag: `!!js <expr>`, which
   // round-trips as `{ __jsExpr }`. Reading without the tag turns an expression
   // into a plain string; writing without it cannot put the tag back — and the
   // profile patch carries `disabled: !!js ...` rows, so BOTH halves are needed.
-  const dump = typeof include.stringifyEntryYaml === 'function'
+  //
+  // js-yaml is ONLY needed by the legacy shape. Current harnesses export
+  // parseEntryYaml/stringifyEntryYaml and no longer install js-yaml beside
+  // themselves; importing it unconditionally made parseEntryYaml unusable on
+  // exactly those harnesses. Load it only when a legacy half needs it.
+  let yaml;
+  const importJsYaml = async () => {
+    if (yaml === undefined) yaml = (await importPackage('js-yaml', harnessRoot)).default;
+    return yaml;
+  };
+  const dump = hasStringify
     ? (document) => include.stringifyEntryYaml(document, { lineWidth: -1 })
     : entryListSchema === undefined
       ? () => { throw new Error('benchmark: this harness exposes neither stringifyEntryYaml nor entryListSchema to serialize a profile patch with'); }
-      : (document) => yaml.dump(document, { schema: entryListSchema, noRefs: true, lineWidth: -1 });
-  if (typeof include.parseEntryYaml === 'function') {
-    return { parse: include.parseEntryYaml, dump, describe: 'yaml@2 (Include.parseEntryYaml)' };
+      : (document) => {
+          if (yaml === undefined) {
+            throw new Error('benchmark: js-yaml is required to serialize a profile patch on this harness, but it is not installed beside the harness');
+          }
+          return yaml.dump(document, { schema: entryListSchema, noRefs: true, lineWidth: -1 });
+        };
+  if (hasParse) {
+    // A harness with the modern parser must keep working even when js-yaml is
+    // absent. If only the dump fallback needs js-yaml, a missing package is
+    // reported when dump() is actually called rather than breaking parsing.
+    if (!hasStringify && entryListSchema !== undefined) {
+      try { await importJsYaml(); } catch { /* dump() explains what is missing */ }
+    }
+    return { parse: (text) => include.parseEntryYaml(text), dump, describe: 'yaml@2 (Include.parseEntryYaml)' };
   }
+  await importJsYaml();
   return {
     parse: (text) => yaml.load(text, { schema: entryListSchema }),
     dump,

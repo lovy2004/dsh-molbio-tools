@@ -49,13 +49,15 @@ const PCR_AMPLICON_SCHEMA = {
 const PCR_PAIR_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['name', 'forward', 'reverse', 'forward_sites', 'reverse_sites', 'amplicons', 'amplicon_count', 'truncated', 'out_of_range', 'on_target_count', 'off_target_count', 'verdict'],
+  required: ['name', 'forward', 'reverse', 'forward_sites', 'reverse_sites', 'forward_sites_truncated', 'reverse_sites_truncated', 'amplicons', 'amplicon_count', 'truncated', 'out_of_range', 'on_target_count', 'off_target_count', 'verdict'],
   properties: {
     name: { type: 'string' },
     forward: { type: 'string' },
     reverse: { type: 'string' },
     forward_sites: { type: 'array', items: { type: 'object', additionalProperties: true } },
     reverse_sites: { type: 'array', items: { type: 'object', additionalProperties: true } },
+    forward_sites_truncated: { type: 'boolean' },
+    reverse_sites_truncated: { type: 'boolean' },
     amplicons: { type: 'array', items: PCR_AMPLICON_SCHEMA },
     amplicon_count: { type: 'integer' },
     truncated: { type: 'boolean' },
@@ -185,7 +187,8 @@ const pcrSimulateTool = (ctx) => define({
     ];
     for (const pair of value.pairs) {
       const sizes = pair.amplicons.map((amplicon) => amplicon.size);
-      lines.push(`${pair.name}: ${pair.verdict.replace(/_/g, ' ')} — ${pair.forward_sites.length} forward site(s), ${pair.reverse_sites.length} reverse site(s), ${pair.amplicon_count} product(s)${sizes.length === 0 ? '' : ` of ${sizes.join(', ')} bp`}`);
+      const siteNote = pair.forward_sites_truncated === true || pair.reverse_sites_truncated === true ? ' (site lists truncated)' : '';
+      lines.push(`${pair.name}: ${pair.verdict.replace(/_/g, ' ')} — ${pair.forward_sites.length} forward site(s), ${pair.reverse_sites.length} reverse site(s), ${pair.amplicon_count} product(s)${sizes.length === 0 ? '' : ` of ${sizes.join(', ')} bp`}${siteNote}`);
       for (const amplicon of pair.amplicons.slice(0, 8)) {
         lines.push(`  ${amplicon.size} bp: ${amplicon.forward_site.start}-${amplicon.forward_site.end} → ${amplicon.reverse_site.start}-${amplicon.reverse_site.end}${amplicon.wraps_origin ? ' (crosses the origin)' : ''}${amplicon.total_mismatches === 0 ? '' : `, ${amplicon.total_mismatches} mismatch(es)`}`);
       }
@@ -583,7 +586,7 @@ const fastqQcTool = (ctx) => define({
       path: { type: 'string', description: 'Path to a .fastq/.fq file in the session workspace.' },
       fastq: { type: 'string', description: 'Inline FASTQ text, when the reads are already in the conversation and there is no file.' },
       max_reads: { type: 'integer', description: 'Analyse at most this many reads (default 0 = all, capped at 200000).' },
-      max_plot_bases: { type: 'integer', description: 'Bases shown on the per-position plots (default 150).' },
+      max_plot_bases: { type: 'integer', minimum: 1, maximum: 100000, description: 'Bases shown on the per-position plots (default 150; 1-100000).' },
       duplication_reads: { type: 'integer', description: 'Reads used for the duplication estimate (default 100000).' },
       overrepresented_reads: { type: 'integer', description: 'Reads sampled for the over-represented-sequence scan (default 50000). Its minimum count is max(20, 0.1% of the sample), so a small sample legitimately reports nothing.' },
       output_path: { type: 'string', description: 'SVG report path; default <input>.qc.svg in the workspace.' },
@@ -1008,7 +1011,7 @@ const phylogeneticTreeTool = (ctx) => define({
       ids: { type: 'array', items: { type: 'string' }, description: 'Optional names for `sequences`, in the same order (defaults to seq1, seq2, …).' },
       fasta: { type: 'string', description: 'FASTA text (alternative to `sequences`).' },
       path: { type: 'string', description: 'Path to a FASTA file in the workspace (alternative to `sequences`).' },
-      aligned: { type: 'boolean', description: 'Set true when the input is already an alignment (same length); raw sequences are aligned with molbio_msa_align first (default false).' },
+      aligned: { type: 'boolean', description: 'Set true when the input is already an alignment (same length). Equal-length inputs are treated as aligned by default; set false to force progressive re-alignment of equal-length raw sequences. Unequal-length raw sequences are aligned automatically.' },
       method: { type: 'string', enum: [...TREE_METHODS], description: 'upgma (assumes a molecular clock) or nj (neighbour-joining, default).' },
       distance_model: { type: 'string', enum: [...DISTANCE_MODELS], description: 'Distance correction (default kimura-2p). Saturated pairs are reported and clamped.' },
       bootstrap: { type: 'integer', description: 'Bootstrap replicates (default 100, 0 disables). Same seed always gives the same numbers.' },
@@ -1095,24 +1098,33 @@ const phylogeneticTreeTool = (ctx) => define({
     if (args.aligned === true && !alreadyAligned) {
       throw new MolbioInputError('aligned=true but the sequences have different lengths; drop the flag to have them aligned automatically');
     }
-    if (!alreadyAligned) {
-      if (args.aligned !== false) {
-        const alignment = progressiveAlign(entries.map((entry) => ({ id: entry.id, sequence: normalizeMsaSequence(entry.sequence) })));
-        rows = alignment.alignment;
-        alignedByTool = true;
-        notes.push(`raw sequences were aligned with the progressive aligner in molbio_msa_align (${alignment.columns} columns)`);
-        // Coverage check: an alignment that drops residues would build a tree
-        // from data the user never supplied, so say so instead of letting a
-        // shortened row pass unnoticed. v20 fixed the aligner's trailing
-        // overhang (`coverageShortfall` lives in phylo.mjs so the test can
-        // drive the guard directly).
-        const lost = coverageShortfall(rows, entries);
-        if (lost.length > 0) {
-          notes.push(`WARNING: the alignment did not place every residue — ${lost.join(', ')}. The tree was built from the aligned columns, so those residues are NOT represented. Verify the alignment (molbio_msa_align) before trusting this tree.`);
-        }
-      } else {
-        throw new MolbioInputError('aligned=false but the sequences are not all the same length; align them first or omit `aligned`');
+    // Align raw sequences with molbio_msa_align. Coverage check: an alignment
+    // that drops residues would build a tree from data the user never supplied,
+    // so say so instead of letting a shortened row pass unnoticed. v20 fixed
+    // the aligner's trailing overhang (`coverageShortfall` lives in phylo.mjs
+    // so the test can drive the guard directly).
+    const alignRaw = (message) => {
+      const alignment = progressiveAlign(entries.map((entry) => ({ id: entry.id, sequence: normalizeMsaSequence(entry.sequence) })));
+      rows = alignment.alignment;
+      alignedByTool = true;
+      notes.push(`${message} (${alignment.columns} columns)`);
+      const lost = coverageShortfall(rows, entries);
+      if (lost.length > 0) {
+        notes.push(`WARNING: the alignment did not place every residue — ${lost.join(', ')}. The tree was built from the aligned columns, so those residues are NOT represented. Verify the alignment (molbio_msa_align) before trusting this tree.`);
       }
+    };
+    if (!alreadyAligned) {
+      if (args.aligned !== false) alignRaw('raw sequences were aligned with the progressive aligner in molbio_msa_align');
+      else throw new MolbioInputError('aligned=false but the sequences are not all the same length; align them first or omit `aligned`');
+    } else if (args.aligned === false) {
+      // Explicit aligned:false forces alignment even for equal-length raw
+      // sequences (the old code silently ignored the flag and treated them as
+      // an alignment, giving shifted equal-length inputs a wrong tree).
+      alignRaw('raw equal-length sequences were re-aligned on request with the progressive aligner in molbio_msa_align');
+    } else if (args.aligned === undefined) {
+      // The default keeps historical callers working but no longer stays
+      // silent about the assumption: equal-length input is treated as aligned.
+      notes.push('input sequences have equal length and were treated as an alignment; pass aligned:false to force progressive re-alignment');
     }
     // 3. Distances and the tree. buildTree() enforces PHYLO_LIMITS, but this
     // execute path calls distanceMatrix directly and skipped those guards: with

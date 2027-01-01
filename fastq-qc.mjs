@@ -68,6 +68,21 @@ const FASTQ_QC_DEFAULTS = {
   duplication_bins: 10,
 };
 
+/**
+ * Hard ceiling on `max_plot_bases`.
+ *
+ * The per-position arrays (per_base rows AND the adapter per-base array) are
+ * sized from this value before any read is inspected. It was only checked to
+ * be a positive integer, so `max_plot_bases: 1e12` reached
+ * `new Array(1e12)` and threw a native RangeError, and 1e9 tried to allocate
+ * an ~8 GB dense array. 100_000 still covers long-read (ONT/PacBio) plots and
+ * is far above the 150-base default, while bounding the allocation to a few
+ * MB. Values above it are refused with MolbioInputError BEFORE allocating.
+ *
+ * Deliberately not an option: a stability limit, not a knob.
+ */
+const MAX_PLOT_BASES = 100000;
+
 /** Public adapter/primer fragments: see contamination.mjs (DNA-normalized). */
 
 /** Phred+33 decoding, with the offending read id in the message. */
@@ -303,6 +318,10 @@ function duplication(entries, sampleSize) {
 function adapterContent(entries, sampleSize, maxBases) {
   const sample = entries.slice(0, sampleSize);
   const hits = [];
+  // `maxBases` has already passed the MAX_PLOT_BASES check in fastqQcReport,
+  // so the length is bounded. The output keeps its historical length (the full
+  // maxBases, with zeros past the longest sampled read): callers and existing
+  // tests rely on the trailing zeros (e.g. per_base_percent[longest] === 0).
   const perBaseCounts = new Array(maxBases).fill(0);
   const adapterReads = new Set();
   for (const adapter of ADAPTERS) {
@@ -417,6 +436,9 @@ export function fastqQcReport(entries, options = {}) {
   if (!Number.isInteger(maxReads) || maxReads < 1) throw new MolbioInputError('max_reads must be a positive integer (0 means all)');
   for (const key of ['max_plot_bases', 'duplication_reads', 'overrepresented_reads', 'adapter_scan_reads']) {
     if (!Number.isInteger(settings[key]) || settings[key] < 1) throw new MolbioInputError(`${key} must be a positive integer`);
+  }
+  if (settings.max_plot_bases > MAX_PLOT_BASES) {
+    throw new MolbioInputError(`max_plot_bases ${settings.max_plot_bases} exceeds the supported ${MAX_PLOT_BASES} bases; ask for a bounded prefix instead (the per-position arrays are sized from this value)`);
   }
   if (maxReads > settings.max_reads_hard) {
     throw new MolbioInputError(`max_reads ${maxReads} exceeds the supported ${settings.max_reads_hard} reads; split the file or raise the limit deliberately`);

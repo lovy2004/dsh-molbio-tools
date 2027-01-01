@@ -9,6 +9,32 @@
 // "(v19)", on a span copied from a tool description, on an over-long line, and
 // on a section over its character budget.
 
+// Hard rules and Conventions are one named block shared verbatim by every
+// arm. The grouped and on-demand sections include this block directly; they
+// must never derive it by slicing PROMPT_SECTION at an indexOf sentinel. A
+// renamed or missing heading used to make indexOf return -1, so slice(-1)
+// silently kept a single character and dropped both headings from the
+// shipped section while every existing prompt check still passed.
+const RULES_AND_CONVENTIONS = [
+  '## Hard rules',
+  '1. Coordinates, feature positions and insert orientation come from tool output. Never re-derive them by reasoning, and never rebuild a feature list by hand.',
+  '2. Call a tool once with all the input it takes — every read, every allele, every row. Do not re-call it per record, and do not recompute what it already returned with another tool, a script or a shell command.',
+  '3. Files a tool writes (SVG, PNG, CSV, FASTA, GenBank) are reported by path — but a path is not the answer: state the numbers the tool computed (sizes, counts, quality, verdict) in the reply too. Do not reproduce file content; when one run writes several, pass auto_view: false and list the paths.',
+  '4. Image tools auto-open their SVG (auto_viewed reports it); tell the user it opened. png_path writes a PNG for read_image; attach_image shows it to you. Never claim to have seen a picture unless one of those delivered it.',
+  '5. Estimates stay labelled as estimates: Tm (SantaLucia-1998 nearest-neighbour), pI, A280, GRAVY, and every heuristic ranking (guide score, antigenicity, signal peptide, hydropathy peaks). Never present them as SignalP/TMHMM/BepiPred/BLAST/TIDE output.',
+  '6. Positions are 1-based inclusive unless the tool or format says otherwise: GFF3 is 1-based inclusive, BED is 0-based half-open, and molbio_feature_export reports which one it wrote.',
+  '7. A MolbioInputError that names an argument: fix that argument and retry. One that says a service or network failed is not an argument problem — retry the same call later, never recompute the biology by hand.',
+  '8. Skip a tool call for a conceptual or literature-only question: these tools compute on real input, they are not needed to explain a method.',
+  '',
+  '## Conventions',
+  '- Pass *_path for workspace sequence files instead of retyping; multi-FASTA needs record.',
+  '- When the numbers are already in a file, pass data_path with columns naming the roles. Do not retype a column into a call.',
+  '- The reading library, protocols and experiments persist in papers.json, protocols.json and experiments.json in the workspace; every other tool is a pure computation.',
+  '- Literature tools need the network: molbio_pubmed_search uses E-utilities when it has an NCBI key (api_key, credential store or environment) and otherwise falls back to the harness search.',
+  '- Report numbers at the precision the tool returns, with units, and say which model produced them when it matters.',
+].join('\n');
+
+
 const PROMPT_SECTION = [
   'Molecular-biology tools (dsh-molbio-tools) are available with the molbio_* prefix. Route by the question being asked: each tool description carries its arguments, its model and its limits, so read it before filling parameters.',
   '',
@@ -33,22 +59,7 @@ const PROMPT_SECTION = [
   '- predictions over a sequence — in-silico PCR and expected bands, composition and CpG islands, phylogeny, codon usage: molbio_pcr_simulate, molbio_gc_composition, molbio_phylogenetic_tree, molbio_codon_usage.',
   '- literature and records — search, abstracts, BibTeX, reading library, protocols, experiment log: molbio_pubmed_search, molbio_pubmed_abstract, molbio_paper_export_bibtex, molbio_paper_add, molbio_paper_list, molbio_paper_update, molbio_paper_remove, molbio_protocol_add, molbio_protocol_list, molbio_protocol_update, molbio_experiment_log, molbio_experiment_list.',
   '',
-  '## Hard rules',
-  '1. Coordinates, feature positions and insert orientation come from tool output. Never re-derive them by reasoning, and never rebuild a feature list by hand.',
-  '2. Call a tool once with all the input it takes — every read, every allele, every row. Do not re-call it per record, and do not recompute what it already returned with another tool, a script or a shell command.',
-  '3. Files a tool writes (SVG, PNG, CSV, FASTA, GenBank) are reported by path — but a path is not the answer: state the numbers the tool computed (sizes, counts, quality, verdict) in the reply too. Do not reproduce file content; when one run writes several, pass auto_view: false and list the paths.',
-  '4. Image tools auto-open their SVG (auto_viewed reports it); tell the user it opened. png_path writes a PNG for read_image; attach_image shows it to you. Never claim to have seen a picture unless one of those delivered it.',
-  '5. Estimates stay labelled as estimates: Tm (SantaLucia-1998 nearest-neighbour), pI, A280, GRAVY, and every heuristic ranking (guide score, antigenicity, signal peptide, hydropathy peaks). Never present them as SignalP/TMHMM/BepiPred/BLAST/TIDE output.',
-  '6. Positions are 1-based inclusive unless the tool or format says otherwise: GFF3 is 1-based inclusive, BED is 0-based half-open, and molbio_feature_export reports which one it wrote.',
-  '7. A MolbioInputError that names an argument: fix that argument and retry. One that says a service or network failed is not an argument problem — retry the same call later, never recompute the biology by hand.',
-  '8. Skip a tool call for a conceptual or literature-only question: these tools compute on real input, they are not needed to explain a method.',
-  '',
-  '## Conventions',
-  '- Pass *_path for workspace sequence files instead of retyping; multi-FASTA needs record.',
-  '- When the numbers are already in a file, pass data_path with columns naming the roles. Do not retype a column into a call.',
-  '- The reading library, protocols and experiments persist in papers.json, protocols.json and experiments.json in the workspace; every other tool is a pure computation.',
-  '- Literature tools need the network: molbio_pubmed_search uses E-utilities when it has an NCBI key (api_key, credential store or environment) and otherwise falls back to the harness search.',
-  '- Report numbers at the precision the tool returns, with units, and say which model produced them when it matters.',
+  RULES_AND_CONVENTIONS,
 ].join('\n');
 
 
@@ -60,7 +71,7 @@ const PROMPT_SECTION = [
 const GROUPED_PROMPT_SECTION = [
   'Molecular-biology tools (dsh-molbio-tools) are available with the molbio_* prefix. Each tool description carries its arguments, its model and its limits, so read it before filling parameters.',
   '',
-  PROMPT_SECTION.slice(PROMPT_SECTION.indexOf('## Hard rules')),
+  RULES_AND_CONVENTIONS,
 ].join('\n');
 
 /**
@@ -69,7 +80,7 @@ const GROUPED_PROMPT_SECTION = [
 const ON_DEMAND_PROMPT_SECTION = [
   'Molecular-biology tools (dsh-molbio-tools) are available with the molbio_* prefix. Each tool description carries its arguments, its model and its limits, so read it before filling parameters. The molbio_toolbox catalog lists the toolboxes whose tools are not currently visible: load a toolbox when the tool you need is not in your tool list.',
   '',
-  PROMPT_SECTION.slice(PROMPT_SECTION.indexOf('## Hard rules')),
+  RULES_AND_CONVENTIONS,
 ].join('\n');
 
 export { PROMPT_SECTION, ON_DEMAND_PROMPT_SECTION, GROUPED_PROMPT_SECTION };

@@ -27,15 +27,15 @@
 
 - **包**：`dsh-molbio-tools`，零依赖 DSH 插件包，**73 个 `molbio_*` 工具**（其中
   `molbio_plot` 一个工具承载 8 种图表）。
-- **版本与基线**：根包 1.3.0；DSH 基线 **0.4.1-alpha.1**（桌面运行时内嵌 Node 24.22.3 / Electron 44.11.5）；
-  面板包 `dsh-molbio-panel` 独立版本线 0.1.23。
+- **版本与基线**：根包 1.4.0；DSH 基线 **0.4.1-alpha.1**（桌面运行时内嵌 Node 24.22.3 / Electron 44.11.5）；
+  面板包 `dsh-molbio-panel` 独立版本线 0.1.24。
 - **两条分发渠道**：根包（工具 + 面板）与 `packages/molbio-panel`（只面板），两条独立的 npm 版本线。
 - **按需工具箱（当前默认，2026-12-20 起）**：`molbio-lab` 默认使用 0-starter + 精确工具预取（`toolLoading: on-demand`、`initialToolboxes: []`、`guidanceMode: grouped`、`prefetchMode: 'tools'`）；初始只可见 `molbio_toolbox`，用户消息到来时预取最多两个具体工具，loader 仍可补全。旧 B 臂（eager + grouped）与 C2（`prefetchMode: rule`）保留为回滚；程序化 `apply(ctx)` 无参默认仍是 eager+legacy。决策与依据见 [default-baseline-2026-12-20.md](default-baseline-2026-12-20.md)；实现见 `tools/toolboxes.mjs` 与 `tools/toolbox-runtime.mjs`。
 - **工具只在专属模式里出现**：bundle 的 `cordis.patch.yml` 只插一行惰性宿主锚点（`molbio-client` →
   `./host.mjs`）；73 个工具由同文件的 preset insert 承载，只在 “Molecular Biology Lab” 模式挂载。
 - **图像输出**：18 个画图工具支持 `attach_image`（交给模型看）与 `png_path`（经 `ctx.fs.writeBytes`
   写工作区 PNG，携带会话 `sandboxPolicy`）；详见 [rules.md](rules.md) 第 5 节。
-- **测试**：`npm test` 依次跑 `build/check.mjs`、插件与渲染套件、客户端套件、`prompt`、`toolboxes`、`prefetch`、`prefetch-tools`、`prefetch-pipeline`、`prefetch-capabilities`、`prefetch-ranker`、`prefetch-heldout`、`prefetch-validation`、`prefetch-report`、`contract`、
+- **测试**：`npm test` 依次跑 `build/check.mjs`、插件与渲染套件、客户端套件、`test:stability`（24 个稳定性回归套件）、`prompt`、`toolboxes`、`prefetch`、`prefetch-tools`、`prefetch-pipeline`、`prefetch-capabilities`、`prefetch-ranker`、`prefetch-heldout`、`prefetch-validation`、`prefetch-report`、`contract`、
   `drift-probe`、`preset-health`、`release`、`benchmark-profile`、benchmark 回归守卫（含 `benchmark-jobs`）与 `bench:offline`。
   完整命令清单见 [workflow.md](workflow.md) 第 1 节。
 - **CD**：`.github/workflows/release.yml`——推 `v*` tag 后在被打 tag 的提交上重跑全套、过发布前置检查，

@@ -33,6 +33,14 @@ window.__ModuleLoader__.load({
 			const DNA_BASES = new Set(['A', 'C', 'G', 'T']);
 
 			/**
+			 * Longest primer the structure-scoring tools accept. Self-end scoring and
+			 * hairpin enumeration grow faster than linearly, so a multi-kb "primer" would
+			 * block the event loop instead of producing a useful report. 200 is the same
+			 * limit the duplex model uses (thermo.mjs MAX_OLIGO_LENGTH).
+			 */
+			const MAX_PRIMER_LENGTH = 200;
+
+			/**
 			 * The four bases a bitmask is built from, in bit order (A=1, C=2, G=4, T=8).
 			 * The order is load-bearing: `BASE_INDEX` and every `1 << …` derive from it.
 			 */
@@ -180,18 +188,16 @@ window.__ModuleLoader__.load({
 			}
 
 			function orfsInFrame(seq, minOrfAa, code) {
-			  const starts = ['ATG'];
 			  const table = CODON_TABLE[code] ?? CODON_TABLE.standard;
 			  const orfs = [];
 			  let index = 0;
 			  while (index + 3 <= seq.length) {
-			    const codon = seq.slice(index, index + 3);
-			    if (!starts.includes(codon)) {
+			    if (seq.slice(index, index + 3) !== 'ATG') {
 			      index += 3;
 			      continue;
 			    }
 			    let cursor = index;
-			    let protein = '';
+			    let length = 0;
 			    let end = -1;
 			    while (cursor + 3 <= seq.length) {
 			      const aa = table[seq.slice(cursor, cursor + 3)] ?? 'X';
@@ -199,18 +205,22 @@ window.__ModuleLoader__.load({
 			        end = cursor;
 			        break;
 			      }
-			      protein += aa;
+			      length++;
 			      cursor += 3;
 			    }
 			    if (end === -1) {
-			      index += 3; // run off the end without a stop; move on
-			      continue;
+			      // No stop anywhere downstream of this ATG. A later start cannot find one
+			      // either, so leave the frame now instead of re-scanning the same tail
+			      // from every ATG (which was O(n^2) on stop-free ATG repeats).
+			      break;
 			    }
-			    if (protein.length >= minOrfAa) {
+			    if (length >= minOrfAa) {
+			      let protein = '';
+			      for (let position = index; position < end; position += 3) protein += table[seq.slice(position, position + 3)] ?? 'X';
 			      orfs.push({
 			        start: index,
 			        end: end + 2, // inclusive, 0-based
-			        length_aa: protein.length,
+			        length_aa: length,
 			        sequence: protein,
 			      });
 			    }
@@ -958,30 +968,6 @@ window.__ModuleLoader__.load({
 			  return best;
 			}
 
-			/** Linear-gap global alignment score of two strings (match +1, mismatch -1, gap -0.25). */
-			function globalAlignScore(a, b) {
-			  const n = a.length;
-			  const m = b.length;
-			  const MATCH = 1.0;
-			  const MISMATCH = -1.0;
-			  const GAP = -0.25;
-			  let prev = new Float64Array(m + 1);
-			  for (let j = 1; j <= m; j++) prev[j] = prev[j - 1] + GAP;
-			  for (let i = 1; i <= n; i++) {
-			    const cur = new Float64Array(m + 1);
-			    cur[0] = prev[0] + GAP;
-			    for (let j = 1; j <= m; j++) {
-			      cur[j] = Math.max(
-			        prev[j - 1] + (a[i - 1] === b[j - 1] ? MATCH : MISMATCH),
-			        prev[j] + GAP,
-			        cur[j - 1] + GAP,
-			      );
-			    }
-			    prev = cur;
-			  }
-			  return prev[m];
-			}
-
 			/**
 			 * Primer3-style ANY self-complementarity: local alignment score between the
 			 * primer and its own reverse complement. In the anti-parallel register a
@@ -1004,19 +990,43 @@ window.__ModuleLoader__.load({
 			function selfEndScore(seq) {
 			  const n = seq.length;
 			  if (n < 2) return 0;
-			  let best = -Infinity;
-			  for (let j = 0; j < n; j++) {
-			    if (COMPLEMENT[seq[n - 1]] !== seq[j]) continue; // the terminal base pairs copy position j
-			    // anti-parallel copy of seq (3'→5') with position j removed, complemented
-			    let right = '';
-			    for (let m = n - 1; m >= 0; m--) {
-			      if (m === j) continue;
-			      right += complement(seq[m]);
-			    }
-			    const score = globalAlignScore(seq.slice(0, n - 1), right) + 1.0;
-			    if (score > best) best = score;
+			  // Equivalent to the old per-j loop — for every j whose base pairs with the
+			  // terminal base, align seq[0..n-2] globally against the anti-parallel copy
+			  // with that one position deleted — but done as one O(n^2) DP instead of n
+			  // alignments (O(n^3)). The second sequence here is the full reverse
+			  // complement; a "deleted" column is one where a partner position is matched
+			  // to a gap, which is allowed exactly once and only at a base that pairs with
+			  // the terminal one. The extra GAP is the deleted column's own cost; add it
+			  // back, then the +1 for the terminal pair itself.
+			  const GAP = -0.25;
+			  const NEG = -Infinity;
+			  const partnerBase = COMPLEMENT[seq[n - 1]];
+			  const head = seq.slice(0, n - 1);
+			  const reverse = reverseComplement(seq);
+			  let prevNo = new Float64Array(n + 1).fill(NEG);
+			  let prevYes = new Float64Array(n + 1).fill(NEG);
+			  prevNo[0] = 0;
+			  for (let q = 1; q <= n; q++) {
+			    prevNo[q] = prevNo[q - 1] + GAP;
+			    prevYes[q] = prevYes[q - 1] + GAP;
+			    if (seq[n - q] === partnerBase) prevYes[q] = Math.max(prevYes[q], prevNo[q - 1] + GAP);
 			  }
-			  return best === -Infinity ? 0 : best;
+			  for (let i = 1; i <= n - 1; i++) {
+			    const curNo = new Float64Array(n + 1).fill(NEG);
+			    const curYes = new Float64Array(n + 1).fill(NEG);
+			    curNo[0] = prevNo[0] + GAP;
+			    curYes[0] = prevYes[0] + GAP;
+			    for (let q = 1; q <= n; q++) {
+			      const substitution = head[i - 1] === reverse[q - 1] ? 1 : -1;
+			      curNo[q] = Math.max(prevNo[q - 1] + substitution, prevNo[q] + GAP, curNo[q - 1] + GAP);
+			      curYes[q] = Math.max(prevYes[q - 1] + substitution, prevYes[q] + GAP, curYes[q - 1] + GAP);
+			      if (seq[n - q] === partnerBase) curYes[q] = Math.max(curYes[q], curNo[q - 1] + GAP);
+			    }
+			    prevNo = curNo;
+			    prevYes = curYes;
+			  }
+			  if (!Number.isFinite(prevYes[n])) return 0;
+			  return prevYes[n] - GAP + 1.0;
 			}
 
 			/**
@@ -1483,7 +1493,7 @@ window.__ModuleLoader__.load({
 			        starts: [
 			          ...findAllMatches(seq, pattern).map((hit) => hit.start),
 			          ...findAllMatches(seq, reverseComplement(pattern)).map((hit) => hit.start),
-			        ],
+			        ].sort((a, b) => a - b),
 			      };
 			      hitCache.set(name, cached);
 			    }
@@ -1511,9 +1521,18 @@ window.__ModuleLoader__.load({
 			        // Recognition-event overlap, not "cut position overlap": what matters is
 			        // whether the methylated base sits inside the enzyme's own site.
 			        const { pattern, starts } = hitsOf(name);
-			        if (starts.some((start) => start <= site.span[1] && start + pattern.length - 1 >= site.span[0])) {
-			          overlapping.push(name);
+			        // The starts are sorted, so an overlap query is a binary search for the
+			        // first start that could reach the mark site: start >= span[0]-len+1.
+			        // Re-scanning with .some() made every (site x enzyme) pair linear in the
+			        // number of enzyme hits (quadratic on repetitive GATC templates).
+			        const lowestStart = site.span[0] - pattern.length + 1;
+			        let low = 0;
+			        let high = starts.length;
+			        while (low < high) {
+			          const mid = (low + high) >> 1;
+			          if (starts[mid] < lowestStart) low = mid + 1; else high = mid;
 			        }
+			        if (low < starts.length && starts[low] <= site.span[1]) overlapping.push(name);
 			      }
 			      out.push({
 			        mark,
@@ -1670,6 +1689,7 @@ window.__ModuleLoader__.load({
 			 * is skipped: it may or may not pair). Map value is the list of 0-based starts.
 			 */
 			function buildKmerIndex(seq, k) {
+			  if (!Number.isInteger(k) || k < 1) throw new MolbioInputError(`k must be a positive integer (got ${String(k)})`);
 			  const index = new Map();
 			  for (let start = 0; start + k <= seq.length; start++) {
 			    const key = seq.slice(start, start + k);
@@ -1720,6 +1740,7 @@ window.__ModuleLoader__.load({
 			}
 
 			exports.DNA_BASES = DNA_BASES;
+			exports.MAX_PRIMER_LENGTH = MAX_PRIMER_LENGTH;
 			exports.BASE_ORDER = BASE_ORDER;
 			exports.BASE_INDEX = BASE_INDEX;
 			exports.IUPAC_EXPAND = IUPAC_EXPAND;
@@ -1932,13 +1953,18 @@ window.__ModuleLoader__.load({
 			      sequenceChunks.push(line.replace(/[\s\d]/g, ''));
 			      continue;
 			    }
+			    // ORIGIN is checked before the inFeatures branch on purpose. It is both
+			    // the terminator of FEATURES when that section exists and the only source
+			    // of the sequence when a record has no FEATURES section at all. Keeping
+			    // this test inside `if (inFeatures)` made a features-less GenBank record
+			    // parse with an empty sequence, ignoring every ORIGIN line silently.
+			    if (/^ORIGIN/.test(line)) {
+			      finishFeature();
+			      inFeatures = false;
+			      inOrigin = true;
+			      continue;
+			    }
 			    if (inFeatures) {
-			      if (/^ORIGIN/.test(line)) {
-			        finishFeature();
-			        inFeatures = false;
-			        inOrigin = true;
-			        continue;
-			      }
 			      if (/^\s{5}\S/.test(line)) {
 			        // New feature: 5 spaces, then type and location.
 			        finishFeature();
@@ -2104,19 +2130,34 @@ window.__ModuleLoader__.load({
 			  });
 			}
 
+			/**
+			 * Append one decoded text run to a node. `text` stays the flat concatenation
+			 * of the node's own runs (existing callers read it); `content` keeps those
+			 * runs and the child elements together in document order, which is what a
+			 * mixed-content value such as <ArticleTitle>A <i>KRAS</i> study</ArticleTitle>
+			 * needs to be read back without losing or reordering words.
+			 */
+			function appendXmlText(node, value) {
+			  if (value === '') return;
+			  node.text += value;
+			  const last = node.content[node.content.length - 1];
+			  if (typeof last === 'string') node.content[node.content.length - 1] = last + value;
+			  else node.content.push(value);
+			}
+
 			/** Parse a well-formed XML document into a plain node tree. Tolerant of whitespace. */
 			function parseXml(text) {
-			  const root = { tag: '#root', attrs: {}, children: [], text: '' };
+			  const root = { tag: '#root', attrs: {}, children: [], text: '', content: [] };
 			  const stack = [root];
 			  let i = 0;
 			  const n = text.length;
 			  while (i < n) {
 			    const lt = text.indexOf('<', i);
 			    if (lt === -1) {
-			      stack[stack.length - 1].text += decodeEntities(text.slice(i));
+			      appendXmlText(stack[stack.length - 1], decodeEntities(text.slice(i)));
 			      break;
 			    }
-			    if (lt > i) stack[stack.length - 1].text += decodeEntities(text.slice(i, lt));
+			    if (lt > i) appendXmlText(stack[stack.length - 1], decodeEntities(text.slice(i, lt)));
 			    i = lt;
 			    if (text.startsWith('<?', i)) {
 			      const end = text.indexOf('?>', i);
@@ -2133,7 +2174,7 @@ window.__ModuleLoader__.load({
 			    if (text.startsWith('<![CDATA[', i)) {
 			      const end = text.indexOf(']]>', i);
 			      if (end === -1) break;
-			      stack[stack.length - 1].text += text.slice(i + 9, end);
+			      appendXmlText(stack[stack.length - 1], text.slice(i + 9, end));
 			      i = end + 3;
 			      continue;
 			    }
@@ -2155,15 +2196,38 @@ window.__ModuleLoader__.load({
 			      i = end + 1;
 			      continue;
 			    }
-			    const node = { tag: nameMatch[1], attrs: {}, children: [], text: '' };
+			    const node = { tag: nameMatch[1], attrs: {}, children: [], text: '', content: [] };
 			    const attrRe = /([A-Za-z_][\w:.-]*)\s*=\s*"([^"]*)"/g;
 			    let match;
 			    while ((match = attrRe.exec(inner)) !== null) node.attrs[match[1]] = decodeEntities(match[2]);
-			    stack[stack.length - 1].children.push(node);
+			    const parent = stack[stack.length - 1];
+			    parent.children.push(node);
+			    parent.content.push(node);
 			    if (!selfClose) stack.push(node);
 			    i = end + 1;
 			  }
 			  return root;
+			}
+
+			/**
+			 * Full text of a node in document order: the node's own text runs and those of
+			 * every descendant, interleaved exactly as they appear in the source. Inline
+			 * PubMed markup (<i>, <sup>, <b>, ...) therefore contributes its words instead
+			 * of being dropped when a reader takes only `node.text`. Nodes built without
+			 * `content` (hand-made test trees, older serialized shapes) fall back to
+			 * `text` followed by their children.
+			 */
+			function textContent(node) {
+			  if (node === null || node === undefined) return '';
+			  if (typeof node === 'string') return node;
+			  if (Array.isArray(node.content)) {
+			    let out = '';
+			    for (const item of node.content) out += typeof item === 'string' ? item : textContent(item);
+			    return out;
+			  }
+			  let out = typeof node.text === 'string' ? node.text : '';
+			  for (const child of Array.isArray(node.children) ? node.children : []) out += textContent(child);
+			  return out;
 			}
 
 			function attrOf(node, name) {
@@ -2394,6 +2458,7 @@ window.__ModuleLoader__.load({
 			}
 
 			exports.parseXml = parseXml;
+			exports.textContent = textContent;
 			exports.parseSnapGeneBytes = parseSnapGeneBytes;
 			exports.parseFeaturesXml = parseFeaturesXml;
 			return exports;
@@ -2673,6 +2738,9 @@ window.__ModuleLoader__.load({
 			  return { of, invert, domain: [d0, d1], range: [r0, r1] };
 			}
 
+			/** Hard ceiling on ticks per candidate step; normal domains use ~`count` of them. */
+			const MAX_NICE_TICKS = 1000;
+
 			/**
 			 * Human-friendly tick values covering `domain` (steps of 1/2/5 × 10ⁿ).
 			 *
@@ -2690,11 +2758,23 @@ window.__ModuleLoader__.load({
 			  const candidates = [];
 			  for (const factor of [1, 2, 5, 10]) {
 			    const step = factor * magnitude;
+			    // A degenerate magnitude (underflow, a non-finite span) has no grid to
+			    // offer: `step` would be 0/NaN and the loop below would spin on NaN.
+			    if (!(step > 0) || !Number.isFinite(step)) continue;
 			    const ticks = [];
-			    for (let value = Math.ceil(d0 / step - 1e-9) * step; value <= d1 + step * 1e-9; value += step) {
+			    const end = d1 + step * 1e-9;
+			    let value = Math.ceil(d0 / step - 1e-9) * step;
+			    // `value += step` stops advancing once the step is below the value's ULP
+			    // (e.g. [1e16, 1e16 + 2] with a 0.1 step); the old loop then pushed ticks
+			    // until the heap died. Stop at the first non-advancing step, and cap the
+			    // count independently so no domain or `count` can make this unbounded.
+			    while (ticks.length < MAX_NICE_TICKS && value <= end) {
 			      // `+ 0` normalises -0: it renders as "-0" in SVG and is a different
 			      // value to assert against, for no benefit.
 			      ticks.push(round(value, 10) + 0);
+			      const next = value + step;
+			      if (!(next > value)) break;
+			      value = next;
 			    }
 			    if (ticks.length >= 2) candidates.push({ step, ticks });
 			  }
@@ -3062,7 +3142,7 @@ window.__ModuleLoader__.load({
 			 * that is not on the scale).
 			 */
 			function colorRamp(t, name = 'divergingRedBlue') {
-			  const stops = COLOR_RAMPS[name] ?? COLOR_RAMPS.divergingRedBlue;
+			  const stops = Object.hasOwn(COLOR_RAMPS, name) ? COLOR_RAMPS[name] : COLOR_RAMPS.divergingRedBlue;
 			  const value = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
 			  const span = stops.length - 1;
 			  const scaled = value * span;
@@ -3219,7 +3299,10 @@ window.__ModuleLoader__.load({
 			  const enzymes = input.enzymes ?? [];
 			  const marks = input.marks ?? [];
 			  if (features.length > 200) throw new MolbioInputError('too many features (limit 200)');
-			  if (enzymes.length > 50) throw new MolbioInputError('too many enzymes (limit 50)');
+			  // The built-in table has 100+ enzymes and the plasmid-map tools expand
+			  // `enzymes:['common']` to all of them; a 50-enzyme ceiling made that
+			  // documented convenience path fail every time.
+			  if (enzymes.length > 120) throw new MolbioInputError('too many enzymes (limit 120)');
 			  if (marks.length > 100) throw new MolbioInputError('too many marks (limit 100)');
 			  const name = input.name ?? 'plasmid';
 			  const title = input.title ?? `${name} · ${length} bp`;
@@ -3488,7 +3571,19 @@ window.__ModuleLoader__.load({
 			  maxSequences: 50,
 			  maxLength: 3000,
 			  maxTotalBases: 30000,
+			  // Hard cap on the cells of ONE profile-alignment DP matrix. The matrix is
+			  // three Int32Array score rows plus a Uint8Array traceback direction, i.e.
+			  // 13 bytes per cell, so this is also the memory bound of a single merge
+			  // (~325 MiB at the cap). Without it the documented input limits still let
+			  // two ~15k-column profiles ask for ~225M cells (~2.7 GiB).
+			  maxDpCells: 25_000_000,
+			  // Cumulative cap over every merge of one progressiveAlign() call. One merge
+			  // at the per-step cap takes on the order of a second, so this bounds the
+			  // total CPU of a call as well as its peak memory.
+			  maxTotalDpCells: 200_000_000,
 			};
+
+			const DP_CELL_BYTES = 13;
 
 			const SYMBOLS = ['A', 'C', 'G', 'T', 'R', 'Y', 'S', 'W', 'K', 'M', 'B', 'D', 'H', 'V', 'N'];
 			const SYMBOL_INDEX = {};
@@ -3563,12 +3658,33 @@ window.__ModuleLoader__.load({
 			}
 
 			/**
+			 * Reserve the DP matrix budget for one merge BEFORE allocating it. Throws a
+			 * MolbioInputError that says how to shrink the input when either the per-step
+			 * cell cap or the cumulative cap would be exceeded.
+			 */
+			function reserveDpBudget(la, lb, budget) {
+			  const cells = (la + 1) * (lb + 1);
+			  if (cells > MSA_LIMITS.maxDpCells) {
+			    throw new MolbioInputError(
+			      `profile alignment of ${la} and ${lb} columns needs a ${la + 1} x ${lb + 1} dynamic-programming matrix (${cells} cells), above the ${MSA_LIMITS.maxDpCells}-cell per-merge limit (~${Math.round((MSA_LIMITS.maxDpCells * DP_CELL_BYTES) / (1024 * 1024))} MiB); shorten the sequences, align fewer sequences at once, or split them into smaller groups`
+			    );
+			  }
+			  if (budget.used + cells > MSA_LIMITS.maxTotalDpCells) {
+			    throw new MolbioInputError(
+			      `this alignment needs ${budget.used + cells} dynamic-programming cells in total, above the ${MSA_LIMITS.maxTotalDpCells}-cell cumulative limit; shorten the sequences, align fewer sequences at once, or split them into smaller groups`
+			    );
+			  }
+			  budget.used += cells;
+			  return cells;
+			}
+
+			/**
 			 * Affine-gap global alignment of two profiles with free terminal gaps.
 			 * Sum-of-pairs cell score: 8*matches - 4*pairs (each residue pair +4/-4);
 			 * residues aligned against gaps score 0. Returns the merged profile and the
 			 * alignment score.
 			 */
-			function alignProfiles(profileA, profileB) {
+			function alignProfiles(profileA, profileB, budget) {
 			  const ca = profileA.counts;
 			  const cb = profileB.counts;
 			  const ra = profileA.residues;
@@ -3578,7 +3694,7 @@ window.__ModuleLoader__.load({
 			  const wa = profileA.width;
 			  const wb = profileB.width;
 			  const stride = lb + 1;
-			  const size = (la + 1) * stride;
+			  const size = reserveDpBudget(la, lb, budget);
 			  const H = new Int32Array(size);
 			  const F = new Int32Array(size); // last op: gap in B (consumed an A column)
 			  const E = new Int32Array(size); // last op: gap in A (consumed a B column)
@@ -3808,7 +3924,7 @@ window.__ModuleLoader__.load({
 			  }
 			  if (total > MSA_LIMITS.maxTotalBases) throw new MolbioInputError(`total input ${total} bases exceeds the ${MSA_LIMITS.maxTotalBases}-base limit`);
 			  if (n === 2) {
-			    const result = alignProfiles(makeProfile([entries[0].sequence]), makeProfile([entries[1].sequence]));
+			    const result = alignProfiles(makeProfile([entries[0].sequence]), makeProfile([entries[1].sequence]), { used: 0 });
 			    return {
 			      alignment: entries.map((entry, k) => ({ id: entry.id, sequence: result.profile.rows[k] })),
 			      columns: result.profile.columns,
@@ -3818,12 +3934,13 @@ window.__ModuleLoader__.load({
 			  const dist = kmerDistances(entries);
 			  const merges = upgmaGuide(dist);
 			  const groups = new Map(); // cluster id → { profile, order }
+			  const dpBudget = { used: 0 };
 			  let totalScore = 0;
 			  for (let k = 0; k < n; k++) groups.set(k, { profile: makeProfile([entries[k].sequence]), order: [k] });
 			  for (const { i, j } of merges) {
 			    const left = groups.get(i);
 			    const right = groups.get(j);
-			    const merged = alignProfiles(left.profile, right.profile);
+			    const merged = alignProfiles(left.profile, right.profile, dpBudget);
 			    totalScore += merged.score;
 			    groups.set(i, { profile: merged.profile, order: left.order.concat(right.order) });
 			    groups.delete(j);
@@ -3971,6 +4088,7 @@ window.__ModuleLoader__.load({
 			}
 
 			exports.MSA_SCORING = MSA_SCORING;
+			exports.MSA_LIMITS = MSA_LIMITS;
 			exports.normalizeMsaSequence = normalizeMsaSequence;
 			exports.normalizeAlignedRow = normalizeAlignedRow;
 			exports.progressiveAlign = progressiveAlign;
@@ -4382,6 +4500,26 @@ window.__ModuleLoader__.load({
 
 			const CAS_FAMILY_NAMES = Object.keys(CAS_FAMILIES);
 
+			/**
+			 * Number of distinct sequences within `mismatches` substitutions of a guide of
+			 * `length` nt: sum over d of C(length, d) * 3^d. Small integer arithmetic, used
+			 * to size the off-target enumeration cap from the documented maximum.
+			 */
+			function mismatchVariantCount(length, mismatches) {
+			  let total = 1;
+			  let combinations = 1; // C(length, 0)
+			  let substitutions = 1; // 3^d
+			  for (let d = 1; d <= mismatches; d++) {
+			    combinations = (combinations * (length - d + 1)) / d;
+			    substitutions *= 3;
+			    total += combinations * substitutions;
+			  }
+			  return total;
+			}
+
+			/** Longest protospacer the family table allows; used only to size the variant cap. */
+			const MAX_SUPPORTED_GUIDE_LENGTH = Math.max(...Object.values(CAS_FAMILIES).map((family) => family.guideLengthMax));
+
 			/** Look up a family, with a useful error instead of a silent SpCas9 fallback. */
 			function resolveCasFamily(raw = 'spcas9') {
 			  const family = CAS_FAMILIES[raw];
@@ -4396,7 +4534,11 @@ window.__ModuleLoader__.load({
 			  maxSequenceLength: 200_000,
 			  maxOffTargetGuides: 200,
 			  maxMismatches: 4,
-			  maxVariantsPerGuide: 400_000,
+			  // Sized so max_mismatches=4 (the documented maximum) is actually enumerable
+			  // for EVERY supported guide length, not just 20 nt SpCas9: a 20 nt guide needs
+			  // 424,996 variants, the 30 nt Cas13b maximum needs 2,333,431. A flat 400,000
+			  // cap made the documented max_mismatches=4 always throw for SpCas9.
+			  maxVariantsPerGuide: mismatchVariantCount(MAX_SUPPORTED_GUIDE_LENGTH, 4),
 			  maxReportedSites: 20,
 			  // A Cas13 scan has no PAM to thin the candidate set: every window of the
 			  // guide length is a candidate. 200 kb would be ~200,000 windows and each
@@ -5146,6 +5288,17 @@ window.__ModuleLoader__.load({
 			}
 
 			/**
+			 * Cap on records materialised from one 50 MB file. Tiny headers (" >a\nA\n") can
+			 * otherwise create ~10M objects from a legal file and exhaust the host heap; a
+			 * real 50 MB FASTQ holds ~150k reads, so 500k is generous.
+			 */
+			const MAX_SEQ_RECORDS = 500_000;
+
+			function tooManyRecords() {
+			  return new MolbioInputError(`the file has more than ${MAX_SEQ_RECORDS} sequence records; split it into smaller files`);
+			}
+
+			/**
 			 * Parse FASTA text.
 			 * @returns {Array<{id: string, description: string, sequence: string}>}
 			 */
@@ -5161,7 +5314,16 @@ window.__ModuleLoader__.load({
 			    // warning — the most expensive kind of wrong answer.
 			    if (line.startsWith(';')) continue;
 			    if (line.startsWith('>')) {
-			      if (current !== undefined && current.sequence !== '') entries.push(current);
+			      // Keep every header that has been seen, even when its sequence is empty.
+			      // Dropping an empty record shifted the 1-based record numbers of every
+			      // later entry, so `record: "2"` on a file whose first record was empty
+			      // selected the second header's sequence under the first header's index.
+			      // An empty sequence is still rejected where it is used (the normalizers
+			      // raise MolbioInputError), but it no longer corrupts record selection.
+			      if (current !== undefined) {
+			        if (entries.length >= MAX_SEQ_RECORDS) throw tooManyRecords();
+			        entries.push(current);
+			      }
 			      const header = line.slice(1).trim();
 			      const space = header.search(/\s/);
 			      current = {
@@ -5174,7 +5336,10 @@ window.__ModuleLoader__.load({
 			    if (current === undefined) throw new MolbioInputError('not valid FASTA: sequence data before the first header');
 			    current.sequence += cleanSequence(line);
 			  }
-			  if (current !== undefined && current.sequence !== '') entries.push(current);
+			  if (current !== undefined) {
+			    if (entries.length >= MAX_SEQ_RECORDS) throw tooManyRecords();
+			    entries.push(current);
+			  }
 			  if (entries.length === 0) throw new MolbioInputError('no FASTA entries found');
 			  return entries;
 			}
@@ -5189,7 +5354,15 @@ window.__ModuleLoader__.load({
 			  let i = 0;
 			  while (i < lines.length) {
 			    const header = lines[i];
-			    if (header === undefined || header === '') break;
+			    if (header === undefined) break;
+			    // A blank line between records (or one before the first / after the last
+			    // record) is a separator, not the end of the file. The old `break` here
+			    // silently dropped every read after the first blank separator, so QC and
+			    // trimming processed only a prefix and still reported no truncation.
+			    if (header.trim() === '') {
+			      i++;
+			      continue;
+			    }
 			    if (!header.startsWith('@')) throw new MolbioInputError(`not valid FASTQ at line ${i + 1}: expected a header starting with "@"`);
 			    i++;
 			    let sequence = '';
@@ -5205,6 +5378,7 @@ window.__ModuleLoader__.load({
 			      i++;
 			    }
 			    if (quality.length < sequence.length) throw new MolbioInputError(`not valid FASTQ: quality shorter than sequence for ${header}`);
+			    if (entries.length >= MAX_SEQ_RECORDS) throw tooManyRecords();
 			    const idPart = header.slice(1).trim();
 			    const space = idPart.search(/\s/);
 			    entries.push({
@@ -5299,6 +5473,7 @@ window.__ModuleLoader__.load({
 			  return stats;
 			}
 
+			exports.MAX_SEQ_RECORDS = MAX_SEQ_RECORDS;
 			exports.parseFasta = parseFasta;
 			exports.parseFastq = parseFastq;
 			exports.toFasta = toFasta;
@@ -5459,7 +5634,10 @@ window.__ModuleLoader__.load({
 			    // a substitution shifts the NN Tm by roughly 1-3 °C; a miss further out
 			    // cannot be repaired within the mismatch budget
 			    const tol = 3 + 1.5 * maxMismatches;
-			    return failure.tm !== undefined && (failure.tm < opts.tmMin + tol || failure.tm > opts.tmMax - tol);
+			    // Only a MARGINAL miss is worth enumerating: the old condition was true
+			    // for almost every Tm (including far-outside windows), so every Tm-failing
+			    // window entered the combinatorial variant search.
+			    return failure.tm !== undefined && failure.tm >= opts.tmMin - tol && failure.tm <= opts.tmMax + tol;
 			  }
 			  return false; // clamp, end_gc, end_stability, self, self_end, hairpin
 			}
@@ -5479,10 +5657,17 @@ window.__ModuleLoader__.load({
 			 * Returns [{ sequence, offsets: [{ p, base }] }] where `p` is the 0-based
 			 * position in the primer (5'→3') and `base` the substituted base. Generation
 			 * order is deterministic (positions from the 5' side, bases sorted).
+			 * `budget` caps how many variants are generated: generation stops as soon as
+			 * that many exist, so callers never pay for combinations they would slice off.
 			 */
-			function mismatchVariants(seed, k, opts, failure) {
+			function mismatchVariants(seed, k, opts, failure, budget = Infinity) {
 			  const mismatch3PrimeZone = opts.mismatch3PrimeZone ?? DESIGN_DEFAULTS.mismatch3PrimeZone;
 			  const max3PrimeMismatches = opts.max3PrimeMismatches ?? DESIGN_DEFAULTS.max3PrimeMismatches;
+			  // Stop generating as soon as `budget` variants exist. Callers used to build
+			  // the full C(pool,k)*2^k combination set and slice it afterwards, which made
+			  // a tiny per-window evaluation budget cost exponential memory/time.
+			  const limit = Number.isFinite(budget) ? Math.max(0, Math.floor(budget)) : Infinity;
+			  if (limit <= 0) return [];
 			  const len = seed.length;
 			  const zoneFrom = Math.max(1, len - mismatch3PrimeZone - 1); // 0-based index of the first 3'-zone position (distance ≤ zone)
 
@@ -5536,6 +5721,7 @@ window.__ModuleLoader__.load({
 			  const seen = new Set();
 			  const combo = [];
 			  const build = (comboPos, seq, offsets) => {
+			    if (variants.length >= limit) return;
 			    if (comboPos === k) {
 			      if (!seen.has(seq)) {
 			        seen.add(seq);
@@ -5545,10 +5731,12 @@ window.__ModuleLoader__.load({
 			    }
 			    const { p } = combo[comboPos];
 			    for (const base of combo[comboPos].bases) {
+			      if (variants.length >= limit) return;
 			      build(comboPos + 1, seq.slice(0, p) + base + seq.slice(p + 1), [...offsets, { p, base }]);
 			    }
 			  };
 			  const gen = (start) => {
+			    if (variants.length >= limit) return;
 			    if (combo.length === k) {
 			      const zoneCount = combo.filter((entry) => entry.zone).length;
 			      if (zoneCount <= max3PrimeMismatches) build(0, seed, []);
@@ -5558,6 +5746,7 @@ window.__ModuleLoader__.load({
 			      combo.push(pool[i]);
 			      gen(i + 1);
 			      combo.pop();
+			      if (variants.length >= limit) return;
 			    }
 			  };
 			  gen(0);
@@ -5598,7 +5787,9 @@ window.__ModuleLoader__.load({
 			      let sawFixableFailure = false; // a variant failed on gc/run — more substitutions could help
 			      let budget = MAX_MISMATCH_EVALS_PER_WINDOW;
 			      for (let k = 1; k <= allowedMismatches && !hitAny && budget > 0; k++) {
-			        const variants = mismatchVariants(seed, k, opts, exact).slice(0, Math.min(MAX_MISMATCH_VARIANTS_PER_K, budget));
+			        // Generate at most the per-k cap AND the remaining window budget, so
+			        // the enumeration stops early instead of building every combination.
+			        const variants = mismatchVariants(seed, k, opts, exact, Math.min(MAX_MISMATCH_VARIANTS_PER_K, budget));
 			        budget -= variants.length;
 			        let kept = 0;
 			        for (const variant of variants) {
@@ -5767,7 +5958,25 @@ window.__ModuleLoader__.load({
 			  // Forward candidates: 3' end must stay inside the region.
 			  const fwd = scanCandidates(template, regionStart, regionEnd - opts.lenMin + 1, opts);
 			  // Reverse candidates on the reverse complement, mapped to template coordinates.
-			  const revOnRc = scanCandidates(rc, 0, rc.length - opts.lenMin, opts);
+			  // M7: walk only the RC window that can map back INSIDE the requested region.
+			  // A RC hit at `q` of length `len` maps to template
+			  // [length - (q + len), length - 1 - q]; keeping that span inside
+			  // [regionStart, regionEnd] gives
+			  //   q >= length - 1 - regionEnd
+			  //   q <= length - regionStart - len <= length - regionStart - lenMin
+			  // (ampliconMax is NOT usable for a tighter global lower bound: a forward
+			  // primer can start anywhere up to the region's end, so it only bounds the
+			  // anchor relative to that individual forward start, which the pair loop
+			  // already enforces). Scanning the whole RC made a narrow region still pay
+			  // for the whole template on the reverse strand; every candidate dropped by
+			  // these bounds was already rejected by the region/amplicon filters in the
+			  // pair loop. For a full-template region this is exactly the old 0..len-lenMin.
+			  const rcWindowFrom = Math.max(
+			    0,
+			    length - 1 - regionEnd,
+			  );
+			  const rcWindowTo = length - regionStart - opts.lenMin;
+			  const revOnRc = scanCandidates(rc, rcWindowFrom, rcWindowTo, opts);
 			  const rev = revOnRc
 			    .map((candidate) => {
 			      const q = candidate.start;
@@ -5819,7 +6028,10 @@ window.__ModuleLoader__.load({
 			      let rMispriming = { count: 0, sites: [] };
 			      if (misprimingIndex !== undefined) {
 			        const misK = opts.mispriming3PrimeBases ?? DESIGN_DEFAULTS.mispriming3PrimeBases;
-			        fMispriming = misprimingForCandidate(f, f.sequence.slice(-misK), misprimingIndex, opts, f.start);
+			        // Exclude the forward primer's OWN 3'-tail window, exactly as the
+			        // reverse branch below does with r.anchor. Passing f.start excluded the
+			        // 5' end instead, so the intended site was counted as a mispriming hit.
+			        fMispriming = misprimingForCandidate(f, f.sequence.slice(-misK), misprimingIndex, opts, f.start + f.length - misK);
 			        if (fMispriming.count > maxSites) continue;
 			        rMispriming = misprimingForCandidate(r, r.sequence.slice(-misK), misprimingIndex, opts, r.anchor);
 			        if (rMispriming.count > maxSites) continue;
@@ -5868,7 +6080,7 @@ window.__ModuleLoader__.load({
 			          mismatches: fMismatches,
 			          mispriming_count: fMispriming.count,
 			          mispriming_sites: fMispriming.sites,
-			          ...(rTargetDistance !== undefined ? { target_distance: rTargetDistance } : {}),
+			          ...(fTargetDistance !== undefined ? { target_distance: fTargetDistance } : {}),
 			        },
 			        reverse: {
 			          sequence: r.sequence,
@@ -5886,7 +6098,7 @@ window.__ModuleLoader__.load({
 			          mismatches: rMismatches,
 			          mispriming_count: rMispriming.count,
 			          mispriming_sites: rMispriming.sites,
-			          ...(fTargetDistance !== undefined ? { target_distance: fTargetDistance } : {}),
+			          ...(rTargetDistance !== undefined ? { target_distance: rTargetDistance } : {}),
 			        },
 			        amplicon: {
 			          start: ampliconStart + 1,
@@ -6073,6 +6285,16 @@ window.__ModuleLoader__.load({
 			  const minSide = opts.minJunctionBases ?? 6;
 			  const minGenomicSpan = opts.minGenomicSpan ?? 0;
 
+			  // M8: the whole spliced transcript is scanned (forward, reverse complement,
+			  // and optionally the mispriming k-mer index), so apply the same per-call
+			  // scan window limit as designPrimers and reject before building any arrays.
+			  // The intron tool has no region_start/region_end, so the actionable advice is
+			  // to pass only the exons that flank the target junction.
+			  const splicedLength = sorted.reduce((sum, exon) => sum + (exon.end - exon.start + 1), 0);
+			  if (splicedLength > MAX_PRIMER_SCAN_BP) {
+			    throw new MolbioInputError(`intron primer design scans the whole spliced transcript (${splicedLength} bp); the limit is ${MAX_PRIMER_SCAN_BP} bp — pass only the exons around the target junction (or narrow the exon spans) so the spliced transcript is at most ${MAX_PRIMER_SCAN_BP} bp`);
+			  }
+
 			  // Build the spliced transcript plus coordinate maps.
 			  let spliced = '';
 			  const splicedToGenomic = [];
@@ -6087,7 +6309,6 @@ window.__ModuleLoader__.load({
 			    }
 			  });
 			  if (spliced.length < 24) throw new MolbioInputError('the spliced transcript is too short for primer design');
-			  const splicedLength = spliced.length;
 			  const rcSpliced = reverseComplement(spliced);
 
 			  // v13 target position preference (coordinates on the spliced transcript).
@@ -6268,6 +6489,7 @@ window.__ModuleLoader__.load({
 			}
 
 			exports.evaluateSeq = evaluateSeq;
+			exports.mismatchesCouldRescue = mismatchesCouldRescue;
 			exports.mismatchVariants = mismatchVariants;
 			exports.mismatchPenalty = mismatchPenalty;
 			exports.designPrimerPairs = designPrimerPairs;
@@ -6491,7 +6713,7 @@ window.__ModuleLoader__.load({
 			  // applied to that chemistry (the MGB Tm window is the constraint instead).
 			  const tmReference = opts.chemistry === 'mgb' ? undefined : primerTmMax;
 			  // On `work`, a top-strand interval [s, e] corresponds to [n-1-e, n-1-s].
-			  const windowStart = reverse ? n - 1 - gap[1] : gap[0] + minGap;
+			  const windowStart = reverse ? n - 1 - gap[1] + minGap : gap[0] + minGap;
 			  const windowEnd = reverse ? n - 1 - gap[0] - minGap : gap[1] - minGap;
 			  const candidates = [];
 			  for (let length = opts.probeLenMin; length <= opts.probeLenMax; length++) {
@@ -6909,7 +7131,7 @@ window.__ModuleLoader__.load({
 			 * be optimized at the bench.
 			 */
 
-			const { MolbioInputError, DNA_BASES, dimerThermo, findRuns, hairpinThermo, normalizeSequence, primerTm, reverseComplement, selfAnyScore, selfEndScore, safeSelfAny, safeSelfEnd, safeHairpinTm, buildKmerIndex, hamming, round2 } = __molbio_require("lib.mjs");
+			const { MolbioInputError, DNA_BASES, dimerThermo, findRuns, hairpinThermo, normalizeSequence, primerTm, reverseComplement, selfAnyScore, selfEndScore, safeSelfAny, safeSelfEnd, safeHairpinTm, buildKmerIndex, hamming, round2, MAX_PRIMER_LENGTH } = __molbio_require("lib.mjs");
 			/** Bounds for the multiplex checker. */
 			const MULTIPLEX_DEFAULTS = {
 			  maxTargets: 30,
@@ -7027,8 +7249,23 @@ window.__ModuleLoader__.load({
 			  }
 			  if (!Array.isArray(rawTargets) || rawTargets.length === 0) throw new MolbioInputError('targets must be a non-empty array of {name, sequence, forward, reverse}');
 			  if (rawTargets.length > opts.maxTargets) throw new MolbioInputError(`targets has ${rawTargets.length} entries; the limit is ${opts.maxTargets} per call`);
-			  if (!(opts.dimerTmThreshold > 0)) throw new MolbioInputError('dimer_tm_threshold must be a positive temperature in °C');
+			  if (!(typeof opts.dimerTmThreshold === 'number' && Number.isFinite(opts.dimerTmThreshold) && opts.dimerTmThreshold > 0)) throw new MolbioInputError('dimer_tm_threshold must be a positive temperature in °C');
 			  if (!Number.isInteger(opts.minSizeSeparationBp) || opts.minSizeSeparationBp < 0) throw new MolbioInputError('min_size_separation_bp must be a non-negative integer');
+			  if (!Number.isInteger(opts.warnSizeSeparationBp) || opts.warnSizeSeparationBp < 0 || opts.warnSizeSeparationBp < opts.minSizeSeparationBp) {
+			    throw new MolbioInputError(`warn_size_separation_bp must be an integer at least min_size_separation_bp (${opts.minSizeSeparationBp})`);
+			  }
+			  if (!Number.isInteger(opts.mispriming3PrimeBases) || opts.mispriming3PrimeBases < 6 || opts.mispriming3PrimeBases > 10) {
+			    throw new MolbioInputError('mispriming_3prime_bases must be an integer between 6 and 10');
+			  }
+			  if (!Number.isInteger(opts.misprimingMaxMismatches) || opts.misprimingMaxMismatches < 0 || opts.misprimingMaxMismatches > 2) {
+			    throw new MolbioInputError('mispriming_max_mismatches must be an integer between 0 and 2');
+			  }
+			  if (!Number.isInteger(opts.maxSitesReported) || opts.maxSitesReported < 0) {
+			    throw new MolbioInputError('max_sites_reported must be a non-negative integer');
+			  }
+			  if (opts.misprimingMaxSites !== undefined && (!Number.isInteger(opts.misprimingMaxSites) || opts.misprimingMaxSites < 0 || opts.misprimingMaxSites > 20)) {
+			    throw new MolbioInputError('mispriming_max_sites must be an integer between 0 and 20');
+			  }
 			  if (!(typeof opts.annealingOffsetC === 'number' && Number.isFinite(opts.annealingOffsetC) && opts.annealingOffsetC >= 0 && opts.annealingOffsetC <= 15)) {
 			    throw new MolbioInputError('annealing_offset_c must be a number between 0 and 15 (°C below the lowest primer Tm)');
 			  }
@@ -7054,6 +7291,11 @@ window.__ModuleLoader__.load({
 			    const reverse = target.reverse === undefined ? undefined : normalizeSequence(target.reverse, `target ${label} reverse primer`);
 			    if ((forward === undefined) !== (reverse === undefined)) {
 			      throw new MolbioInputError(`target ${JSON.stringify(label)} must give both forward and reverse primers, or neither`);
+			    }
+			    for (const [role, primer] of [['forward', forward], ['reverse', reverse]]) {
+			      if (primer !== undefined && primer.length > MAX_PRIMER_LENGTH) {
+			        throw new MolbioInputError(`target ${JSON.stringify(label)} ${role} primer is ${primer.length} bases; the limit is ${MAX_PRIMER_LENGTH} bases (dimer and self-complementarity scoring is not a genome-scale model)`);
+			      }
 			    }
 			    return {
 			      name: String(label),
@@ -7156,25 +7398,42 @@ window.__ModuleLoader__.load({
 			    }
 			  }
 			  const ownTemplateId = (target) => templateIndexBySequence.get(target.template);
-			  const isOwnSite = (site, target, primer) => {
+			  // Full-primer mismatch count at a tail-hit site. A primer designed with
+			  // deliberate mismatches (QuickChange-style) still has its intended binding
+			  // site at the best (usually unique) full-length match; comparing only exact
+			  // equality reported that intended site as an `own_template` mispriming hit.
+			  const primerMismatchAt = (site, target, primer) => {
 			    const position = site.position - 1;
 			    const length = primer.sequence.length;
 			    if (site.strand === 'top') {
-			      // The top strand holds RC(tail): the primer itself matches RC(window).
 			      const window = target.template.slice(position, position + length);
-			      return window.length === length && reverseComplement(window) === primer.sequence;
+			      if (window.length !== length) return Infinity;
+			      return hamming(reverseComplement(window), primer.sequence);
 			    }
-			    // The top strand holds tail itself: the primer matches the top-strand
-			    // window and its tail is the window's last k bases, so step back by
-			    // length - k rather than treating the tail hit as the primer start.
 			    const start = position - (length - opts.mispriming3PrimeBases);
-			    return start >= 0 && target.template.slice(start, start + length) === primer.sequence;
+			    if (start < 0) return Infinity;
+			    const window = target.template.slice(start, start + length);
+			    if (window.length !== length) return Infinity;
+			    return hamming(window, primer.sequence);
 			  };
 			  const mispriming = [];
 			  for (const primer of primers) {
 			    const tail = primer.sequence.slice(-opts.mispriming3PrimeBases);
 			    const own = targets[primer.targetIndex];
-			    const ownSites = annealSites(tail, own.template, ownIndexes[primer.targetIndex], opts).filter((site) => !isOwnSite(site, own, primer));
+			    const candidates = annealSites(tail, own.template, ownIndexes[primer.targetIndex], opts);
+			    const scored = candidates.map((site) => ({ site, mismatches: primerMismatchAt(site, own, primer) }));
+			    const finite = scored.filter((entry) => Number.isFinite(entry.mismatches));
+			    let ownSites = candidates;
+			    if (finite.length > 0) {
+			      let best = Infinity;
+			      for (const entry of finite) if (entry.mismatches < best) best = entry.mismatches;
+			      const bestSites = finite.filter((entry) => entry.mismatches === best);
+			      // A unique best full-length match is the primer's intended site (even
+			      // with a designed mismatch); when several tie (repetitive template) we
+			      // cannot tell which one was intended, so none is suppressed.
+			      const excluded = bestSites.length === 1 ? bestSites[0] : undefined;
+			      ownSites = scored.filter((entry) => entry !== excluded).map((entry) => entry.site);
+			    }
 			    if (ownSites.length > 0) {
 			      mispriming.push({
 			        primer: `${primer.target}/${primer.role}`,
@@ -8464,12 +8723,24 @@ window.__ModuleLoader__.load({
 			  if (atomCount > MAX_STRUCTURE_ATOMS) throw new MolbioInputError(`the file has ${atomCount} atoms; the panel reads at most ${MAX_STRUCTURE_ATOMS}`);
 			  const atoms = [];
 			  for (let offset = 0; offset < atomCount; offset++) {
-			    const lineText = lines[countsIndex + 1 + offset] ?? '';
-			    const x = Number(lineText.slice(0, 10));
-			    const y = Number(lineText.slice(10, 20));
-			    const z = Number(lineText.slice(20, 30));
-			    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+			    const lineText = lines[countsIndex + 1 + offset];
+			    if (lineText === undefined || lineText.trim() === '') {
+			      throw new MolbioInputError(`the SDF/MOL atom block ends after ${offset} of ${atomCount} declared atom(s)`);
+			    }
+			    const xField = lineText.slice(0, 10);
+			    const yField = lineText.slice(10, 20);
+			    const zField = lineText.slice(20, 30);
+			    // Number('') is 0: a blank/truncated coordinate must be an error, never an
+			    // atom invented at the origin.
+			    const x = xField.trim() === '' ? NaN : Number(xField);
+			    const y = yField.trim() === '' ? NaN : Number(yField);
+			    const z = zField.trim() === '' ? NaN : Number(zField);
+			    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+			      throw new MolbioInputError(`the SDF/MOL atom ${offset + 1} has missing or non-finite coordinates`);
+			    }
 			    const symbol = lineText.slice(31, 34).trim() || lineText.trim().split(/\s+/)[3] || 'C';
+			    // Every declared atom line is kept, so the file's 1-based atom serial maps
+			    // directly onto atoms[serial - 1] for the bond block below.
 			    atoms.push(atomRecord({
 			      serial: offset + 1,
 			      name: symbol,
@@ -8487,11 +8758,16 @@ window.__ModuleLoader__.load({
 			  const bonds = [];
 			  const bondStart = countsIndex + 1 + atomCount;
 			  for (let offset = 0; offset < bondCount; offset++) {
-			    const lineText = lines[bondStart + offset] ?? '';
+			    const lineText = lines[bondStart + offset];
+			    if (lineText === undefined || lineText.trim() === '') {
+			      throw new MolbioInputError(`the SDF/MOL bond block ends after ${offset} of ${bondCount} declared bond(s)`);
+			    }
 			    const from = Number.parseInt(lineText.slice(0, 3), 10) - 1;
 			    const to = Number.parseInt(lineText.slice(3, 6), 10) - 1;
 			    const order = Number.parseInt(lineText.slice(6, 9), 10);
-			    if (from < 0 || to < 0 || from >= atoms.length || to >= atoms.length) continue;
+			    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= atoms.length || to >= atoms.length) {
+			      throw new MolbioInputError(`the SDF/MOL bond ${offset + 1} references an invalid atom index`);
+			    }
 			    bonds.push({ a: from, b: to, order: Number.isInteger(order) && order > 0 ? order : 1 });
 			  }
 			  return {
@@ -8575,6 +8851,23 @@ window.__ModuleLoader__.load({
 			/** A single frame above this atom count is refused rather than freezing the tab. */
 			const MAX_RENDER_ATOMS = 12000;
 
+			/**
+			 * Upper bound on bonds in one frame. The parser already caps explicit bonds at
+			 * the same number; the renderer re-checks because bond inference can invent a
+			 * quadratic number of "bonds" from a degenerate (overlapping) coordinate set
+			 * that the atom cap alone does not catch.
+			 */
+			const MAX_STRUCTURE_BONDS = 40000;
+
+			/**
+			 * A heavy atom never has this many covalent neighbours in a real molecule;
+			 * hitting the limit means the coordinates are collapsed, not a hard case.
+			 */
+			const MAX_BONDS_PER_ATOM = 16;
+
+			/** Hard ceiling on pair distance tests, so even a bond-free dense layout ends. */
+			const MAX_BOND_SCAN_CHECKS = 4_000_000;
+
 			const VDW = { H: 1.20, C: 1.70, N: 1.55, O: 1.52, P: 1.80, S: 1.80, F: 1.47, CL: 1.75, BR: 1.85, I: 1.98, FE: 1.80, ZN: 1.39, MG: 1.73, CA: 1.95, NA: 2.27, K: 2.75 };
 			const COVALENT = { H: 0.31, C: 0.76, N: 0.71, O: 0.66, P: 1.07, S: 1.05, F: 0.57, CL: 1.02, BR: 1.20, I: 1.39, FE: 1.24, ZN: 1.22, MG: 1.41, CA: 1.76, NA: 1.66, K: 2.03 };
 			const BG = [247, 249, 251];
@@ -8618,12 +8911,16 @@ window.__ModuleLoader__.load({
 			 * bonded neighbour in the common C-C/N-C/O-C cases.
 			 * @param {Array} atoms
 			 * @returns {Array<[number, number]>} index pairs into `atoms`.
+			 * @throws {MolbioInputError} when the coordinates are too dense to bond
+			 *   (too many bonds per atom, too many bonds overall, or too many pairs scanned).
 			 */
 			function inferStructureBonds(atoms) {
 			  const bonds = [];
 			  if (!Array.isArray(atoms) || atoms.length < 2 || atoms.length > MAX_RENDER_ATOMS) return bonds;
 			  const cell = 2.4;
 			  const grid = gridIndex(atoms, cell);
+			  const degree = new Uint16Array(atoms.length);
+			  let checks = 0;
 			  for (let i = 0; i < atoms.length; i++) {
 			    const a = atoms[i];
 			    if (a.element === 'H') continue;
@@ -8639,9 +8936,23 @@ window.__ModuleLoader__.load({
 			            if (j <= i) continue;
 			            const b = atoms[j];
 			            if (b.element === 'H') continue;
+			            // Check the work budget before the expensive distance test so a
+			            // collapsed coordinate cloud cannot keep the page busy scanning.
+			            if (++checks > MAX_BOND_SCAN_CHECKS) {
+			              throw new MolbioInputError(`the structure is too dense to infer bonds: more than ${MAX_BOND_SCAN_CHECKS} candidate atom pairs were scanned; the preview refuses structures whose atoms overlap`);
+			            }
 			            const distance = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 			            const limit = (COVALENT[a.element] ?? 0.8) + (COVALENT[b.element] ?? 0.8) + 0.45;
-			            if (distance > 0.35 && distance <= limit) bonds.push([i, j]);
+			            if (!(distance > 0.35 && distance <= limit)) continue;
+			            if (degree[i] >= MAX_BONDS_PER_ATOM || degree[j] >= MAX_BONDS_PER_ATOM) {
+			              throw new MolbioInputError(`the structure is too dense to draw: an atom would have more than ${MAX_BONDS_PER_ATOM} covalent neighbours; the preview refuses structures whose atoms overlap`);
+			            }
+			            if (bonds.length >= MAX_STRUCTURE_BONDS) {
+			              throw new MolbioInputError(`the structure has more than ${MAX_STRUCTURE_BONDS} covalent bonds; the preview refuses structures that dense (draw it as space-filling or use a smaller model)`);
+			            }
+			            bonds.push([i, j]);
+			            degree[i]++;
+			            degree[j]++;
 			          }
 			        }
 			      }
@@ -8677,6 +8988,9 @@ window.__ModuleLoader__.load({
 			    const key = a < b ? `${a}:${b}` : `${b}:${a}`;
 			    if (seen.has(key)) continue;
 			    seen.add(key);
+			    if (bonds.length >= MAX_STRUCTURE_BONDS) {
+			      throw new MolbioInputError(`the structure declares more than ${MAX_STRUCTURE_BONDS} bonds; the preview refuses structures that dense`);
+			    }
 			    bonds.push([a, b]);
 			  }
 			  return bonds;
@@ -8695,6 +9009,9 @@ window.__ModuleLoader__.load({
 			    const key = a < b ? `${a}:${b}` : `${b}:${a}`;
 			    if (seen.has(key)) continue;
 			    seen.add(key);
+			    if (merged.length >= MAX_STRUCTURE_BONDS) {
+			      throw new MolbioInputError(`the structure has more than ${MAX_STRUCTURE_BONDS} bonds after adding the file's explicit bonds; the preview refuses structures that dense`);
+			    }
 			    merged.push([a, b]);
 			  }
 			  return merged;
@@ -8919,6 +9236,7 @@ window.__ModuleLoader__.load({
 			exports.STRUCTURE_ELEMENT_COLORS = STRUCTURE_ELEMENT_COLORS;
 			exports.DEFAULT_STRUCTURE_VIEW = DEFAULT_STRUCTURE_VIEW;
 			exports.MAX_RENDER_ATOMS = MAX_RENDER_ATOMS;
+			exports.MAX_STRUCTURE_BONDS = MAX_STRUCTURE_BONDS;
 			exports.inferStructureBonds = inferStructureBonds;
 			exports.renderStructureImage = renderStructureImage;
 			return exports;
@@ -9363,8 +9681,12 @@ window.__ModuleLoader__.load({
 
 			/** Join a workspace-relative directory and a child name into a workspace path. */
 			function childPath(parent, name) {
-			  const base = String(parent ?? '').replace(/[\\/]+$/, '');
-			  return base === '' ? String(name) : `${base}/${String(name)}`;
+			  const raw = String(parent ?? '');
+			  const base = raw.replace(/[\\/]+$/, '');
+			  if (base !== '') return `${base}/${String(name)}`;
+			  // A POSIX root '/' must stay absolute ('/a.dna'), not collapse to the
+			  // relative 'a.dna' that the host's workspace authorization rejects.
+			  return raw.startsWith('/') ? `/${String(name)}` : String(name);
 			}
 
 			/**
@@ -9505,9 +9827,20 @@ window.__ModuleLoader__.load({
 			 * panel shows exactly what `molbio_msa_align` would produce for the same input.
 			 *
 			 * @param {Uint8Array} bytes raw FASTA content.
+			 * @param {string} [name] file name used in the too-large message.
 			 * @returns {{ids: string[], rows: string[], single: boolean}}
 			 */
-			function parseAlignmentFile(bytes) {
+			function parseAlignmentFile(bytes, name = 'the FASTA file') {
+			  if (!(bytes instanceof Uint8Array)) throw new MolbioInputError('file content must be a Uint8Array');
+			  // The same browser-only cap as parsePlasmidFile/parseStructureFile: a
+			  // 15 MB protein FASTA used to be accepted and handed whole to a <pre>,
+			  // which blocks the UI thread while decoding and laying out millions of
+			  // characters. Refuse it before parsing with a readable message instead.
+			  if (bytes.length > MAX_PANEL_FILE_BYTES) {
+			    throw new MolbioInputError(
+			      `${name} is ${(bytes.length / 1024 / 1024).toFixed(1)} MB; the panel opens alignment files up to ${MAX_PANEL_FILE_BYTES / 1024 / 1024} MB`,
+			    );
+			  }
 			  const text = new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, '');
 			  const ids = [];
 			  const rows = [];
@@ -9660,8 +9993,20 @@ window.__ModuleLoader__.load({
 
 			/** A one-line summary of a map card, for the card header and for tests. */
 			function mapCardSummary(view) {
-			  const parts = [view.name, `${view.length} bp`, view.circular ? 'circular' : 'linear', `${view.featureCount} feature(s)`];
-			  if (view.enzymeCount > 0) parts.push(`${view.enzymeCount} cut mark(s)`);
+			  const safe = view !== null && typeof view === 'object' ? view : {};
+			  const name = typeof safe.name === 'string' && safe.name !== '' ? safe.name : '';
+			  const length = Number.isInteger(safe.length) ? safe.length : null;
+			  // A notice for an absent/foreign/failed result carries no map fields to
+			  // describe: say what the card is instead of printing "undefined · undefined
+			  // bp" above an empty body (a running or failed call reaches this path).
+			  if (name === '' && length === null) return 'Plasmid map';
+			  const parts = [
+			    name === '' ? 'Plasmid map' : name,
+			    `${length ?? 0} bp`,
+			    safe.circular !== false ? 'circular' : 'linear',
+			    `${Number.isInteger(safe.featureCount) ? safe.featureCount : 0} feature(s)`,
+			  ];
+			  if (Number.isInteger(safe.enzymeCount) && safe.enzymeCount > 0) parts.push(`${safe.enzymeCount} cut mark(s)`);
 			  return parts.join(' · ');
 			}
 
@@ -9710,15 +10055,29 @@ window.__ModuleLoader__.load({
 			 *   csvPath: string, mapPath: string, guides: Array}}
 			 */
 			function figureCardView(meta) {
+			  // Every branch returns the same shape, including the early notices: the
+			  // component reads `view.guides` and friends unconditionally, and a block
+			  // whose meta is absent (a call still running, an older log entry, another
+			  // tool's result) must degrade to an empty drawable view, never a TypeError
+			  // that would make the keyed toolview unsubscribe.
+			  const empty = {
+			    figure: '',
+			    summary: '',
+			    svgPath: '',
+			    csvPath: '',
+			    mapPath: '',
+			    guides: [],
+			    svg: '',
+			  };
 			  if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) {
-			    return { kind: 'notice', message: 'No figure data was attached to this call.' };
+			    return { kind: 'notice', message: 'No figure data was attached to this call.', ...empty };
 			  }
 			  if (meta.kind !== FIGURE_CARD_KIND) {
-			    return { kind: 'notice', message: 'This call carries no figure.' };
+			    return { kind: 'notice', message: 'This call carries no figure.', ...empty };
 			  }
 			  const figure = meta.figure === 'grna' ? 'grna' : meta.figure === 'logo' ? 'logo' : '';
 			  if (figure === '') {
-			    return { kind: 'notice', message: 'This call carries an unknown figure type.' };
+			    return { kind: 'notice', message: 'This call carries an unknown figure type.', ...empty };
 			  }
 			  const base = {
 			    figure,
@@ -9744,10 +10103,14 @@ window.__ModuleLoader__.load({
 			  return { kind: 'figure', ...base, svg: meta.svg };
 			}
 
-			/** The header line for a figure card, with a stable fallback. */
+			/** The header line for a figure card, with a stable fallback for notices. */
 			function figureCardSummary(view) {
-			  if (view.summary !== '') return view.summary;
-			  return view.figure === 'logo' ? 'Sequence logo' : 'gRNA design';
+			  if (view !== null && typeof view === 'object') {
+			    if (typeof view.summary === 'string' && view.summary !== '') return view.summary;
+			    if (view.figure === 'logo') return 'Sequence logo';
+			    if (view.figure === 'grna') return 'gRNA design';
+			  }
+			  return 'Figure';
 			}
 
 			// ── literature library (papers.json) ────────────────────────────────────────
@@ -9911,7 +10274,11 @@ window.__ModuleLoader__.load({
 			  if (subject === null || typeof subject !== 'object') return false;
 			  if (subject.kind !== 'bundle' && subject.kind !== 'row') return false;
 			  const pkg = subject.pkg;
-			  return pkg !== null && typeof pkg === 'object' && pkg.name === 'dsh-molbio-tools';
+			  // Both published packages carry this panel: the plugin package (tools +
+			  // panel) and the panel-only package. Hardcoding the first name hid the key
+			  // section on the second package's detail page.
+			  return pkg !== null && typeof pkg === 'object'
+			    && (pkg.name === 'dsh-molbio-tools' || pkg.name === 'dsh-molbio-panel');
 			}
 
 			/**
@@ -10151,7 +10518,12 @@ window.__ModuleLoader__.load({
 			  const [entries, setEntries] = useState([]);
 			  const [selected, setSelected] = useState(null);
 			  const [record, setRecord] = useState(null);
-			  const [status, setStatus] = useState({ kind: 'loading' });
+			  // The selected file's read/parse status and the directory listing's status
+			  // are separate: Refresh re-runs BOTH effects, and a listing that resolved
+			  // after a failed read used to set the shared status back to 'ready', wiping
+			  // the file error from the pane.
+			  const [status, setStatus] = useState({ kind: 'idle' });
+			  const [listing, setListing] = useState({ kind: 'loading' });
 			  const [directory, setDirectory] = useState('');
 			  const [filter, setFilter] = useState('');
 			  const [refresh, setRefresh] = useState(0);
@@ -10175,6 +10547,7 @@ window.__ModuleLoader__.load({
 			    setFilter('');
 			    setSelected(null);
 			    setRecord(null);
+			    setStatus({ kind: 'idle' });
 			  }, [root, hostId]);
 
 			  // Directory listing, re-read for the current folder, on Refresh, and when the
@@ -10185,25 +10558,29 @@ window.__ModuleLoader__.load({
 			      setEntries([]);
 			      setSelected(null);
 			      setRecord(null);
-			      setStatus({ kind: 'ready' });
+			      setListing({ kind: 'ready' });
+			      setStatus({ kind: 'idle' });
 			      return () => controller.abort();
 			    }
-			    setStatus({ kind: 'loading' });
+			    setListing({ kind: 'loading' });
 			    listDirectory(remote, sessionId, workspaceLocationOf(currentDirectory, hostId), controller.signal)
 			      .then((rows) => {
 			        if (controller.signal.aborted) return;
 			        setEntries(rows);
-			        setStatus({ kind: 'ready' });
+			        setListing({ kind: 'ready' });
 			      })
 			      .catch((error) => {
-			        if (!controller.signal.aborted) setStatus({ kind: 'error', message: String(error?.message ?? error) });
+			        if (!controller.signal.aborted) setListing({ kind: 'error', message: String(error?.message ?? error) });
 			      });
 			    return () => controller.abort();
 			  }, [currentDirectory, hostId, remote, sessionId, refresh]);
 
 			  // The selected file, parsed with the plugin's own parsers.
 			  useEffect(() => {
-			    if (selected === null || currentDirectory === undefined) return undefined;
+			    if (selected === null || currentDirectory === undefined) {
+			      setStatus((current) => (current.kind === 'idle' ? current : { kind: 'idle' }));
+			      return undefined;
+			    }
 			    const controller = new AbortController();
 			    setStatus({ kind: 'loading' });
 			    readBytes(remote, sessionId, workspaceLocationOf(childPath(currentDirectory, selected.name), hostId), controller.signal)
@@ -10213,7 +10590,7 @@ window.__ModuleLoader__.load({
 			        const parsed = kind === 'plasmid'
 			          ? { kind, ...parsePlasmidFile(selected.name, bytes) }
 			          : kind === 'alignment'
-			            ? { kind, ...parseAlignmentFile(bytes) }
+			            ? { kind, ...parseAlignmentFile(bytes, selected.name) }
 			            : { kind, ...parseStructureFile(selected.name, bytes) };
 			        setRecord(parsed);
 			        // A new structure starts from the same deterministic camera; the
@@ -10436,10 +10813,12 @@ window.__ModuleLoader__.load({
 
 			  const body = [];
 			  if (status.kind === 'error') body.push(h('div', { key: 'err', style: styles.error }, status.message));
+			  if (listing.kind === 'error') body.push(h('div', { key: 'listerr', style: styles.error }, listing.message));
 			  if (status.kind === 'loading') body.push(h('div', { key: 'load', style: styles.muted }, 'Reading…'));
-			  if (status.kind === 'ready' && root === undefined) {
+			  else if (listing.kind === 'loading' && record === null) body.push(h('div', { key: 'list', style: styles.muted }, 'Listing…'));
+			  if (listing.kind === 'ready' && root === undefined) {
 			    body.push(h('div', { key: 'noworkspace', style: styles.muted }, 'No workspace directory is available for this session.'));
-			  } else if (status.kind === 'ready' && record === null) {
+			  } else if (listing.kind === 'ready' && record === null && status.kind !== 'error' && status.kind !== 'loading') {
 			    body.push(h('div', { key: 'hint', style: styles.muted }, 'Pick a file to draw it here.'));
 			  }
 			  if (status.kind === 'ready' && record !== null && record.kind === 'plasmid') {
@@ -10609,6 +10988,12 @@ window.__ModuleLoader__.load({
 			    ? mapCardSummary(view)
 			    : 'Drawing the map…';
 			  const content = [h('div', { key: 'head', style: styles.cardHead }, head)];
+			  if (!settled) {
+			    // A running call has no result meta yet: show the progress state, not the
+			    // "no map data" notice that is meant for a settled block with nothing.
+			    content.push(h('div', { key: 'note', style: styles.cardNote }, 'The map will appear here when the call finishes.'));
+			    return h('div', { style: styles.card }, ...content);
+			  }
 			  if (view.kind === 'map') {
 			    // The host stays mounted whatever happens, so the ref is still valid when
 			    // the markup changes; the notice sits above the (empty) drawing area.
@@ -10662,15 +11047,24 @@ window.__ModuleLoader__.load({
 			  }, [svg]);
 
 			  const content = [h('div', { key: 'head', style: styles.cardHead }, settled ? figureCardSummary(view) : 'Drawing the figure…')];
+			  if (!settled) {
+			    // A running call has no result meta yet: show the progress state, not the
+			    // "no figure data" notice that is meant for a settled block with nothing.
+			    content.push(h('div', { key: 'note', style: styles.cardNote }, 'The figure will appear here when the call finishes.'));
+			    return h('div', { style: styles.card }, ...content);
+			  }
 			  if (view.kind === 'figure') {
 			    if (drawError !== null) content.push(h('div', { key: 'drawerr', style: styles.cardNote }, drawError));
 			    content.push(h('div', { key: 'svg', ref: host, style: styles.cardSvg }));
 			  } else {
 			    content.push(h('div', { key: 'note', style: styles.cardNote }, view.message));
 			  }
-			  if (view.guides.length > 0) {
+			  // Defensive: figureCardView always returns an array, but a view from an
+			  // older artifact or a future projection must not throw inside the transcript.
+			  const guides = Array.isArray(view.guides) ? view.guides : [];
+			  if (guides.length > 0) {
 			    const head = ['#', 'Guide', 'PAM', 'Position', 'Score', 'Off-targets'];
-			    const rows = view.guides.map((guide) => h('tr', { key: guide.rank },
+			    const rows = guides.map((guide) => h('tr', { key: guide.rank },
 			      h('td', { style: styles.td }, String(guide.rank)),
 			      h('td', { style: styles.td }, guide.sequence),
 			      h('td', { style: styles.td }, guide.pam === '' ? '—' : guide.pam),
@@ -11109,6 +11503,35 @@ window.__ModuleLoader__.load({
 			const inject = ['slots', 'sidebarRightTabs', 'remote', 'remote:workspaceFiles'];
 
 			/**
+			 * Whether a sidebarRightTabs registry already carries this panel's types.
+			 *
+			 * The same browser half ships in two npm packages (`dsh-molbio-tools` and
+			 * `dsh-molbio-panel`). SidebarRightTabRegistry throws on a duplicate tab id
+			 * or kind, so with both installed the second `apply()` would throw — a
+			 * failed loader entry that the Web client reports as `Failed to load
+			 * plugins`. The real registry exposes `get(kind)` and `entries()`; either
+			 * one naming our kinds/ids means the other copy already registered them.
+			 * A registry that offers no introspection (the lightweight test stubs) is
+			 * treated as empty so registration proceeds as before.
+			 */
+			function tabTypesAlreadyRegistered(registry) {
+			  if (registry === null || typeof registry !== 'object') return false;
+			  try {
+			    if (typeof registry.get === 'function') {
+			      if (registry.get(PANEL_KIND) !== undefined || registry.get(PAPERS_KIND) !== undefined) return true;
+			    }
+			    if (typeof registry.entries === 'function') {
+			      const entries = registry.entries();
+			      if (Array.isArray(entries) && entries.some((entry) => entry !== null && typeof entry === 'object'
+			        && (entry.id === PANEL_ID || entry.id === PAPERS_ID || entry.kind === PANEL_KIND || entry.kind === PAPERS_KIND))) return true;
+			    }
+			  } catch {
+			    // An exotic registry that refuses introspection: fall through to register.
+			  }
+			  return false;
+			}
+
+			/**
 			 * Claim seats through `ctx.slots.inject`, never a bare `ctx.slots.register` —
 			 * the shape every shipped package uses (see ui-sidebar-documentpreview, which
 			 * wraps this exact effect/inject/register triple).
@@ -11134,11 +11557,18 @@ window.__ModuleLoader__.load({
 			 */
 			function apply(ctx) {
 			  const remote = ctx.remote;
+			  // Both published packages carry this browser half. A duplicate tab id or
+			  // kind is a hard error in the registry, so the later copy becomes a no-op:
+			  // one set of tabs, owned by whichever artifact applied first. Without this
+			  // guard the second apply threw and the loader showed "Failed to load
+			  // plugins" for a profile that merely installed both packages.
+			  if (tabTypesAlreadyRegistered(ctx.sidebarRightTabs)) return;
 			  ctx.effect(() => ctx.sidebarRightTabs.register({
 			    id: PANEL_ID,
 			    kind: PANEL_KIND,
 			    title: panelTitle,
 			    guide: [{
+			      id: 'molbio-panel',
 			      order: 40,
 			      title: () => 'Molbio',
 			      description: () => 'Draw a plasmid map or a sequence logo from workspace files',
@@ -11163,6 +11593,7 @@ window.__ModuleLoader__.load({
 			    kind: PAPERS_KIND,
 			    title: papersTitle,
 			    guide: [{
+			      id: 'molbio-papers',
 			      order: 41,
 			      title: () => 'Papers',
 			      description: () => 'Read the workspace papers.json library',
@@ -11238,8 +11669,8 @@ window.__ModuleLoader__.load({
 			return exports;
 		};
 		const __entry = __molbio_require("build/client-entry.mjs");
-		exports.apply = __entry.apply;
-		exports.inject = __entry.inject;
+			exports.apply = __entry.apply;
+			exports.inject = __entry.inject;
 		return module.exports;
 	}
 });

@@ -1,7 +1,7 @@
 // dsh-molbio-tools/tools/primers.mjs — primer and probe design.
 
 import { designPrimers, designIntronPrimers } from '../design.mjs';
-import { normalizeSequence, primerTm, baseCounts, selfComplementarity, hairpinThermo, findRuns, findRepeats, findHairpins, selfAnyScore, selfEndScore, endStability5, endGcCount5, dimerPotential, dimerThermo, MolbioInputError } from '../lib.mjs';
+import { normalizeSequence, primerTm, baseCounts, selfComplementarity, hairpinThermo, findRuns, findRepeats, findHairpins, selfAnyScore, selfEndScore, endStability5, endGcCount5, dimerPotential, dimerThermo, MolbioInputError, MAX_PRIMER_LENGTH } from '../lib.mjs';
 import { checkMultiplex } from '../multiplex.mjs';
 import { workspaceFilePath, writeWorkspaceFile } from '../papers.mjs';
 import { PROBE_CHEMISTRY, resolveProbeOptions, designTaqmanProbes, taqmanOrderRows, taqmanOrderCsv } from '../taqman.mjs';
@@ -137,6 +137,14 @@ function primerReport(seq) {
   };
 }
 
+/** Refuse primers past the length the structure scorer is offered for. */
+function limitPrimerLength(seq, label) {
+  if (seq.length > MAX_PRIMER_LENGTH) {
+    throw new MolbioInputError(`${label} is ${seq.length} bases; the limit is ${MAX_PRIMER_LENGTH} bases (self-complementarity and hairpin scoring is not a genome-scale model)`);
+  }
+  return seq;
+}
+
 const duplexThermoTool = define({
   name: 'molbio_duplex_thermo',
   description: 'Full nearest-neighbour thermodynamics of ONE DNA duplex: enthalpy (ΔH), entropy (ΔS, raw and salt-corrected), ΔG at 37 °C, and Tm, using the SAME SantaLucia (1998) parameters and von Ahsen (2001) salt/magnesium model as molbio_primer_tm and molbio_primer_check. Also reports the 3\'-end stability and the structure checks the primer tools score: hairpin stems (3-8 bp stems, 3-10 nt loops) and self-dimer / hetero-dimer melting temperatures. A partner may be supplied only when it is the exact reverse complement of sequence; mismatched duplexes have separate published parameter sets this tool does not carry, so they are REFUSED (with the mismatching positions named) rather than estimated. All values are design estimates, not measurements.',
@@ -249,7 +257,7 @@ const duplexThermoTool = define({
 
 const primerCheckTool = define({
   name: 'molbio_primer_check',
-  description: 'Screen one primer (or a primer pair) for PCR design red flags: mononucleotide runs, short tandem repeats, self-complementarity (3\' end weighted), hairpins, and — for a pair — dimer potential via complementary alignment of the two primers. v12 adds Primer3-style thermodynamic metrics: self_any_score/self_end_score (alignment scores, thresholds 8.0/3.0), hairpin_tm (°C, threshold 47), end stability/end GC of the last five 3\' bases, and for pairs dimer_tm/dimer_end_tm (°C, thresholds 47). Interpret scores relatively: higher 3\'-weighted scores are riskier.',
+  description: 'Screen one primer (or a primer pair) for PCR design red flags: mononucleotide runs, short tandem repeats, self-complementarity (3\' end weighted), hairpins, and — for a pair — dimer potential via complementary alignment of the two primers. v12 adds Primer3-style thermodynamic metrics: self_any_score/self_end_score (alignment scores, thresholds 8.0/3.0), hairpin_tm (°C, threshold 47), end stability/end GC of the last five 3\' bases, and for pairs dimer_tm/dimer_end_tm (°C, thresholds 47). Interpret scores relatively: higher 3\'-weighted scores are riskier. Each primer is limited to 200 bases; longer input is refused before scoring.',
   parameters: {
     type: 'object',
     required: ['primer1'],
@@ -298,10 +306,10 @@ const primerCheckTool = define({
     return lines.join('\n');
   },
   execute(args) {
-    const p1 = normalizeSequence(args.primer1, 'primer1');
+    const p1 = limitPrimerLength(normalizeSequence(args.primer1, 'primer1'), 'primer1');
     const out = { primer1: primerReport(p1) };
     if (args.primer2 !== undefined && args.primer2 !== null) {
-      const p2 = normalizeSequence(args.primer2, 'primer2');
+      const p2 = limitPrimerLength(normalizeSequence(args.primer2, 'primer2'), 'primer2');
       out.primer2 = primerReport(p2);
       const d = dimerPotential(p1, p2);
       const dt = dimerThermo(p1, p2, 200e-9);
@@ -794,21 +802,21 @@ const MULTIPLEX_PRIMER_IN_SCHEMA = {
 
 const multiplexTool = define({
   name: 'molbio_multiplex_check',
-  description: 'Check whether several primer pairs can share one multiplex tube — one call answers the whole panel: every primer-primer interaction with the most stable (any) and 3\'-anchored duplex Tm (flagged above dimer_tm_threshold), unintended 3\'-tail annealing in the primer\'s own template and in the other targets\' templates, amplicon sizes too close to resolve on a gel, plus concrete redesign advice. Design the pairs first (molbio_design_primers) and pass them all in `targets`; do not pre-screen the panel pair-by-pair with align, primer_tm, primer_check or pcr_simulate — that recomputes what this call reports. Every Tm comes from the primer designer\'s NN model and is a risk estimate, not a prediction of the multiplex result.',
+  description: 'Check whether several primer pairs can share one multiplex tube — one call answers the whole panel: every primer-primer interaction with the most stable (any) and 3\'-anchored duplex Tm (flagged above dimer_tm_threshold), unintended 3\'-tail annealing in the primer\'s own template and in the other targets\' templates, amplicon sizes too close to resolve on a gel, plus concrete redesign advice. Design the pairs first (molbio_design_primers) and pass them all in `targets`; do not pre-screen the panel pair-by-pair with align, primer_tm, primer_check or pcr_simulate — that recomputes what this call reports. Every Tm comes from the primer designer\'s NN model and is a risk estimate, not a prediction of the multiplex result. Each primer is limited to 200 bases; longer input is refused before scoring.',
   parameters: {
     type: 'object',
     required: ['targets'],
     properties: {
       targets: { type: 'array', items: MULTIPLEX_PRIMER_IN_SCHEMA, description: 'One entry per amplicon: template sequence + the primer pair (and optional amplicon coordinates).' },
-      dimer_tm_threshold: { type: 'number', description: 'Duplex Tm above which a primer-primer interaction is a conflict, °C (default 47, the Primer3 default).' },
-      min_size_separation_bp: { type: 'integer', description: 'Amplicon size difference below which two bands are called indistinguishable (default 20).' },
-      warn_size_separation_bp: { type: 'integer', description: 'Amplicon size difference below which two bands are called close (default 40).' },
-      mispriming_3prime_bases: { type: 'integer', description: 'Length of the 3\' tail checked for unintended annealing (6-10, default 8).' },
-      mispriming_max_mismatches: { type: 'integer', description: 'Mismatches tolerated for an own-template annealing site to count (0-2, default 1). Cross-template hits always require a perfect tail.' },
-      annealing_offset_c: { type: 'number', description: 'Recommendation offset below the lowest primer Tm, °C (0-15, default 3).' },
-      annealing_window_c: { type: 'number', description: 'Half-width of the recommended annealing range, °C (0-5, default 1).' },
-      tm_spread_warn_c: { type: 'number', description: 'Primer-Tm spread above which one annealing temperature is called a compromise (°C, default 5).' },
-      primer_concentration_nm: { type: 'number', description: 'Starting primer concentration for the plan, nM (20-1000, default 200).' },
+      dimer_tm_threshold: { type: 'number', minimum: 0, description: 'Duplex Tm above which a primer-primer interaction is a conflict, °C (greater than 0, default 47, the Primer3 default).' },
+      min_size_separation_bp: { type: 'integer', minimum: 0, description: 'Amplicon size difference below which two bands are called indistinguishable (default 20).' },
+      warn_size_separation_bp: { type: 'integer', minimum: 0, description: 'Amplicon size difference below which two bands are called close (default 40; must be at least min_size_separation_bp).' },
+      mispriming_3prime_bases: { type: 'integer', minimum: 6, maximum: 10, description: 'Length of the 3\' tail checked for unintended annealing (6-10, default 8).' },
+      mispriming_max_mismatches: { type: 'integer', minimum: 0, maximum: 2, description: 'Mismatches tolerated for an own-template annealing site to count (0-2, default 1). Cross-template hits always require a perfect tail.' },
+      annealing_offset_c: { type: 'number', minimum: 0, maximum: 15, description: 'Recommendation offset below the lowest primer Tm, °C (0-15, default 3).' },
+      annealing_window_c: { type: 'number', minimum: 0, maximum: 5, description: 'Half-width of the recommended annealing range, °C (0-5, default 1).' },
+      tm_spread_warn_c: { type: 'number', minimum: 0, maximum: 20, description: 'Primer-Tm spread above which one annealing temperature is called a compromise (°C, default 5).' },
+      primer_concentration_nm: { type: 'number', minimum: 20, maximum: 1000, description: 'Starting primer concentration for the plan, nM (20-1000, default 200).' },
     },
   },
   outputSchema: {
@@ -1080,7 +1088,7 @@ const INTRON_PRIMER_SCHEMA = {
 
 const intronPrimersTool = (ctx) => define({
   name: 'molbio_design_intron_primers',
-  description: 'Design qPCR primer pairs where ONE primer spans an exon-exon junction (>= min_junction_bases on each side) so genomic DNA cannot be amplified. In the returned pair the junction is carried by the REVERSE primer (the assay sits 5\' of the junction): the forward primer is upstream inside a single exon, and the reverse sequence is the molecule to order (the reverse complement of its spliced site), so F is upstream of R and the pair amplifies as printed. Provide the genomic sequence and the exon spans (1-based, inclusive). min_genomic_span enforces a minimal genomic distance between the primers (making gDNA amplification impossible or easily detectable). Coordinates come back both on the spliced transcript and on the genomic sequence. v12: Primer3-style structural filters (self-complementarity alignment scores, hairpin/dimer folding Tm at 47 °C defaults, end stability/end GC, GC clamp levels); pass max_mismatches > 0 to allow mismatched primers (never on the 3\'-terminal base) with spliced+genomic mismatch reports; pass check_mispriming: true to reject/penalize non-specific 3\'-tail annealing on the transcript. The design, the structural filters and the optional mismatch/mispriming screens all run inside this one call; primer_check and pcr_simulate afterwards only recompute the same pair.',
+  description: 'Design qPCR primer pairs where ONE primer spans an exon-exon junction (>= min_junction_bases on each side) so genomic DNA cannot be amplified. In the returned pair the junction is carried by the REVERSE primer (the assay sits 5\' of the junction): the forward primer is upstream inside a single exon, and the reverse sequence is the molecule to order (the reverse complement of its spliced site), so F is upstream of R and the pair amplifies as printed. Provide the genomic sequence and the exon spans (1-based, inclusive). min_genomic_span enforces a minimal genomic distance between the primers (making gDNA amplification impossible or easily detectable). Coordinates come back both on the spliced transcript and on the genomic sequence. v12: Primer3-style structural filters (self-complementarity alignment scores, hairpin/dimer folding Tm at 47 °C defaults, end stability/end GC, GC clamp levels); pass max_mismatches > 0 to allow mismatched primers (never on the 3\'-terminal base) with spliced+genomic mismatch reports; pass check_mispriming: true to reject/penalize non-specific 3\'-tail annealing on the transcript. Spliced exon sequence is limited to 5000 bp.',
   parameters: {
     type: 'object',
     required: ['exons'],

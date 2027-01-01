@@ -354,12 +354,24 @@ function parseSdf(text, name = 'structure') {
   if (atomCount > MAX_STRUCTURE_ATOMS) throw new MolbioInputError(`the file has ${atomCount} atoms; the panel reads at most ${MAX_STRUCTURE_ATOMS}`);
   const atoms = [];
   for (let offset = 0; offset < atomCount; offset++) {
-    const lineText = lines[countsIndex + 1 + offset] ?? '';
-    const x = Number(lineText.slice(0, 10));
-    const y = Number(lineText.slice(10, 20));
-    const z = Number(lineText.slice(20, 30));
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+    const lineText = lines[countsIndex + 1 + offset];
+    if (lineText === undefined || lineText.trim() === '') {
+      throw new MolbioInputError(`the SDF/MOL atom block ends after ${offset} of ${atomCount} declared atom(s)`);
+    }
+    const xField = lineText.slice(0, 10);
+    const yField = lineText.slice(10, 20);
+    const zField = lineText.slice(20, 30);
+    // Number('') is 0: a blank/truncated coordinate must be an error, never an
+    // atom invented at the origin.
+    const x = xField.trim() === '' ? NaN : Number(xField);
+    const y = yField.trim() === '' ? NaN : Number(yField);
+    const z = zField.trim() === '' ? NaN : Number(zField);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+      throw new MolbioInputError(`the SDF/MOL atom ${offset + 1} has missing or non-finite coordinates`);
+    }
     const symbol = lineText.slice(31, 34).trim() || lineText.trim().split(/\s+/)[3] || 'C';
+    // Every declared atom line is kept, so the file's 1-based atom serial maps
+    // directly onto atoms[serial - 1] for the bond block below.
     atoms.push(atomRecord({
       serial: offset + 1,
       name: symbol,
@@ -377,11 +389,16 @@ function parseSdf(text, name = 'structure') {
   const bonds = [];
   const bondStart = countsIndex + 1 + atomCount;
   for (let offset = 0; offset < bondCount; offset++) {
-    const lineText = lines[bondStart + offset] ?? '';
+    const lineText = lines[bondStart + offset];
+    if (lineText === undefined || lineText.trim() === '') {
+      throw new MolbioInputError(`the SDF/MOL bond block ends after ${offset} of ${bondCount} declared bond(s)`);
+    }
     const from = Number.parseInt(lineText.slice(0, 3), 10) - 1;
     const to = Number.parseInt(lineText.slice(3, 6), 10) - 1;
     const order = Number.parseInt(lineText.slice(6, 9), 10);
-    if (from < 0 || to < 0 || from >= atoms.length || to >= atoms.length) continue;
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= atoms.length || to >= atoms.length) {
+      throw new MolbioInputError(`the SDF/MOL bond ${offset + 1} references an invalid atom index`);
+    }
     bonds.push({ a: from, b: to, order: Number.isInteger(order) && order > 0 ? order : 1 });
   }
   return {

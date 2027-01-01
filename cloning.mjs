@@ -27,6 +27,39 @@ import {
 
 const PCR_TM_OPTS = { naMm: 50, mgMm: 1.5, dntpMm: 0.8, primerNm: 200 };
 
+/** Upper bounds for user-supplied lengths that become part of a primer. */
+const GIBSON_OVERHANG_MAX = 100;
+const EXTRA_BASES_MAX = 100;
+
+/** Smallest numeric entry; an empty input is a caller bug reported as an input error. */
+function minOf(values) {
+  let best = Infinity;
+  for (const value of values) if (value < best) best = value;
+  if (best === Infinity) throw new MolbioInputError('expected at least one value');
+  return best;
+}
+
+/** Largest numeric entry; an empty input is a caller bug reported as an input error. */
+function maxOf(values) {
+  let best = -Infinity;
+  for (const value of values) if (value > best) best = value;
+  if (best === -Infinity) throw new MolbioInputError('expected at least one value');
+  return best;
+}
+
+/** Validate the 1-based replaced region and the Gibson homology-arm length. */
+function validateGibsonParams(vectorSeq, region, overhang) {
+  if (!Number.isInteger(overhang) || overhang < 1 || overhang > GIBSON_OVERHANG_MAX) {
+    throw new MolbioInputError(`overhang must be an integer between 1 and ${GIBSON_OVERHANG_MAX}`);
+  }
+  if (typeof vectorSeq !== 'string') throw new MolbioInputError('gibson mode needs the vector sequence and the region being replaced');
+  const length = vectorSeq.length;
+  if (region === undefined || region === null || !Number.isInteger(region.start) || !Number.isInteger(region.end)
+    || region.start < 1 || region.start > region.end || region.end > length) {
+    throw new MolbioInputError(`region ${region?.start}-${region?.end} must satisfy 1 <= region_start <= region_end <= vector length (${length})`);
+  }
+}
+
 
 /** Recommended 5' protection bases (published recommendations; approximate). */
 const PROTECTION_BASES = {
@@ -206,8 +239,8 @@ function simulateRestrictionClone(vectorSeq, vectorFeatures, insert, enzymes, ci
     if (insertCutOffsets.length > 2) {
       notes.push(`${name} also cuts INSIDE the insert ${insertCutOffsets.length - 2} time(s); those internal sites are cut and re-ligated, so the sequence is preserved`);
     }
-    const i1 = Math.min(...insertCutOffsets);
-    const i2 = Math.max(...insertCutOffsets);
+    const i1 = minOf(insertCutOffsets);
+    const i2 = maxOf(insertCutOffsets);
     const flank5 = i1;
     const flank3 = Math.max(0, workingInsert.length - i2);
     if (flank5 > 0 || flank3 > 0) notes.push(`insert flanks outside the ${name} fragment are lost: 5' ${flank5} bp, 3' ${flank3} bp`);
@@ -224,16 +257,16 @@ function simulateRestrictionClone(vectorSeq, vectorFeatures, insert, enzymes, ci
     const c2 = second.offset;
     let firstInsertCuts = digest(workingInsert, [first.name], false)[0].cut_positions;
     let secondInsertCuts = digest(workingInsert, [second.name], false)[0].cut_positions;
-    let i1 = Math.min(...firstInsertCuts);
-    let i2 = Math.max(...secondInsertCuts);
+    let i1 = minOf(firstInsertCuts);
+    let i2 = maxOf(secondInsertCuts);
     if (i1 > i2) {
       if (orientation === 'auto') {
         workingInsert = reverseComplement(workingInsert);
         reverseComplemented = !reverseComplemented;
         firstInsertCuts = digest(workingInsert, [first.name], false)[0].cut_positions;
         secondInsertCuts = digest(workingInsert, [second.name], false)[0].cut_positions;
-        i1 = Math.min(...firstInsertCuts);
-        i2 = Math.max(...secondInsertCuts);
+        i1 = minOf(firstInsertCuts);
+        i2 = maxOf(secondInsertCuts);
         notes.push('the insert was provided with the enzyme sites in the opposite order — it was reverse-complemented automatically (orientation=auto); pass orientation=forward to keep it as written.');
       } else {
         throw new MolbioInputError(`insert orientation looks inverted: write the insert 5'→3' with ${first.name} flanking the 5' end and ${second.name} flanking the 3' end (or pass orientation=reverse to reverse-complement it)`);
@@ -285,11 +318,9 @@ function simulateRestrictionClone(vectorSeq, vectorFeatures, insert, enzymes, ci
 
 /** Simulate Gibson assembly. */
 function simulateGibsonClone(vectorSeq, vectorFeatures, insert, region, overhang, circular) {
+  validateGibsonParams(vectorSeq, region, overhang);
   const rs0 = region.start - 1;
   const re0 = region.end - 1;
-  if (rs0 < 0 || re0 >= vectorSeq.length || rs0 > re0) {
-    throw new MolbioInputError(`region ${region.start}-${region.end} is outside the vector (length ${vectorSeq.length})`);
-  }
   const arm5 = vectorSeq.slice(Math.max(0, rs0 - overhang), rs0);
   const arm3 = vectorSeq.slice(re0 + 1, re0 + 1 + overhang);
   if (arm5.length < overhang || arm3.length < overhang) {
@@ -601,6 +632,7 @@ export function simulateGoldenGate({ vectorSeq, vectorFeatures, inserts, enzyme 
 export function designClonePrimers({ template, mode, enzymes, protectBases = true, extraBases = 0, bindingLength = 20, vectorSeq, region, overhang = 20 }) {
   const seq = normalizeSequence(template, 'template');
   if (!Number.isInteger(bindingLength) || bindingLength < 12 || bindingLength > 40) throw new MolbioInputError('binding_length must be an integer between 12 and 40');
+  if (!Number.isInteger(extraBases) || extraBases < 0 || extraBases > EXTRA_BASES_MAX) throw new MolbioInputError(`extra_bases must be an integer between 0 and ${EXTRA_BASES_MAX}`);
   if (seq.length < bindingLength) throw new MolbioInputError(`template is shorter than the binding length (${seq.length} < ${bindingLength})`);
   const bind5 = seq.slice(0, bindingLength);
   const bind3 = seq.slice(-bindingLength);
@@ -628,7 +660,8 @@ export function designClonePrimers({ template, mode, enzymes, protectBases = tru
       }
     }
   } else if (mode === 'gibson') {
-    if (vectorSeq === undefined || region === undefined) throw new MolbioInputError('gibson mode needs the vector sequence and the region being replaced');
+    if (typeof vectorSeq !== 'string' || region === undefined || region === null) throw new MolbioInputError('gibson mode needs the vector sequence and the region being replaced');
+    validateGibsonParams(vectorSeq, region, overhang);
     const rs0 = region.start - 1;
     const re0 = region.end - 1;
     const arm5 = vectorSeq.slice(Math.max(0, rs0 - overhang), rs0);
@@ -748,12 +781,22 @@ function aminoAcidChange(template, mutated, spanStart, spanEnd) {
 /** Design QuickChange-style mutagenesis primer pairs. */
 export function designMutagenesisPrimers(template, mutationTexts, opts = {}) {
   const seq = normalizeSequence(template, 'template');
+  const lenMin = opts.lenMin ?? 25;
+  const lenMax = opts.lenMax ?? 40;
+  if (!Number.isInteger(lenMin) || lenMin < 12 || lenMin > 40) throw new MolbioInputError('primer_len_min must be an integer between 12 and 40');
+  if (!Number.isInteger(lenMax) || lenMax < lenMin || lenMax > 40) throw new MolbioInputError('primer_len_max must be an integer between primer_len_min and 40');
+  if (!Array.isArray(mutationTexts) || mutationTexts.length === 0) throw new MolbioInputError('mutations must be a non-empty array of mutation descriptions such as "A123G"');
   const parsed = mutationTexts.map(parseMutation);
   const { mutated, spans } = applyMutations(seq, parsed);
-  const spanStart = Math.min(...spans.map((span) => span.start));
-  const spanEnd = Math.max(...spans.map((span) => span.end));
-  const lenMin = opts.lenMin ?? 25;
-  const lenMax = opts.lenMax ?? 45;
+  // Every parsed mutation contributes a span, but keep the loop total and
+  // guard the finite bound so a future parser change cannot emit null JSON.
+  let spanStart = Infinity;
+  let spanEnd = -Infinity;
+  for (const span of spans) {
+    if (span.start < spanStart) spanStart = span.start;
+    if (span.end > spanEnd) spanEnd = span.end;
+  }
+  if (!Number.isFinite(spanStart) || !Number.isFinite(spanEnd)) throw new MolbioInputError('at least one mutation is required');
   const tmMin = opts.tmMin ?? 75;
   const tmMax = opts.tmMax ?? 85;
   const tmCenter = (tmMin + tmMax) / 2;

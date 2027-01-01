@@ -8,17 +8,66 @@
  */
 
 import { MolbioInputError } from './lib.mjs';
-import { workspaceFilePath, writeWorkspaceFile } from './papers.mjs';
+import { workspaceFilePath, writeWorkspaceFile, attachLibraryMeta, LIBRARY_VERSION, LIBRARY_EXISTS, isStaleVersionError } from './papers.mjs';
+
+const MAX_RECORD_FILE_BYTES = 10 * 1024 * 1024;
 
 
 /** Load a JSON record file; a missing file is an empty collection. */
-export async function loadRecords(fs, path, key) {
+const RECORD_FIELDS = {
+  protocols: {
+    required: ['id', 'name', 'created_at'],
+    strings: ['category', 'source_paper_id'],
+    arrays: ['steps'],
+    objects: ['parameters'],
+  },
+  experiments: {
+    required: ['id', 'title', 'date', 'logged_at'],
+    strings: ['protocol_id', 'notes', 'results'],
+    arrays: ['paper_ids'],
+    objects: [],
+  },
+};
+
+/** Reject a hand-edited record whose field types would fail later with a raw TypeError. */
+function validateRecordEntry(entry, index, key) {
+  const spec = RECORD_FIELDS[key];
+  if (spec === undefined) return;
+  const at = `${key} entry ${index + 1}`;
+  for (const field of spec.required) {
+    if (typeof entry[field] !== 'string' || entry[field].trim() === '') throw new Error(`${at}: "${field}" must be a non-empty string`);
+  }
+  for (const field of spec.strings) {
+    if (entry[field] !== undefined && typeof entry[field] !== 'string') throw new Error(`${at}: "${field}" must be a string`);
+  }
+  for (const field of spec.arrays) {
+    if (entry[field] !== undefined && (!Array.isArray(entry[field]) || entry[field].some((item) => typeof item !== 'string'))) {
+      throw new Error(`${at}: "${field}" must be an array of strings`);
+    }
+  }
+  for (const field of spec.objects) {
+    if (entry[field] !== undefined && (typeof entry[field] !== 'object' || entry[field] === null || Array.isArray(entry[field]))) {
+      throw new Error(`${at}: "${field}" must be an object`);
+    }
+  }
+  const allowed = new Set([...spec.required, ...spec.strings, ...spec.arrays, ...spec.objects]);
+  for (const field of Object.keys(entry)) {
+    if (!allowed.has(field)) throw new Error(`${at}: unknown field ${JSON.stringify(field)}`);
+  }
+}
+
+export async function loadRecords(fs, path, key, signal) {
   let raw;
+  let version;
   try {
-    const target = await fs.resolve(path);
-    const info = await fs.stat(target);
-    if (info === undefined) return { [key]: [] };
-    raw = await fs.readText(target);
+    const target = await fs.resolve(path, { signal });
+    const info = await fs.stat(target, signal);
+    if (info === undefined) return attachLibraryMeta({ [key]: [] }, false, undefined);
+    if (typeof info.size === 'number' && info.size > MAX_RECORD_FILE_BYTES) {
+      throw new Error(`the file is ${info.size} bytes; record libraries are limited to ${MAX_RECORD_FILE_BYTES} bytes`);
+    }
+    version = info.version;
+    raw = await fs.readText(target, signal);
   } catch (error) {
     throw new MolbioInputError(`could not read ${path}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -27,20 +76,31 @@ export async function loadRecords(fs, path, key) {
     if (typeof parsed !== 'object' || parsed === null || !Array.isArray(parsed[key])) {
       throw new Error(`expected an object with a "${key}" array`);
     }
-    // See papers.mjs: a null/scalar entry would otherwise reach
-    // record.name.trim() (protocols) as a raw TypeError.
-    if (!parsed[key].every((record) => typeof record === 'object' && record !== null && !Array.isArray(record))) {
-      throw new Error(`every entry in "${key}" must be an object`);
-    }
-    return parsed;
+    parsed[key].forEach((record, index) => {
+      if (typeof record !== 'object' || record === null || Array.isArray(record)) throw new Error(`entry ${index + 1} in "${key}" must be an object`);
+      validateRecordEntry(record, index, key);
+    });
+    return attachLibraryMeta(parsed, true, version);
   } catch (error) {
     throw new MolbioInputError(`${path} is not a valid record file: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
 /** Write a JSON record file atomically with the standing policy. */
-export async function saveRecords(fs, path, data, sandboxPolicy) {
-  await writeWorkspaceFile(fs, path, JSON.stringify(data, null, 2) + '\n', sandboxPolicy);
+export async function saveRecords(fs, path, data, sandboxPolicy, signal) {
+  const version = data?.[LIBRARY_VERSION];
+  const exists = data?.[LIBRARY_EXISTS];
+  const expected = exists === true && version !== undefined
+    ? { kind: 'replaceIfVersion', version }
+    : exists === false ? { kind: 'createIfAbsent' } : undefined;
+  try {
+    await writeWorkspaceFile(fs, path, JSON.stringify(data, null, 2) + '\n', sandboxPolicy, expected, signal);
+  } catch (error) {
+    if (isStaleVersionError(error)) {
+      throw new MolbioInputError(`the record file at ${path} changed while it was being updated by another session or editor; retry so that change is not overwritten`);
+    }
+    throw error;
+  }
 }
 
 /** Resolve the record file path (absolute stays, relative joins the workspace). */

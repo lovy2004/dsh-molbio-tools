@@ -65,38 +65,71 @@ export function canAutoView(internals = {}) {
 const WINDOWS_OPEN_SCRIPT = 'Invoke-Item -LiteralPath $env:MOLBIO_VIEW_PATH';
 
 /**
- * Run one shell-free native command fire-and-forget (capturing stdout only
- * when `capture` is set, for the wslpath translation round trip). An
- * injectable `internals.run` seam keeps the function unit-testable. Resolves
- * undefined on success; a failed spawn resolves { stdout: '' } in capture mode
- * or undefined otherwise — the caller decides what to report.
+ * Run one shell-free native command, fire-and-forget unless `capture` is set
+ * (the wslpath translation round trip needs stdout). Resolves `{ ok, stdout }`:
+ * `ok` is false when the process could not be spawned or, in capture mode,
+ * exited non-zero. The caller reports `ok`, so a missing opener (ENOENT, a
+ * policy block, a broken $BROWSER) is no longer mistaken for a successful
+ * hand-off. Two injectable seams keep this unit-testable without starting a
+ * real program: `internals.run` (returns undefined/`{stdout}` for success,
+ * `false`/a throw for failure) and `internals.spawn` (a child-process factory).
  */
 function runCommand(cmd, args, internals, capture = false, env = undefined) {
   const run = internals.run;
-  if (run !== undefined) return run(cmd, args, env);
+  if (run !== undefined) {
+    // The historical seam returned undefined (non-capture) or { stdout }
+    // (capture) on success, and tests still do. Accept those as success; an
+    // explicit false, null, a throw or { ok: false } means failure.
+    try {
+      return Promise.resolve(run(cmd, args, env)).then(
+        (value) => {
+          if (value === false || value === null) return { ok: false, stdout: '' };
+          if (capture) {
+            if (typeof value !== 'object' || value === undefined || value.ok === false) return { ok: false, stdout: '' };
+            return { ok: true, stdout: typeof value.stdout === 'string' ? value.stdout : '' };
+          }
+          if (typeof value === 'object' && value.ok === false) return { ok: false, stdout: '' };
+          return { ok: true, stdout: '' };
+        },
+        () => ({ ok: false, stdout: '' }),
+      );
+    } catch {
+      return Promise.resolve({ ok: false, stdout: '' });
+    }
+  }
   return new Promise((resolve) => {
     let settled = false;
-    const child = spawn(cmd, args, {
-      detached: true,
-      stdio: capture ? ['ignore', 'pipe', 'ignore'] : 'ignore',
-      windowsHide: true,
-      ...env === undefined ? {} : { env },
-    });
     const finish = (value) => {
       if (!settled) {
         settled = true;
         resolve(value);
       }
     };
-    child.on('error', () => finish(capture ? { stdout: '' } : undefined));
+    let child;
+    try {
+      child = (internals.spawn ?? spawn)(cmd, args, {
+        detached: true,
+        stdio: capture ? ['ignore', 'pipe', 'ignore'] : 'ignore',
+        windowsHide: true,
+        ...env === undefined ? {} : { env },
+      });
+    } catch {
+      // spawn can throw synchronously for an unusable command/options.
+      finish({ ok: false, stdout: '' });
+      return;
+    }
+    // ENOENT and similar failures arrive as an `error` event BEFORE `spawn`
+    // (which never fires). The old code resolved both cases to `undefined`
+    // and the opener returned true anyway.
+    child.on('error', () => finish({ ok: false, stdout: '' }));
     if (capture) {
       let stdout = '';
       child.stdout?.on('data', (chunk) => {
         stdout += chunk;
       });
-      child.on('close', () => finish({ stdout }));
+      child.on('close', (code) => finish({ ok: code === 0, stdout }));
     } else {
-      child.on('spawn', () => finish(undefined));
+      child.on('spawn', () => finish({ ok: true, stdout: '' }));
     }
     child.unref();
   });
@@ -105,15 +138,17 @@ function runCommand(cmd, args, internals, capture = false, env = undefined) {
 /** Open one Windows-resolvable path through its registered desktop application. */
 async function openWindowsPath(path, internals) {
   const env = { ...(internals.env ?? process.env), MOLBIO_VIEW_PATH: path };
-  await runCommand('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_OPEN_SCRIPT], internals, false, env);
+  const { ok } = await runCommand('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_OPEN_SCRIPT], internals, false, env);
+  return ok;
 }
 
 /** Translate a WSL path before handing it to the Windows desktop. */
 async function openWslPath(path, internals) {
-  const { stdout } = await runCommand('wslpath', ['-w', path], internals, true);
+  const { ok, stdout } = await runCommand('wslpath', ['-w', path], internals, true);
+  if (!ok) throw new Error('wslpath could not be run');
   const windowsPath = stdout.replace(/[\r\n]+$/, '');
   if (windowsPath === '') throw new Error('wslpath returned no Windows path');
-  await openWindowsPath(windowsPath, internals);
+  return openWindowsPath(windowsPath, internals);
 }
 
 /**
@@ -172,8 +207,8 @@ async function openInBrowser(path, internals) {
   if (argv === undefined || argv.length === 0) return false;
   const [command, ...args] = argv;
   // The path stays a separate argv item; BROWSER never goes through a shell.
-  await runCommand(command, [...args, path], internals);
-  return true;
+  const { ok } = await runCommand(command, [...args, path], internals);
+  return ok;
 }
 
 /**
@@ -190,18 +225,11 @@ export async function openDefaultViewer(path, internals = {}) {
     const ext = extname(path).toLowerCase();
     if (!VIEWABLE_EXTENSIONS.has(ext)) return false;
     if (!wsl && BROWSER_DOCUMENTS.has(ext) && await openInBrowser(path, internals)) return true;
-    if (platform === 'darwin') {
-      await runCommand('open', [path], internals);
-      return true;
-    }
-    if (platform === 'win32') {
-      await openWindowsPath(path, internals);
-      return true;
-    }
+    if (platform === 'darwin') return (await runCommand('open', [path], internals)).ok;
+    if (platform === 'win32') return openWindowsPath(path, internals);
     if (platform === 'linux') {
-      if (wsl) await openWslPath(path, internals);
-      else await runCommand('xdg-open', [path], internals);
-      return true;
+      if (wsl) return openWslPath(path, internals);
+      return (await runCommand('xdg-open', [path], internals)).ok;
     }
     return false;
   } catch {

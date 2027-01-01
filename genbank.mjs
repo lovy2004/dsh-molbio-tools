@@ -152,13 +152,18 @@ export function parseGenBank(text) {
       sequenceChunks.push(line.replace(/[\s\d]/g, ''));
       continue;
     }
+    // ORIGIN is checked before the inFeatures branch on purpose. It is both
+    // the terminator of FEATURES when that section exists and the only source
+    // of the sequence when a record has no FEATURES section at all. Keeping
+    // this test inside `if (inFeatures)` made a features-less GenBank record
+    // parse with an empty sequence, ignoring every ORIGIN line silently.
+    if (/^ORIGIN/.test(line)) {
+      finishFeature();
+      inFeatures = false;
+      inOrigin = true;
+      continue;
+    }
     if (inFeatures) {
-      if (/^ORIGIN/.test(line)) {
-        finishFeature();
-        inFeatures = false;
-        inOrigin = true;
-        continue;
-      }
       if (/^\s{5}\S/.test(line)) {
         // New feature: 5 spaces, then type and location.
         finishFeature();

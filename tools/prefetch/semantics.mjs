@@ -461,7 +461,13 @@ const TABLE_PATTERNS = [
   /\b(?:table|data file)\b/,
 ];
 const SITE_EDIT_PATTERNS = [
-  /(?:同义|沉默|静默|不改变蛋白|不改变蛋白质|保持.*蛋白|without changing the protein|same protein)/,
+  // `保持...蛋白` is bounded on purpose: the old `.*` ran from every 保持 to the
+  // end of the message, which was quadratic on a long CJK message (e.g. a
+  // 32 KB run of 保持 took ~0.7 s). A protein-preserving request names the two
+  // words close together, and CONCEPT_DEFS' protein-unchanged rule already
+  // matches 保持.{0,12}蛋白质? for evidence; this suppression only needs the
+  // local span. Keep the two bounds in sync if the wording widens.
+  /(?:同义|沉默|静默|不改变蛋白|不改变蛋白质|保持.{0,20}蛋白|without changing the protein|same protein)/,
   /\b(?:protein|amino[- ]acid).{0,60}\b(?:same|unchanged)\b/,
 ];
 const MUTAGENESIS_PATTERNS = [

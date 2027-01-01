@@ -107,15 +107,43 @@ export function releaseNotes(tag, { root = resolve(fileURLToPath(import.meta.url
   return renderNotes(extractReleaseBullets(section.body));
 }
 
-function main() {
-  const argv = process.argv.slice(2);
+export const USAGE = 'usage: node build/release-notes.mjs --tag v<version> [--out <file>]';
+
+/**
+ * Parse the command line without touching the filesystem.
+ *
+ * Kept pure and exported so the missing-value cases can be asserted in-process:
+ * `--out` with no value used to reach `writeFileSync(undefined)` and die with an
+ * unhandled TypeError after all the notes had been produced. A CLI misuse must
+ * print the usage and exit non-zero, not throw a stack trace.
+ *
+ * @param {string[]} argv - arguments after the script name.
+ * @param {Record<string, string|undefined>} [env]
+ * @returns {{tag: string, out: string|undefined, errors: string[]}}
+ */
+export function cliOptions(argv, env = process.env) {
   const tagIndex = argv.indexOf('--tag');
   const outIndex = argv.indexOf('--out');
-  const tag = tagIndex === -1 ? (process.env.GITHUB_REF_NAME ?? '') : argv[tagIndex + 1];
-  if (tag === '') {
-    console.error('release-notes: pass --tag v<version> (or set GITHUB_REF_NAME)');
+  const tag = tagIndex === -1 ? (env.GITHUB_REF_NAME ?? '') : argv[tagIndex + 1];
+  const out = outIndex === -1 ? undefined : argv[outIndex + 1];
+  const errors = [];
+  if (tag === undefined || tag === '' || (tagIndex !== -1 && tag.startsWith('--'))) {
+    errors.push('pass --tag v<version> (or set GITHUB_REF_NAME)');
+  }
+  if (outIndex !== -1 && (out === undefined || out === '' || out.startsWith('--'))) {
+    errors.push('--out needs a file path');
+  }
+  return { tag: tag ?? '', out, errors };
+}
+
+function main() {
+  const options = cliOptions(process.argv.slice(2));
+  if (options.errors.length > 0) {
+    for (const error of options.errors) console.error(`release-notes: ${error}`);
+    console.error(USAGE);
     process.exit(1);
   }
+  const { tag, out } = options;
   let notes;
   try {
     notes = releaseNotes(tag);
@@ -123,12 +151,17 @@ function main() {
     console.error(`release-notes FAILED: ${error.message}`);
     process.exit(1);
   }
-  if (outIndex === -1) {
+  if (out === undefined) {
     console.log(notes);
     return;
   }
-  writeFileSync(argv[outIndex + 1], `${notes}\n`, 'utf8');
-  console.log(`release notes for ${tag} written to ${argv[outIndex + 1]}`);
+  try {
+    writeFileSync(out, `${notes}\n`, 'utf8');
+  } catch (error) {
+    console.error(`release-notes FAILED: cannot write ${out}: ${error.message}`);
+    process.exit(1);
+  }
+  console.log(`release notes for ${tag} written to ${out}`);
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {

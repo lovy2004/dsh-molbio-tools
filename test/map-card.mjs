@@ -21,10 +21,11 @@
  * degrading to the generic tool row in someone's conversation.
  */
 import assert from 'node:assert/strict';
-import { readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createSlotsStub } from './slots-stub.mjs';
 import { findHarnessRoot, importPackage } from '../benchmark/harness.mjs';
 
@@ -143,20 +144,30 @@ assert.equal(panelCore.mapCardSummary(oversized), 'pBIG · 5000000 bp · circula
 assert.equal(panelCore.mapCardView({ kind: 'molbio-map', name: 'x', svg: '<div>hi</div>' }).kind, 'notice');
 assert.equal(panelCore.mapCardView({ kind: 'molbio-map', name: 'x', svg: '<svg onload="x"></svg' }).kind, 'notice');
 
+// Low: a settled card whose meta never arrived (failed result) or belongs to
+// another kind must not print "undefined · undefined bp" in its header.
+for (const [label, view] of [
+  ['missing meta', panelCore.mapCardView(undefined)],
+  ['foreign meta', panelCore.mapCardView({ kind: 'read' })],
+  ['no fields', { kind: 'notice', message: 'x' }],
+  ['empty view', {}],
+  ['undefined view', undefined],
+]) {
+  const summary = panelCore.mapCardSummary(view);
+  assert.equal(typeof summary, 'string', `${label}: mapCardSummary returns a string`);
+  assert.ok(summary.length > 0, `${label}: mapCardSummary is not empty`);
+  assert.doesNotMatch(summary, /undefined/, `${label}: mapCardSummary has no undefined fields`);
+}
+assert.equal(panelCore.mapCardSummary(panelCore.mapCardView(undefined)), 'Plasmid map', 'a notice with no map fields uses the stable title');
+assert.equal(panelCore.mapCardSummary({ name: 'pX' }), 'pX · 0 bp · circular · 0 feature(s)', 'partial fields fall back per field');
+
 // ── the component: render it and assert the SVG lands in its host ───────────
 
-const shimPath = new URL('../build/.react-shim.test.mjs', import.meta.url);
-const entryPath = new URL('../build/.client-entry.test.mjs', import.meta.url);
-await writeFile(shimPath, [
-  'const hooks = () => globalThis.__molbioTestHooks;',
-  'export const createElement = (...args) => hooks().createElement(...args);',
-  'export const useEffect = (...args) => hooks().useEffect(...args);',
-  'export const useMemo = (...args) => hooks().useMemo(...args);',
-  'export const useRef = (...args) => hooks().useRef(...args);',
-  'export const useState = (...args) => hooks().useState(...args);',
-  '',
-].join('\n'), 'utf8');
-await writeFile(entryPath, (await readFile(new URL('../build/client-entry.mjs', import.meta.url), 'utf8')).replace("from 'react'", "from './.react-shim.test.mjs'"), 'utf8');
+// The component source imports React, which is not installed, so a copy of the
+// entry is made with that ONE import redirected to a shim of the test hooks.
+// Both files live in a unique TEMP directory (never in build/, which is a
+// published directory) and are removed in finally, so a failing run cannot
+// leave a shim behind and two concurrent runs cannot delete each other's files.
 
 /** The same minimal hook host the panel render tests use. */
 function mount(Component) {
@@ -251,7 +262,30 @@ function mount(Component) {
 }
 
 const registrations = [];
-const module = await import(entryPath.href);
+const module = await (async () => {
+  const tempDir = await mkdtemp(join(tmpdir(), 'molbio-map-card-'));
+  try {
+    const buildDir = fileURLToPath(new URL('../build', import.meta.url));
+    const shimPath = join(tempDir, 'react-shim.mjs');
+    const entryPath = join(tempDir, 'client-entry.mjs');
+    await writeFile(shimPath, [
+      'const hooks = () => globalThis.__molbioTestHooks;',
+      'export const createElement = (...args) => hooks().createElement(...args);',
+      'export const useEffect = (...args) => hooks().useEffect(...args);',
+      'export const useMemo = (...args) => hooks().useMemo(...args);',
+      'export const useRef = (...args) => hooks().useRef(...args);',
+      'export const useState = (...args) => hooks().useState(...args);',
+      '',
+    ].join('\n'), 'utf8');
+    const source = (await readFile(join(buildDir, 'client-entry.mjs'), 'utf8'))
+      .replace("from 'react'", `from '${pathToFileURL(shimPath).href}'`)
+      .replace("from './panel-core.mjs'", `from '${pathToFileURL(join(buildDir, 'panel-core.mjs')).href}'`);
+    await writeFile(entryPath, source, 'utf8');
+    return await import(pathToFileURL(entryPath).href);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+})();
 const slots = createSlotsStub(['sidebar.right.pane.tab', 'sidebar.right.pane.tab.title', 'tool.call.toolview']);
 const cardCtx = {
   remote: {},
@@ -307,7 +341,9 @@ globalThis.__molbioTestHooks = mount(MapCard);
 const running = globalThis.__molbioTestHooks;
 running.setProps({ block: { callId: 'c1', name: 'molbio_plasmid_map', argsRaw: '{}', turn: 1, step: 1, time: 0, subCalls: [] } });
 await running.render();
-assert.ok(texts(running.tree).join('\n').includes('Drawing the map'), 'a running call shows progress');
+const runningText = texts(running.tree).join('\n');
+assert.ok(runningText.includes('Drawing the map'), 'a running call shows progress');
+assert.ok(!runningText.includes('No map data'), 'and not the settled "no map data" notice');
 running.unmount();
 
 // A failed call shows the error text.
@@ -321,6 +357,8 @@ await failed.render();
 const failedText = texts(failed.tree).join('\n');
 assert.ok(failedText.includes('feature span is invalid'), 'a failed call shows the error text');
 assert.ok(failedText.includes('Inspect'), 'and offers the inspect action');
+assert.ok(failedText.includes('Plasmid map'), 'a failed call without meta uses the stable header');
+assert.ok(!failedText.includes('undefined'), 'and never prints undefined fields');
 failed.unmount();
 
 // Markup that passes the boundary check and still does not parse. The card used
@@ -419,6 +457,37 @@ assert.equal(panelCore.figureCardView(null).kind, 'notice');
 assert.equal(panelCore.figureCardView('nonsense').kind, 'notice');
 assert.equal(panelCore.figureCardView([]).kind, 'notice');
 assert.equal(panelCore.figureCardView({ kind: 'molbio-figure', figure: 'unknown' }).kind, 'notice');
+
+// H12: every branch returns the same shape, even when the meta is absent.
+// A real host calls the card with `undefined` while the call is still
+// running and on failed results with no meta; the card then reads
+// `view.guides` and the summary. The old early returns omitted these fields,
+// so the card threw and the host's SlotErrorBoundary unsubscribed the keyed
+// toolview for the rest of the session.
+const FIGURE_FIELDS = ['figure', 'summary', 'svgPath', 'csvPath', 'mapPath', 'svg'];
+for (const [label, badMeta] of [
+  ['undefined meta', undefined],
+  ['null meta', null],
+  ['string meta', 'nonsense'],
+  ['array meta', []],
+  ['other kind', { kind: 'other' }],
+  ['map kind', { kind: 'molbio-map' }],
+  ['unknown figure', { kind: 'molbio-figure', figure: 'unknown' }],
+]) {
+  const branch = panelCore.figureCardView(badMeta);
+  assert.equal(branch.kind, 'notice', `${label}: falls back to a notice`);
+  assert.ok(Array.isArray(branch.guides), `${label}: guides is an array, not undefined`);
+  assert.equal(branch.guides.length, 0, `${label}: no guides`);
+  for (const field of FIGURE_FIELDS) assert.equal(branch[field], '', `${label}: ${field} defaults to an empty string`);
+  const title = panelCore.figureCardSummary(branch);
+  assert.equal(typeof title, 'string', `${label}: the summary is a string`);
+  assert.ok(title.length > 0, `${label}: the summary is not empty`);
+  assert.doesNotMatch(title, /undefined/, `${label}: the summary has no undefined`);
+}
+assert.equal(panelCore.figureCardSummary(undefined), 'Figure', 'figureCardSummary tolerates a missing view');
+assert.equal(panelCore.figureCardSummary({}), 'Figure', 'and a view with no fields');
+assert.equal(panelCore.figureCardSummary({ figure: 'logo' }), 'Sequence logo');
+assert.equal(panelCore.figureCardSummary({ figure: 'grna' }), 'gRNA design');
 const oversizedFigure = panelCore.figureCardView({
   kind: 'molbio-figure',
   figure: 'logo',
@@ -482,6 +551,48 @@ assert.ok(grnaText.includes(grnaValue.map_path), 'and the written map path');
 assert.ok(grnaText.includes(grnaValue.saved_to), 'and the ordering CSV path');
 grnaCard.unmount();
 
-await rm(shimPath, { force: true });
-await rm(entryPath, { force: true });
+// H12: start/preparing blocks carry no meta at all. They must render the
+// running state, not the settled notice meant for a result with nothing.
+globalThis.__molbioTestHooks = mount(FigureCard);
+const figureRunning = globalThis.__molbioTestHooks;
+for (const block of [
+  { callId: 'f-start', name: 'molbio_sequence_logo', argsRaw: '{}', turn: 1, step: 1, time: 0, subCalls: [] },
+  { callId: 'f-prep', kind: 'tool-call', name: 'molbio_grna_design', argsRaw: '{}', state: 'preparing' },
+]) {
+  figureRunning.setProps({ block, inspect: undefined });
+  await figureRunning.render();
+  const runningFigureText = texts(figureRunning.tree).join('\n');
+  assert.ok(runningFigureText.includes('Drawing the figure'), 'a running call shows the drawing state');
+  assert.ok(!runningFigureText.includes('No figure data was attached'), 'and not the settled "no figure" notice');
+}
+figureRunning.unmount();
+
+// A failed result with no meta still explains itself and shows the error.
+globalThis.__molbioTestHooks = mount(FigureCard);
+const figureFailed = globalThis.__molbioTestHooks;
+figureFailed.setProps({
+  block: { kind: 'tool-result', callId: 'f-failed', isError: true, meta: undefined, content: [{ type: 'text', text: 'alignment has fewer than two sequences' }], call: { name: 'molbio_sequence_logo', argsRaw: '{}' } },
+  inspect: () => undefined,
+});
+await figureFailed.render();
+const figureFailedText = texts(figureFailed.tree).join('\n');
+assert.ok(figureFailedText.includes('No figure data was attached'), 'a failed result with no meta explains the missing figure');
+assert.ok(figureFailedText.includes('alignment has fewer than two sequences'), 'and shows the failure text');
+assert.ok(figureFailedText.includes('Inspect'), 'and offers the inspect action');
+assert.ok(!figureFailedText.includes('undefined'), 'and never prints undefined fields');
+figureFailed.unmount();
+
+// A settled result of another kind (or an old log entry) is a clear notice.
+globalThis.__molbioTestHooks = mount(FigureCard);
+const figureForeign = globalThis.__molbioTestHooks;
+figureForeign.setProps({
+  block: { kind: 'tool-result', callId: 'f-foreign', isError: false, meta: { kind: 'other' }, content: [], call: { name: 'molbio_sequence_logo', argsRaw: '{}' } },
+  inspect: undefined,
+});
+await figureForeign.render();
+const figureForeignText = texts(figureForeign.tree).join('\n');
+assert.ok(figureForeignText.includes('This call carries no figure.'), 'an other-kind meta settles to a clear notice');
+assert.ok(!figureForeignText.includes('undefined'), 'with a stable header');
+figureForeign.unmount();
+
 console.log('tool card checks passed (map + logo/gRNA: host projection -> card view -> rendered SVG)');

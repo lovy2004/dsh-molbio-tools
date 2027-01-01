@@ -77,7 +77,10 @@ function parseModule(source, path) {
   for (const match of source.matchAll(EXPORT_DECL_RE)) exports.push({ local: match[2], source: null });
   const declared = (source.match(EXPORT_DECL_RE) ?? []).length;
   for (const match of source.matchAll(EXPORT_LIST_RE)) {
-    for (const name of parseNames(match[1], path)) exports.push({ local: name.local, source: null });
+    // `export { a as b }`: the EXPORTED name is the alias (b); the LOCAL
+    // binding is a. Emitting `exports.b = b` referenced an undeclared name
+    // and threw when the module factory ran.
+    for (const name of parseNames(match[1], path)) exports.push({ local: name.imported, exported: name.local, source: null });
   }
   // The imported name is what the target namespace must be read for; dropping
   // it emitted `exports.x = require(target).undefined` for EVERY re-export,
@@ -232,15 +235,16 @@ export async function createGenerator({ entry, baseDir }) {
       parts.push('\t\t\tconst exports = {};');
       parts.push(body.split('\n').map((line) => (line === '' ? '' : `\t\t\t${line}`)).join('\n'));
       for (const name of parsed.exports) {
+        const exported = name.exported ?? name.local;
         if (name.source === null) {
-          parts.push(`\t\t\texports.${name.local} = ${name.local};`);
+          parts.push(`\t\t\texports.${exported} = ${name.local};`);
           continue;
         }
         // A re-export reads the target module's namespace by its exported name.
         const target = resolve(dirname(path), name.source);
         const id = modulePaths.get(target);
         if (id === undefined) throw new Error(`${path}: unresolvable re-export ${name.source}`);
-        parts.push(`\t\t\texports.${name.local} = __molbio_require(${JSON.stringify(id)}).${name.imported};`);
+        parts.push(`\t\t\texports.${exported} = __molbio_require(${JSON.stringify(id)}).${name.imported};`);
       }
       parts.push('\t\t\treturn exports;');
       parts.push('\t\t};');
@@ -248,7 +252,12 @@ export async function createGenerator({ entry, baseDir }) {
     // The entry module's exports ARE the plugin's: apply/inject must be visible.
     const entryParsed = modules.get(entry);
     parts.push(`\t\tconst __entry = __molbio_require(${JSON.stringify(moduleId(entry, baseDir))});`);
-    for (const name of entryParsed.exports) parts.push(`\t\texports.${name.local} = __entry.${name.local};`);
+    for (const name of entryParsed.exports) {
+      const exported = name.exported ?? name.local;
+      // The entry module's namespace is keyed by its EXPORTED names; an
+      // aliased export has no property under the local binding.
+      parts.push(`\t\t\texports.${exported} = __entry.${exported};`);
+    }
     parts.push('\t\treturn module.exports;');
     parts.push('\t}');
     parts.push('});');

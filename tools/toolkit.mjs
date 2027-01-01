@@ -37,8 +37,18 @@ function validateArgsAgainstSchema(schema, args) {
     if (type === 'string' && typeof value !== 'string') throw new MolbioInputError(`invalid argument "${key}": expected a string`);
     if (type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) throw new MolbioInputError(`invalid argument "${key}": expected a finite number`);
     if (type === 'integer' && (typeof value !== 'number' || !Number.isInteger(value))) throw new MolbioInputError(`invalid argument "${key}": expected an integer`);
+    if ((type === 'number' || type === 'integer') && typeof value === 'number') {
+      // JSON Schema numeric bounds are part of the declared contract; enforcing
+      // them here keeps a schema reject ahead of the domain-specific validator.
+      if (node.minimum !== undefined && value < node.minimum) throw new MolbioInputError(`invalid argument "${key}": must be >= ${node.minimum}`);
+      if (node.maximum !== undefined && value > node.maximum) throw new MolbioInputError(`invalid argument "${key}": must be <= ${node.maximum}`);
+    }
     if (type === 'boolean' && typeof value !== 'boolean') throw new MolbioInputError(`invalid argument "${key}": expected a boolean`);
     if (type === 'array' && !Array.isArray(value)) throw new MolbioInputError(`invalid argument "${key}": expected an array`);
+    if (type === 'array' && Array.isArray(value)) {
+      if (node.minItems !== undefined && value.length < node.minItems) throw new MolbioInputError(`invalid argument "${key}": must have at least ${node.minItems} item(s)`);
+      if (node.maxItems !== undefined && value.length > node.maxItems) throw new MolbioInputError(`invalid argument "${key}": must have at most ${node.maxItems} item(s)`);
+    }
     if (type === 'object' && (typeof value !== 'object' || value === null || Array.isArray(value))) throw new MolbioInputError(`invalid argument "${key}": expected an object`);
     // Enums apply to EVERY type, not just strings: `strand: {type:'integer',
     // enum:[1,-1]}` used to accept 7 and -3, which the consumers then read as

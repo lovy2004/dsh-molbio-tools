@@ -203,7 +203,12 @@ function MolbioPanel({ sessionId, remote, useProjection, useSession }) {
   const [entries, setEntries] = useState([]);
   const [selected, setSelected] = useState(null);
   const [record, setRecord] = useState(null);
-  const [status, setStatus] = useState({ kind: 'loading' });
+  // The selected file's read/parse status and the directory listing's status
+  // are separate: Refresh re-runs BOTH effects, and a listing that resolved
+  // after a failed read used to set the shared status back to 'ready', wiping
+  // the file error from the pane.
+  const [status, setStatus] = useState({ kind: 'idle' });
+  const [listing, setListing] = useState({ kind: 'loading' });
   const [directory, setDirectory] = useState('');
   const [filter, setFilter] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -227,6 +232,7 @@ function MolbioPanel({ sessionId, remote, useProjection, useSession }) {
     setFilter('');
     setSelected(null);
     setRecord(null);
+    setStatus({ kind: 'idle' });
   }, [root, hostId]);
 
   // Directory listing, re-read for the current folder, on Refresh, and when the
@@ -237,25 +243,29 @@ function MolbioPanel({ sessionId, remote, useProjection, useSession }) {
       setEntries([]);
       setSelected(null);
       setRecord(null);
-      setStatus({ kind: 'ready' });
+      setListing({ kind: 'ready' });
+      setStatus({ kind: 'idle' });
       return () => controller.abort();
     }
-    setStatus({ kind: 'loading' });
+    setListing({ kind: 'loading' });
     listDirectory(remote, sessionId, workspaceLocationOf(currentDirectory, hostId), controller.signal)
       .then((rows) => {
         if (controller.signal.aborted) return;
         setEntries(rows);
-        setStatus({ kind: 'ready' });
+        setListing({ kind: 'ready' });
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setStatus({ kind: 'error', message: String(error?.message ?? error) });
+        if (!controller.signal.aborted) setListing({ kind: 'error', message: String(error?.message ?? error) });
       });
     return () => controller.abort();
   }, [currentDirectory, hostId, remote, sessionId, refresh]);
 
   // The selected file, parsed with the plugin's own parsers.
   useEffect(() => {
-    if (selected === null || currentDirectory === undefined) return undefined;
+    if (selected === null || currentDirectory === undefined) {
+      setStatus((current) => (current.kind === 'idle' ? current : { kind: 'idle' }));
+      return undefined;
+    }
     const controller = new AbortController();
     setStatus({ kind: 'loading' });
     readBytes(remote, sessionId, workspaceLocationOf(childPath(currentDirectory, selected.name), hostId), controller.signal)
@@ -265,7 +275,7 @@ function MolbioPanel({ sessionId, remote, useProjection, useSession }) {
         const parsed = kind === 'plasmid'
           ? { kind, ...parsePlasmidFile(selected.name, bytes) }
           : kind === 'alignment'
-            ? { kind, ...parseAlignmentFile(bytes) }
+            ? { kind, ...parseAlignmentFile(bytes, selected.name) }
             : { kind, ...parseStructureFile(selected.name, bytes) };
         setRecord(parsed);
         // A new structure starts from the same deterministic camera; the
@@ -488,10 +498,12 @@ function MolbioPanel({ sessionId, remote, useProjection, useSession }) {
 
   const body = [];
   if (status.kind === 'error') body.push(h('div', { key: 'err', style: styles.error }, status.message));
+  if (listing.kind === 'error') body.push(h('div', { key: 'listerr', style: styles.error }, listing.message));
   if (status.kind === 'loading') body.push(h('div', { key: 'load', style: styles.muted }, 'Reading…'));
-  if (status.kind === 'ready' && root === undefined) {
+  else if (listing.kind === 'loading' && record === null) body.push(h('div', { key: 'list', style: styles.muted }, 'Listing…'));
+  if (listing.kind === 'ready' && root === undefined) {
     body.push(h('div', { key: 'noworkspace', style: styles.muted }, 'No workspace directory is available for this session.'));
-  } else if (status.kind === 'ready' && record === null) {
+  } else if (listing.kind === 'ready' && record === null && status.kind !== 'error' && status.kind !== 'loading') {
     body.push(h('div', { key: 'hint', style: styles.muted }, 'Pick a file to draw it here.'));
   }
   if (status.kind === 'ready' && record !== null && record.kind === 'plasmid') {
@@ -661,6 +673,12 @@ function MolbioMapCard({ block, inspect }) {
     ? mapCardSummary(view)
     : 'Drawing the map…';
   const content = [h('div', { key: 'head', style: styles.cardHead }, head)];
+  if (!settled) {
+    // A running call has no result meta yet: show the progress state, not the
+    // "no map data" notice that is meant for a settled block with nothing.
+    content.push(h('div', { key: 'note', style: styles.cardNote }, 'The map will appear here when the call finishes.'));
+    return h('div', { style: styles.card }, ...content);
+  }
   if (view.kind === 'map') {
     // The host stays mounted whatever happens, so the ref is still valid when
     // the markup changes; the notice sits above the (empty) drawing area.
@@ -714,15 +732,24 @@ function MolbioFigureCard({ block, inspect }) {
   }, [svg]);
 
   const content = [h('div', { key: 'head', style: styles.cardHead }, settled ? figureCardSummary(view) : 'Drawing the figure…')];
+  if (!settled) {
+    // A running call has no result meta yet: show the progress state, not the
+    // "no figure data" notice that is meant for a settled block with nothing.
+    content.push(h('div', { key: 'note', style: styles.cardNote }, 'The figure will appear here when the call finishes.'));
+    return h('div', { style: styles.card }, ...content);
+  }
   if (view.kind === 'figure') {
     if (drawError !== null) content.push(h('div', { key: 'drawerr', style: styles.cardNote }, drawError));
     content.push(h('div', { key: 'svg', ref: host, style: styles.cardSvg }));
   } else {
     content.push(h('div', { key: 'note', style: styles.cardNote }, view.message));
   }
-  if (view.guides.length > 0) {
+  // Defensive: figureCardView always returns an array, but a view from an
+  // older artifact or a future projection must not throw inside the transcript.
+  const guides = Array.isArray(view.guides) ? view.guides : [];
+  if (guides.length > 0) {
     const head = ['#', 'Guide', 'PAM', 'Position', 'Score', 'Off-targets'];
-    const rows = view.guides.map((guide) => h('tr', { key: guide.rank },
+    const rows = guides.map((guide) => h('tr', { key: guide.rank },
       h('td', { style: styles.td }, String(guide.rank)),
       h('td', { style: styles.td }, guide.sequence),
       h('td', { style: styles.td }, guide.pam === '' ? '—' : guide.pam),
@@ -1161,6 +1188,35 @@ function NcbiKeySection({ subject, remote }) {
 const inject = ['slots', 'sidebarRightTabs', 'remote', 'remote:workspaceFiles'];
 
 /**
+ * Whether a sidebarRightTabs registry already carries this panel's types.
+ *
+ * The same browser half ships in two npm packages (`dsh-molbio-tools` and
+ * `dsh-molbio-panel`). SidebarRightTabRegistry throws on a duplicate tab id
+ * or kind, so with both installed the second `apply()` would throw — a
+ * failed loader entry that the Web client reports as `Failed to load
+ * plugins`. The real registry exposes `get(kind)` and `entries()`; either
+ * one naming our kinds/ids means the other copy already registered them.
+ * A registry that offers no introspection (the lightweight test stubs) is
+ * treated as empty so registration proceeds as before.
+ */
+function tabTypesAlreadyRegistered(registry) {
+  if (registry === null || typeof registry !== 'object') return false;
+  try {
+    if (typeof registry.get === 'function') {
+      if (registry.get(PANEL_KIND) !== undefined || registry.get(PAPERS_KIND) !== undefined) return true;
+    }
+    if (typeof registry.entries === 'function') {
+      const entries = registry.entries();
+      if (Array.isArray(entries) && entries.some((entry) => entry !== null && typeof entry === 'object'
+        && (entry.id === PANEL_ID || entry.id === PAPERS_ID || entry.kind === PANEL_KIND || entry.kind === PAPERS_KIND))) return true;
+    }
+  } catch {
+    // An exotic registry that refuses introspection: fall through to register.
+  }
+  return false;
+}
+
+/**
  * Claim seats through `ctx.slots.inject`, never a bare `ctx.slots.register` —
  * the shape every shipped package uses (see ui-sidebar-documentpreview, which
  * wraps this exact effect/inject/register triple).
@@ -1186,11 +1242,18 @@ const inject = ['slots', 'sidebarRightTabs', 'remote', 'remote:workspaceFiles'];
  */
 function apply(ctx) {
   const remote = ctx.remote;
+  // Both published packages carry this browser half. A duplicate tab id or
+  // kind is a hard error in the registry, so the later copy becomes a no-op:
+  // one set of tabs, owned by whichever artifact applied first. Without this
+  // guard the second apply threw and the loader showed "Failed to load
+  // plugins" for a profile that merely installed both packages.
+  if (tabTypesAlreadyRegistered(ctx.sidebarRightTabs)) return;
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id: PANEL_ID,
     kind: PANEL_KIND,
     title: panelTitle,
     guide: [{
+      id: 'molbio-panel',
       order: 40,
       title: () => 'Molbio',
       description: () => 'Draw a plasmid map or a sequence logo from workspace files',
@@ -1215,6 +1278,7 @@ function apply(ctx) {
     kind: PAPERS_KIND,
     title: papersTitle,
     guide: [{
+      id: 'molbio-papers',
       order: 41,
       title: () => 'Papers',
       description: () => 'Read the workspace papers.json library',

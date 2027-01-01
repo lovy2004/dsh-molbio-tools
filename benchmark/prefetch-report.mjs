@@ -7,7 +7,10 @@
  * Sources: benchmark report JSON files (benchmark/reports/*.json, gitignored
  * measurements). New reports carry a `prefetch` block recorded on the exact
  * rendered instruction; older reports are re-predicted from today's
- * renderInstruction(task). Reports with no matching task are skipped.
+ * renderInstruction(task). Reports with no matching task are skipped when they
+ * were auto-discovered; a report the user named explicitly is never dropped
+ * silently (bad JSON, an unreadable file or an empty/no-match report is an
+ * error and makes the CLI exit non-zero).
  *
  * The focus is the FIRST molbio_* tool call other than molbio_toolbox:
  * prefetch reveals up to two concrete tools in the next model step, so a
@@ -90,6 +93,39 @@ export function formatSummary(name, summary) {
   return lines.join('\n');
 }
 
+/**
+ * Summarise report files, keeping unusable files visible to the caller.
+ *
+ * Pure file-level helper: no process exit, no printing. `failures` entries are
+ * marked `explicit` when the path came from the user's argument list, so the
+ * CLI can treat those as errors while auto-discovered files are skipped with a
+ * warning. A missing results array or zero matching tasks is a failure too:
+ * those used to be silent `continue`s that let `0/0` look like success.
+ */
+export async function summarizeReportFiles(paths, tasks, options = {}) {
+  const explicit = options.explicit instanceof Set ? options.explicit : new Set(options.explicit ?? []);
+  const reports = [];
+  const failures = [];
+  for (const path of paths) {
+    const isExplicit = explicit.has(path);
+    try {
+      let text;
+      try { text = await readFile(path, 'utf8'); }
+      catch (error) { throw new Error(`cannot read report: ${error?.message ?? String(error)}`); }
+      let report;
+      try { report = JSON.parse(text); }
+      catch (error) { throw new Error(`invalid JSON: ${error?.message ?? String(error)}`); }
+      if (!Array.isArray(report?.results)) throw new Error('not a benchmark report (missing a `results` array)');
+      const summary = summarizeReport(report, tasks);
+      if (summary.tasks === 0) throw new Error('no results match the current benchmark tasks');
+      reports.push({ path, summary });
+    } catch (error) {
+      failures.push({ path, explicit: isExplicit, message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return { reports, failures };
+}
+
 async function reportPaths(explicit) {
   if (explicit.length > 0) return explicit;
   let names = [];
@@ -107,15 +143,15 @@ async function main() {
     process.exit(2);
   }
   const { tasks } = await loadTasks();
-  const reports = [];
-  for (const path of paths) {
-    let report;
-    try { report = JSON.parse(await readFile(path, 'utf8')); } catch { continue; }
-    if (!Array.isArray(report?.results)) continue;
-    const summary = summarizeReport(report, tasks);
-    if (summary.tasks === 0) continue;
-    reports.push({ path, summary });
+  const { reports, failures } = await summarizeReportFiles(paths, tasks, { explicit });
+  for (const failure of failures) {
+    if (failure.explicit) {
+      console.error(`prefetch-report: error: ${failure.path}: ${failure.message}`);
+    } else {
+      console.error(`prefetch-report: warning: skipping auto-discovered report ${failure.path}: ${failure.message}`);
+    }
   }
+  const explicitFailures = failures.filter((failure) => failure.explicit);
   if (reports.length === 0) {
     console.error('prefetch-report: no readable benchmark reports with matching tasks');
     process.exit(2);
@@ -132,25 +168,29 @@ async function main() {
       recordedPredictions: summary.recordedPredictions,
       rows: summary.rows,
     })), null, 2));
-    return;
+  } else {
+    let totalTasks = 0;
+    let totalFirst = 0;
+    let totalHit = 0;
+    let totalTop1 = 0;
+    let totalLoader = 0;
+    let totalRecorded = 0;
+    for (const { path, summary } of reports) {
+      console.log(formatSummary(path.replace(/^.*benchmark[\\/]reports[\\/]/, ''), summary));
+      totalTasks += summary.tasks;
+      totalFirst += summary.withFirstTool;
+      totalHit += summary.predictedHit;
+      totalTop1 += summary.top1Exact;
+      totalLoader += summary.loaderCalls;
+      totalRecorded += summary.recordedPredictions;
+    }
+    if (reports.length > 1) {
+      console.log(`all reports (rows count repeated task runs): tasks ${totalTasks}, first molbio tool ${totalFirst}; predicted includes first ${totalHit}/${totalFirst}; top-1 exact ${totalTop1}/${totalFirst}; loader called ${totalLoader}/${totalTasks}; predictions recorded ${totalRecorded}/${totalTasks}`);
+    }
   }
-  let totalTasks = 0;
-  let totalFirst = 0;
-  let totalHit = 0;
-  let totalTop1 = 0;
-  let totalLoader = 0;
-  let totalRecorded = 0;
-  for (const { path, summary } of reports) {
-    console.log(formatSummary(path.replace(/^.*benchmark[\\/]reports[\\/]/, ''), summary));
-    totalTasks += summary.tasks;
-    totalFirst += summary.withFirstTool;
-    totalHit += summary.predictedHit;
-    totalTop1 += summary.top1Exact;
-    totalLoader += summary.loaderCalls;
-    totalRecorded += summary.recordedPredictions;
-  }
-  if (reports.length > 1) {
-    console.log(`all reports (rows count repeated task runs): tasks ${totalTasks}, first molbio tool ${totalFirst}; predicted includes first ${totalHit}/${totalFirst}; top-1 exact ${totalTop1}/${totalFirst}; loader called ${totalLoader}/${totalTasks}; predictions recorded ${totalRecorded}/${totalTasks}`);
+  if (explicitFailures.length > 0) {
+    console.error(`prefetch-report: ${explicitFailures.length} explicitly named report file(s) could not be used`);
+    process.exit(2);
   }
 }
 

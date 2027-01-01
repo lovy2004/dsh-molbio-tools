@@ -2312,8 +2312,13 @@ function makeTemplate(n, seed = 42) {
     assert.equal(pair.forward.mispriming_count, 0);
     assert.deepEqual(pair.forward.mispriming_sites, []);
   }
-  const strict = await run('molbio_design_primers', { ...params, check_mispriming: true, mispriming_max_sites: 1 });
-  assert.equal(strict.pairs.length, 0, 'with the duplicated block every primer has >= 1 extra site → all pairs rejected');
+  // Every primer's own binding site is excluded; the duplicated block leaves
+  // exactly one extra 3' site, so max_sites=0 rejects all pairs and max_sites=1
+  // allows them. (The old forward exclusion anchored on f.start and counted the
+  // primer's own tail as an extra site, which made the pre-fix max_sites=1 case
+  // reject everything.)
+  const strict = await run('molbio_design_primers', { ...params, check_mispriming: true, mispriming_max_sites: 0 });
+  assert.equal(strict.pairs.length, 0, 'with the duplicated block every primer has one extra site → max_sites=0 rejects all pairs');
   const loose = await run('molbio_design_primers', { ...params, check_mispriming: true, mispriming_max_sites: 10 });
   assert.ok(loose.pairs.length > 0);
   const pair = loose.pairs[0];
@@ -2531,9 +2536,9 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   // A hand-edited library with a null entry is rejected with a named input
   // error, not a raw TypeError from paperKey()/render().
   memFs.files.set(at('bad-papers.json'), JSON.stringify({ papers: [null] }));
-  await assert.rejects(() => run('molbio_paper_list', { file: at('bad-papers.json') }), /every entry in "papers" must be an object/);
+  await assert.rejects(() => run('molbio_paper_list', { file: at('bad-papers.json') }), /entry 1 in "papers" must be an object/);
   memFs.files.set(at('bad-protocols.json'), JSON.stringify({ protocols: [null] }));
-  await assert.rejects(() => run('molbio_protocol_list', { file: at('bad-protocols.json') }), /every entry in "protocols" must be an object/);
+  await assert.rejects(() => run('molbio_protocol_list', { file: at('bad-protocols.json') }), /entry 1 in "protocols" must be an object/);
 }
 
 // ── v13: reaction-condition knobs (salt / primer concentration) ─────────────
@@ -3594,8 +3599,8 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   await assert.rejects(() => run('molbio_multiplex_check', { targets: [{ name: 'x' }] }), /targets\[0\]\.sequence": missing/);
   await assert.rejects(() => run('molbio_multiplex_check', { targets: [{ name: 'x', sequence: slice, forward: 'ACGTACGTACGTACGTAC' }] }), /must give both forward and reverse primers/);
   await assert.rejects(() => run('molbio_multiplex_check', { targets: multiplexTargets, dimer_tm_threshold: 0 }), /dimer_tm_threshold must be a positive/);
-  await assert.rejects(() => run('molbio_multiplex_check', { targets: multiplexTargets, annealing_offset_c: 20 }), /annealing_offset_c must be a number between 0 and 15/);
-  await assert.rejects(() => run('molbio_multiplex_check', { targets: multiplexTargets, primer_concentration_nm: 5 }), /primer_concentration_nm must be a number between 20 and 1000/);
+  await assert.rejects(() => run('molbio_multiplex_check', { targets: multiplexTargets, annealing_offset_c: 20 }), /annealing_offset_c.*(between 0 and 15|must be <= 15)/);
+  await assert.rejects(() => run('molbio_multiplex_check', { targets: multiplexTargets, primer_concentration_nm: 5 }), /primer_concentration_nm.*(between 20 and 1000|must be >= 20)/);
 
   // ── helical wheel ─────────────────────────────────────────────────────────
   const wheel = await run('molbio_helical_wheel', { sequence: 'INLKALAALAKKIL' });
@@ -4224,7 +4229,8 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   assert.equal(leucine.rscu.CTG, 6, 'Leu has six codons in E. coli');
   assert.equal(leucine.rscu.TTA, 0, 'and the unused ones are reported as 0');
   assert.equal(leucine.cai, 1);
-  assert.equal(leucine.n_codon, 1.03, 'a single-codon CDS is maximally biased; Nc pins the Wright table');
+  assert.equal(leucine.n_codon, 0, 'Nc needs observed 2-, 4- and 6-fold families; a one-family CDS is not estimable');
+  assert.equal(leucine.n_codon_interpretation, 'not computable for this sequence');
 
   // 5. The frequency tables must be complete: 61 sense codons per host, each
   //    amino-acid family summing to 1, and no stop codons.

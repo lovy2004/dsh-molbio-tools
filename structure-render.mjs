@@ -62,6 +62,23 @@ export const DEFAULT_STRUCTURE_VIEW = Object.freeze({
 /** A single frame above this atom count is refused rather than freezing the tab. */
 export const MAX_RENDER_ATOMS = 12000;
 
+/**
+ * Upper bound on bonds in one frame. The parser already caps explicit bonds at
+ * the same number; the renderer re-checks because bond inference can invent a
+ * quadratic number of "bonds" from a degenerate (overlapping) coordinate set
+ * that the atom cap alone does not catch.
+ */
+export const MAX_STRUCTURE_BONDS = 40000;
+
+/**
+ * A heavy atom never has this many covalent neighbours in a real molecule;
+ * hitting the limit means the coordinates are collapsed, not a hard case.
+ */
+const MAX_BONDS_PER_ATOM = 16;
+
+/** Hard ceiling on pair distance tests, so even a bond-free dense layout ends. */
+const MAX_BOND_SCAN_CHECKS = 4_000_000;
+
 const VDW = { H: 1.20, C: 1.70, N: 1.55, O: 1.52, P: 1.80, S: 1.80, F: 1.47, CL: 1.75, BR: 1.85, I: 1.98, FE: 1.80, ZN: 1.39, MG: 1.73, CA: 1.95, NA: 2.27, K: 2.75 };
 const COVALENT = { H: 0.31, C: 0.76, N: 0.71, O: 0.66, P: 1.07, S: 1.05, F: 0.57, CL: 1.02, BR: 1.20, I: 1.39, FE: 1.24, ZN: 1.22, MG: 1.41, CA: 1.76, NA: 1.66, K: 2.03 };
 const BG = [247, 249, 251];
@@ -105,12 +122,16 @@ function gridIndex(atoms, cell) {
  * bonded neighbour in the common C-C/N-C/O-C cases.
  * @param {Array} atoms
  * @returns {Array<[number, number]>} index pairs into `atoms`.
+ * @throws {MolbioInputError} when the coordinates are too dense to bond
+ *   (too many bonds per atom, too many bonds overall, or too many pairs scanned).
  */
 export function inferStructureBonds(atoms) {
   const bonds = [];
   if (!Array.isArray(atoms) || atoms.length < 2 || atoms.length > MAX_RENDER_ATOMS) return bonds;
   const cell = 2.4;
   const grid = gridIndex(atoms, cell);
+  const degree = new Uint16Array(atoms.length);
+  let checks = 0;
   for (let i = 0; i < atoms.length; i++) {
     const a = atoms[i];
     if (a.element === 'H') continue;
@@ -126,9 +147,23 @@ export function inferStructureBonds(atoms) {
             if (j <= i) continue;
             const b = atoms[j];
             if (b.element === 'H') continue;
+            // Check the work budget before the expensive distance test so a
+            // collapsed coordinate cloud cannot keep the page busy scanning.
+            if (++checks > MAX_BOND_SCAN_CHECKS) {
+              throw new MolbioInputError(`the structure is too dense to infer bonds: more than ${MAX_BOND_SCAN_CHECKS} candidate atom pairs were scanned; the preview refuses structures whose atoms overlap`);
+            }
             const distance = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
             const limit = (COVALENT[a.element] ?? 0.8) + (COVALENT[b.element] ?? 0.8) + 0.45;
-            if (distance > 0.35 && distance <= limit) bonds.push([i, j]);
+            if (!(distance > 0.35 && distance <= limit)) continue;
+            if (degree[i] >= MAX_BONDS_PER_ATOM || degree[j] >= MAX_BONDS_PER_ATOM) {
+              throw new MolbioInputError(`the structure is too dense to draw: an atom would have more than ${MAX_BONDS_PER_ATOM} covalent neighbours; the preview refuses structures whose atoms overlap`);
+            }
+            if (bonds.length >= MAX_STRUCTURE_BONDS) {
+              throw new MolbioInputError(`the structure has more than ${MAX_STRUCTURE_BONDS} covalent bonds; the preview refuses structures that dense (draw it as space-filling or use a smaller model)`);
+            }
+            bonds.push([i, j]);
+            degree[i]++;
+            degree[j]++;
           }
         }
       }
@@ -164,6 +199,9 @@ function explicitBonds(record, bySerial) {
     const key = a < b ? `${a}:${b}` : `${b}:${a}`;
     if (seen.has(key)) continue;
     seen.add(key);
+    if (bonds.length >= MAX_STRUCTURE_BONDS) {
+      throw new MolbioInputError(`the structure declares more than ${MAX_STRUCTURE_BONDS} bonds; the preview refuses structures that dense`);
+    }
     bonds.push([a, b]);
   }
   return bonds;
@@ -182,6 +220,9 @@ function bondList(record, atoms, bySerial, representation) {
     const key = a < b ? `${a}:${b}` : `${b}:${a}`;
     if (seen.has(key)) continue;
     seen.add(key);
+    if (merged.length >= MAX_STRUCTURE_BONDS) {
+      throw new MolbioInputError(`the structure has more than ${MAX_STRUCTURE_BONDS} bonds after adding the file's explicit bonds; the preview refuses structures that dense`);
+    }
     merged.push([a, b]);
   }
   return merged;

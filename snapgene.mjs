@@ -45,19 +45,34 @@ function decodeEntities(value) {
   });
 }
 
+/**
+ * Append one decoded text run to a node. `text` stays the flat concatenation
+ * of the node's own runs (existing callers read it); `content` keeps those
+ * runs and the child elements together in document order, which is what a
+ * mixed-content value such as <ArticleTitle>A <i>KRAS</i> study</ArticleTitle>
+ * needs to be read back without losing or reordering words.
+ */
+function appendXmlText(node, value) {
+  if (value === '') return;
+  node.text += value;
+  const last = node.content[node.content.length - 1];
+  if (typeof last === 'string') node.content[node.content.length - 1] = last + value;
+  else node.content.push(value);
+}
+
 /** Parse a well-formed XML document into a plain node tree. Tolerant of whitespace. */
 export function parseXml(text) {
-  const root = { tag: '#root', attrs: {}, children: [], text: '' };
+  const root = { tag: '#root', attrs: {}, children: [], text: '', content: [] };
   const stack = [root];
   let i = 0;
   const n = text.length;
   while (i < n) {
     const lt = text.indexOf('<', i);
     if (lt === -1) {
-      stack[stack.length - 1].text += decodeEntities(text.slice(i));
+      appendXmlText(stack[stack.length - 1], decodeEntities(text.slice(i)));
       break;
     }
-    if (lt > i) stack[stack.length - 1].text += decodeEntities(text.slice(i, lt));
+    if (lt > i) appendXmlText(stack[stack.length - 1], decodeEntities(text.slice(i, lt)));
     i = lt;
     if (text.startsWith('<?', i)) {
       const end = text.indexOf('?>', i);
@@ -74,7 +89,7 @@ export function parseXml(text) {
     if (text.startsWith('<![CDATA[', i)) {
       const end = text.indexOf(']]>', i);
       if (end === -1) break;
-      stack[stack.length - 1].text += text.slice(i + 9, end);
+      appendXmlText(stack[stack.length - 1], text.slice(i + 9, end));
       i = end + 3;
       continue;
     }
@@ -96,15 +111,38 @@ export function parseXml(text) {
       i = end + 1;
       continue;
     }
-    const node = { tag: nameMatch[1], attrs: {}, children: [], text: '' };
+    const node = { tag: nameMatch[1], attrs: {}, children: [], text: '', content: [] };
     const attrRe = /([A-Za-z_][\w:.-]*)\s*=\s*"([^"]*)"/g;
     let match;
     while ((match = attrRe.exec(inner)) !== null) node.attrs[match[1]] = decodeEntities(match[2]);
-    stack[stack.length - 1].children.push(node);
+    const parent = stack[stack.length - 1];
+    parent.children.push(node);
+    parent.content.push(node);
     if (!selfClose) stack.push(node);
     i = end + 1;
   }
   return root;
+}
+
+/**
+ * Full text of a node in document order: the node's own text runs and those of
+ * every descendant, interleaved exactly as they appear in the source. Inline
+ * PubMed markup (<i>, <sup>, <b>, ...) therefore contributes its words instead
+ * of being dropped when a reader takes only `node.text`. Nodes built without
+ * `content` (hand-made test trees, older serialized shapes) fall back to
+ * `text` followed by their children.
+ */
+export function textContent(node) {
+  if (node === null || node === undefined) return '';
+  if (typeof node === 'string') return node;
+  if (Array.isArray(node.content)) {
+    let out = '';
+    for (const item of node.content) out += typeof item === 'string' ? item : textContent(item);
+    return out;
+  }
+  let out = typeof node.text === 'string' ? node.text : '';
+  for (const child of Array.isArray(node.children) ? node.children : []) out += textContent(child);
+  return out;
 }
 
 function attrOf(node, name) {

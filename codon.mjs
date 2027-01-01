@@ -197,11 +197,13 @@ export function codonUsageAnalysis(raw, options = {}) {
   if (ambiguous.length > 0) warnings.push(`${ambiguous.length} codon(s) contain ambiguous bases and are excluded from the frequency counts`);
   if (!normalized.startsWith('ATG')) warnings.push('the sequence does not start with ATG (no obvious start codon)');
   const internalStops = [];
-  definite.forEach((codon, index) => {
+  codons.forEach((codon, index) => {
+    if (!/^[ACGT]{3}$/.test(codon)) return; // ambiguous codons are not counted
     if (!STOP_CODONS.has(codon)) return;
     // A stop is only "internal" when it is not the final codon of the CDS —
-    // a terminal stop is the normal end of a coding sequence.
-    if (index === definite.length - 1) return;
+    // a terminal stop is the normal end of a coding sequence. Positions are
+    // real codon numbers, not indexes into the filtered `definite` array.
+    if (index === codons.length - 1) return;
     internalStops.push({ codon, position: index + 1 });
   });
   if (internalStops.length > 0) warnings.push(`${internalStops.length} internal stop codon(s) found`);
@@ -287,36 +289,48 @@ export function codonUsageAnalysis(raw, options = {}) {
   const gc3 = gc3Total === 0 ? 0 : round(((gc3Counts.G + gc3Counts.C) / gc3Total) * 100, 2);
   const gc123 = positionGc.map((value) => (definite.length === 0 ? 0 : round((value / definite.length) * 100, 2)));
 
-  let nc = 0;
-  let ncUsableFamilies = 0;
-  const ncDetail = [];
+  // Wright's Nc uses the OBSERVED homozygosity per synonymous family —
+  // F = (n * sum p_i^2 - 1) / (n - 1) — averaged within each degeneracy class
+  // (2-, 3-, 4- and 6-fold), then Nc = 2 + 9/F2 + 1/F3 + 5/F4 + 3/F6. The
+  // old code substituted the GC3-based expectation for every family, so Nc
+  // was a function of GC3 alone (uniform use of all 61 codons gave 22.42
+  // instead of 61).
+  const homozygosityByClass = new Map([2, 3, 4, 6].map((size) => [size, []]));
   for (const [aminoAcid, entries] of families) {
     const observed = familyObserved.get(aminoAcid) ?? 0;
     const codonCount = entries.length;
-    if (observed === 0) continue;
-    if (codonCount === 1) continue; // Met/Trp carry no information about bias
+    if (codonCount <= 1) continue; // Met/Trp carry no information about bias
+    if (observed < 2) continue; // F is undefined for a single observed codon
     let sumSquares = 0;
     for (const [codon] of entries) {
       const count = counts.get(codon) ?? 0;
       sumSquares += (count / observed) ** 2;
     }
     const homozygosity = (observed * sumSquares - 1) / (observed - 1);
-    const expected = expectedHomozygosity(gc3, codonCount);
-    if (expected === undefined) {
-      nc += 1 / Math.max(homozygosity, 1e-9);
-      ncUsableFamilies++;
-      ncDetail.push({ amino_acid: aminoAcid, codons: codonCount, homozygosity: round(homozygosity, 4), expectation: 'observed' });
-      continue;
-    }
-    nc += 1 / Math.max(expected, 1e-9);
-    ncUsableFamilies++;
-    ncDetail.push({ amino_acid: aminoAcid, codons: codonCount, homozygosity: round(homozygosity, 4), expectation: round(expected, 4) });
+    if (!(homozygosity > 0)) continue; // no reliable estimate from an all-equal tiny sample
+    homozygosityByClass.get(codonCount).push(homozygosity);
   }
-  const ncValue = ncUsableFamilies === 0 ? 0 : round(nc, 2);
+  const classMean = (size) => {
+    const values = homozygosityByClass.get(size);
+    return values.length === 0 ? undefined : values.reduce((sum, value) => sum + value, 0) / values.length;
+  };
+  const f2 = classMean(2);
+  let f3 = classMean(3);
+  const f4 = classMean(4);
+  const f6 = classMean(6);
+  if (f3 === undefined && f2 !== undefined && f4 !== undefined) f3 = (f2 + f4) / 2;
+  let ncValue = 0;
+  if (f2 !== undefined && f4 !== undefined && f6 !== undefined) {
+    let nc = 2 + 9 / f2 + 5 / f4 + 3 / f6;
+    if (f3 !== undefined) nc += 1 / f3;
+    else nc += 3; // Wright's fallback when the 3-fold class has no estimate
+    ncValue = round(Math.min(nc, 61), 2);
+  }
 
   // ── rare codons ──────────────────────────────────────────────────────────
   const rareCodons = [];
-  definite.forEach((codon, index) => {
+  codons.forEach((codon, index) => {
+    if (!/^[ACGT]{3}$/.test(codon)) return; // ambiguous codons are not counted
     if (STOP_CODONS.has(codon)) return;
     const aminoAcid = STANDARD_CODE[codon];
     if (isSingletonFamily(aminoAcid)) return;
@@ -355,7 +369,11 @@ export function codonUsageAnalysis(raw, options = {}) {
   if (Number.isInteger(window) && window > 0) {
     if (window < 3) throw new MolbioInputError('region_window must be at least 3 codons');
     const weights = [];
-    for (const codon of definite) {
+    for (const codon of codons) {
+      if (!/^[ACGT]{3}$/.test(codon)) {
+        weights.push(undefined);
+        continue;
+      }
       const aminoAcid = STANDARD_CODE[codon];
       const entries = families.get(aminoAcid) ?? [];
       if (isSingletonFamily(aminoAcid) || STOP_CODONS.has(codon)) {
@@ -366,7 +384,7 @@ export function codonUsageAnalysis(raw, options = {}) {
       const frequency = CODON_FREQUENCIES[host][codon] ?? 0;
       weights.push(frequency === 0 ? 0.5 / maxFrequency : frequency / maxFrequency);
     }
-    for (let start = 0; start + window <= definite.length; start++) {
+    for (let start = 0; start + window <= codons.length; start++) {
       const slice = weights.slice(start, start + window).filter((value) => value !== undefined);
       if (slice.length === 0) continue;
       const mean = Math.exp(slice.reduce((sum, value) => sum + Math.log(value), 0) / slice.length);

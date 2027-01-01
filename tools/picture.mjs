@@ -129,7 +129,11 @@ function svgFileName(name) {
 async function writeSvgFile(ctx, exec, args, svg, defaultName) {
   const fs = fsService(ctx);
   const policy = resolveSandboxPolicy(ctx, exec);
-  const file = workspaceFilePath(args.output_path ?? svgFileName(defaultName), exec, policy?.workspaceRoot);
+  // Every other write parameter in this plugin treats an empty string as
+  // "not supplied". `??` alone let output_path:'' through, which resolved to
+  // the workspace directory instead of the deterministic default file name.
+  const outputPath = typeof args.output_path === 'string' && args.output_path !== '' ? args.output_path : svgFileName(defaultName);
+  const file = workspaceFilePath(outputPath, exec, policy?.workspaceRoot);
   await writeWorkspaceFile(fs, file, svg, policy);
   let viewed = false;
   if (args.auto_view !== false) {

@@ -66,10 +66,15 @@ export function segmentMatches(normalized, targets) {
 }
 
 /** Every occurrence offset of one cue in the normalized text. */
-function cueIndices(normalized, cue) {
+export function cueIndices(normalized, cue) {
   if (cue.regex === undefined) {
+    // An empty or non-string needle cannot match a real cue, and String#indexOf
+    // with '' returns the current position even past the end: `at + step`
+    // clamps back to `length` and the loop spins forever. Treat it as "no
+    // occurrences" instead of relying on the vocabulary always being clean.
+    if (typeof cue.needle !== 'string' || cue.needle.length === 0) return [];
     const indices = [];
-    const step = Math.max(1, cue.needle.length);
+    const step = cue.needle.length;
     let at = normalized.indexOf(cue.needle);
     while (at !== -1) {
       indices.push(at);

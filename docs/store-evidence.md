@@ -217,7 +217,7 @@ pnpm 的 hoisted linker 会在 `node_modules/` 留下一个指向仓库目录的
 （已不在 lockfile、dependencies、bundles 中，`--dump-config` 也不引用它）。这是 pnpm 对
 目录 link 的清理行为，不是插件状态残留；用 tarball 安装时该残留不出现。
 
-## 5. 仓库内验证（当前：1.3.0 / DSH 0.4.1-alpha.1）
+## 5. 仓库内验证（当前：1.4.0 / DSH 0.4.1-alpha.1）
 
 ```text
 node test/contract.mjs       → 17 checks passed（host 契约、client 产物、tarball 覆盖、声明回退的突变自检）
@@ -232,7 +232,7 @@ npm run test:release         → 13 checks passed（含 npm 版本探测）
 `client`、`panel-render`、`client-mount`、`map-card`、`prompt`、`toolboxes`、`prefetch` / `prefetch-tools`、
 `svgpng`（23）、`svgio`（16）、`charts`（26/26）、`structure`、`benchmark-profile`（18 行 / 73 工具）、
 `benchmark-score` / `coverage` / `changed` / `jobs` 与离线 benchmark（75 题）也全部通过。
-**1.3.0 沿用 1.2.0 的 DSH 基线，没有重跑一次性 Profile 的安装 / 启动 / 卸载流程，也没有做浏览器 UI 点击验收**；
+**1.4.0 沿用 1.2.0 的 DSH 基线（未改兼容声明或 preset 行），没有重跑一次性 Profile 的安装 / 启动 / 卸载流程，也没有做浏览器 UI 点击验收**；
 最近一次完整实测仍是第 3 节的 0.23.0 记录（各版本具体验证范围见 [CHANGELOG.md](../CHANGELOG.md)）。
 
 `test/release.mjs` 在完整权限的本地会话里用 `npm run test:release` 运行，13 项全部通过（包括末尾的 npm 版本探测）。

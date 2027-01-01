@@ -12,6 +12,17 @@ function cleanSequence(text) {
 }
 
 /**
+ * Cap on records materialised from one 50 MB file. Tiny headers (" >a\nA\n") can
+ * otherwise create ~10M objects from a legal file and exhaust the host heap; a
+ * real 50 MB FASTQ holds ~150k reads, so 500k is generous.
+ */
+export const MAX_SEQ_RECORDS = 500_000;
+
+function tooManyRecords() {
+  return new MolbioInputError(`the file has more than ${MAX_SEQ_RECORDS} sequence records; split it into smaller files`);
+}
+
+/**
  * Parse FASTA text.
  * @returns {Array<{id: string, description: string, sequence: string}>}
  */
@@ -27,7 +38,16 @@ export function parseFasta(text) {
     // warning — the most expensive kind of wrong answer.
     if (line.startsWith(';')) continue;
     if (line.startsWith('>')) {
-      if (current !== undefined && current.sequence !== '') entries.push(current);
+      // Keep every header that has been seen, even when its sequence is empty.
+      // Dropping an empty record shifted the 1-based record numbers of every
+      // later entry, so `record: "2"` on a file whose first record was empty
+      // selected the second header's sequence under the first header's index.
+      // An empty sequence is still rejected where it is used (the normalizers
+      // raise MolbioInputError), but it no longer corrupts record selection.
+      if (current !== undefined) {
+        if (entries.length >= MAX_SEQ_RECORDS) throw tooManyRecords();
+        entries.push(current);
+      }
       const header = line.slice(1).trim();
       const space = header.search(/\s/);
       current = {
@@ -40,7 +60,10 @@ export function parseFasta(text) {
     if (current === undefined) throw new MolbioInputError('not valid FASTA: sequence data before the first header');
     current.sequence += cleanSequence(line);
   }
-  if (current !== undefined && current.sequence !== '') entries.push(current);
+  if (current !== undefined) {
+    if (entries.length >= MAX_SEQ_RECORDS) throw tooManyRecords();
+    entries.push(current);
+  }
   if (entries.length === 0) throw new MolbioInputError('no FASTA entries found');
   return entries;
 }
@@ -55,7 +78,15 @@ export function parseFastq(text) {
   let i = 0;
   while (i < lines.length) {
     const header = lines[i];
-    if (header === undefined || header === '') break;
+    if (header === undefined) break;
+    // A blank line between records (or one before the first / after the last
+    // record) is a separator, not the end of the file. The old `break` here
+    // silently dropped every read after the first blank separator, so QC and
+    // trimming processed only a prefix and still reported no truncation.
+    if (header.trim() === '') {
+      i++;
+      continue;
+    }
     if (!header.startsWith('@')) throw new MolbioInputError(`not valid FASTQ at line ${i + 1}: expected a header starting with "@"`);
     i++;
     let sequence = '';
@@ -71,6 +102,7 @@ export function parseFastq(text) {
       i++;
     }
     if (quality.length < sequence.length) throw new MolbioInputError(`not valid FASTQ: quality shorter than sequence for ${header}`);
+    if (entries.length >= MAX_SEQ_RECORDS) throw tooManyRecords();
     const idPart = header.slice(1).trim();
     const space = idPart.search(/\s/);
     entries.push({

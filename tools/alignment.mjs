@@ -152,6 +152,16 @@ const MAX_PREALIGNED_SEQUENCES = 500;
 
 const MAX_PREALIGNED_CELLS = 20_000_000;
 
+/**
+ * Conservation analysis and alignment post-processing both compare every pair
+ * of rows across every column (pairwise identities, identity matrix), which is
+ * O(rows^2 * columns) — not the rows * columns the cell cap counted. 500 rows x
+ * 40,000 columns is only 20M cells but ~5e9 pairwise column comparisons, so
+ * that cap let a 30-45 s call through. Bound the real work instead: 200M
+ * comparisons is roughly 1-2 s and still admits e.g. 500 rows x 1,600 columns.
+ */
+const MAX_PREALIGNED_PAIRWISE_COMPARISONS = 200_000_000;
+
 /** Guard pre-aligned inputs: pairwise work is O(n^2 * columns). */
 function assertPrealignedLimits(rows, toolName) {
   if (rows.length > MAX_PREALIGNED_SEQUENCES) {
@@ -161,6 +171,27 @@ function assertPrealignedLimits(rows, toolName) {
   if (cells > MAX_PREALIGNED_CELLS) {
     throw new MolbioInputError(`${toolName}: the pre-aligned input has ${cells} cells (limit ${MAX_PREALIGNED_CELLS}); split it into smaller alignments.`);
   }
+}
+
+/**
+ * Shared by molbio_conservation and molbio_alignment_postprocess: both run
+ * pairwiseIdentities-style scans over every pair of rows, so both must pass
+ * the same pairwise-work budget before doing any O(n^2 * columns) work.
+ */
+function assertPairwiseComparisonBudget(rows, toolName) {
+  const n = rows.length;
+  const columns = rows[0]?.length ?? 0;
+  const pairs = (n * (n - 1)) / 2;
+  const comparisons = pairs * columns;
+  if (comparisons <= MAX_PREALIGNED_PAIRWISE_COMPARISONS) return;
+  const maxColumns = Math.max(1, Math.floor(MAX_PREALIGNED_PAIRWISE_COMPARISONS / pairs));
+  let maxRows = 2;
+  while (((maxRows + 1) * maxRows) / 2 * columns <= MAX_PREALIGNED_PAIRWISE_COMPARISONS) maxRows++;
+  throw new MolbioInputError(
+    `${toolName}: ${n} sequences x ${columns} columns needs about ${comparisons} pairwise column comparisons (budget ${MAX_PREALIGNED_PAIRWISE_COMPARISONS}); `
+    + 'every pair of rows is compared across every column, so the work grows with rows^2 x columns. '
+    + `Shrink the input: at ${n} sequences keep at most ${maxColumns} columns, at ${columns} columns keep at most ${maxRows} sequences, or split the alignment into smaller groups.`,
+  );
 }
 
 async function alignmentRowsFor(ctx, exec, args, toolName) {
@@ -355,6 +386,7 @@ const conservationTool = (ctx) => define({
       }
       source = 'msa';
     }
+    assertPairwiseComparisonBudget(rows, 'molbio_conservation');
     return { source, ...conservationAnalysis(rows, threshold) };
   },
 });
@@ -463,6 +495,7 @@ const alignmentPostprocessTool = (ctx) => define({
   },
   async execute(args, exec) {
     const { rows, source } = await alignmentRowsFor(ctx, exec, args, 'molbio_alignment_postprocess');
+    assertPairwiseComparisonBudget(rows, 'molbio_alignment_postprocess');
     return {
       source,
       ...alignmentPostprocess(rows, {

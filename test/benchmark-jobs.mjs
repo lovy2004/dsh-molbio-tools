@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { DEFAULT_JOBS, mapPool, parseArgs, renderMarkdown } from '../benchmark/run.mjs';
-import { WORKSPACE_ROOT, makeWorkspace, pruneWorkspaces } from '../benchmark/tools.mjs';
+import { WORKSPACE_LOCK, WORKSPACE_MAX_AGE_MS, WORKSPACE_ROOT, makeWorkspace, pruneWorkspaces } from '../benchmark/tools.mjs';
 
 assert.equal(DEFAULT_JOBS, 5, 'the default pool width is 5');
 
@@ -52,6 +52,21 @@ assert.equal(DEFAULT_JOBS, 5, 'the default pool width is 5');
   assert.throws(() => parseArgs(['--jobs', 'many']), /positive integer/);
   assert.throws(() => parseArgs(['--jobs']), /positive integer/);
   assert.equal(parseArgs(['--offline', '--jobs', '3']).jobs, 3, 'the flag parses in any mode (the model loop consumes it)');
+  // Value-taking flags must never silently fall back to a default.
+  assert.throws(() => parseArgs(['--task']), /--task takes a value/);
+  assert.throws(() => parseArgs(['--task', '--offline']), /--task takes a value/);
+  assert.throws(() => parseArgs(['--tools']), /--tools takes a value/);
+  assert.throws(() => parseArgs(['--tools', '--model']), /--tools takes a value/);
+  assert.throws(() => parseArgs(['--timeout']), /--timeout takes a value/);
+  assert.throws(() => parseArgs(['--timeout', '--offline']), /--timeout takes a value/);
+  assert.throws(() => parseArgs(['--timeout', 'abc']), /positive number/);
+  assert.throws(() => parseArgs(['--timeout', '0']), /positive number/);
+  assert.throws(() => parseArgs(['--timeout', '-5']), /positive number/);
+  assert.throws(() => parseArgs(['--timeout', 'Infinity']), /positive number/);
+  assert.throws(() => parseArgs(['--timeout', 'NaN']), /positive number/);
+  assert.equal(parseArgs(['--task', 'fasta-tools']).task, 'fasta-tools');
+  assert.equal(parseArgs(['--tools', 'fasta_fastq']).tools, 'fasta_fastq');
+  assert.equal(parseArgs(['--timeout', '1500']).timeoutMs, 1500);
 }
 
 // ── workspace: fixed root, per-run directory, dispose, prune ───────────────
@@ -61,6 +76,11 @@ assert.equal(DEFAULT_JOBS, 5, 'the default pool width is 5');
   try {
     const one = await makeWorkspace({ root, name: 'run-1' });
     assert.equal(one.path, join(root, 'run-1'));
+    assert.equal(
+      JSON.parse(await readFile(join(one.path, WORKSPACE_LOCK), 'utf8')).pid,
+      process.pid,
+      'a workspace records its owning pid so a concurrent prune can leave it alone',
+    );
     await mkdir(join(one.path, 'task-a'), { recursive: true });
     await writeFile(join(one.path, 'task-a', 'out.txt'), 'x', 'utf8');
     assert.equal(await readFile(join(one.path, 'task-a', 'out.txt'), 'utf8'), 'x');
@@ -72,16 +92,43 @@ assert.equal(DEFAULT_JOBS, 5, 'the default pool width is 5');
     assert.ok((await stat(kept.path)).isDirectory(), 'keep:true leaves the directory');
     await rm(kept.path, { recursive: true, force: true });
 
+    // A fresh workspace (or one whose lock names a live pid) must survive even
+    // when the caller asks to keep zero old directories. This is the M30
+    // regression: the old prune kept only the newest mtime and deleted a
+    // concurrent run's live directory.
+    const live = await makeWorkspace({ root, name: 'run-live' });
+    assert.deepEqual(await pruneWorkspaces(root, { keep: 0 }), [], 'a fresh, live-owned workspace survives prune');
+    const old = new Date(Date.now() - WORKSPACE_MAX_AGE_MS - 60000);
+    await utimes(live.path, old, old);
+    assert.deepEqual(await pruneWorkspaces(root, { keep: 0 }), [], 'age alone does not override a live pid lock');
+    await live.dispose();
+
     const a = await makeWorkspace({ root, name: 'run-a' });
     const b = await makeWorkspace({ root, name: 'run-b' });
+    // Emulate finished/crashed runs: remove the locks, then make them stale.
+    await rm(join(a.path, WORKSPACE_LOCK));
+    await rm(join(b.path, WORKSPACE_LOCK));
     await utimes(a.path, new Date(1000), new Date(1000));
     await utimes(b.path, new Date(2000), new Date(2000));
     const removed = await pruneWorkspaces(root, { keep: 1 });
     assert.deepEqual(removed, ['run-a']);
     await assert.rejects(() => stat(a.path));
-    assert.ok((await stat(b.path)).isDirectory(), 'prune keeps the newest directory');
+    assert.ok((await stat(b.path)).isDirectory(), 'prune keeps the requested newest unlocked directory');
     await a.dispose();
     await b.dispose();
+
+    // An old workspace whose lock names a dead pid is still cleaned up.
+    const dead = await makeWorkspace({ root, name: 'run-dead' });
+    await writeFile(join(dead.path, WORKSPACE_LOCK), JSON.stringify({ pid: 2147483647, startedAt: 0 }));
+    await utimes(dead.path, old, old);
+    assert.deepEqual(await pruneWorkspaces(root, { keep: 0 }), ['run-dead'], 'a crashed run becomes prunable once its pid is gone and it is old');
+
+    // A pre-lock workspace is protected while fresh and swept once old.
+    const legacy = join(root, 'run-legacy');
+    await mkdir(legacy);
+    assert.deepEqual(await pruneWorkspaces(root, { keep: 0 }), [], 'a fresh legacy directory with no lock is protected by age');
+    await utimes(legacy, old, old);
+    assert.deepEqual(await pruneWorkspaces(root, { keep: 0 }), ['run-legacy'], 'an old legacy directory is still cleaned up');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -51,6 +51,23 @@ export const PCR_DEFAULTS = {
   max_returned_sequence: 5000,
 };
 
+/**
+ * Hard ceiling on the binding sites kept per strand per primer pair.
+ *
+ * A 1 Mb poly-A template with an 8-mer primer has a site at virtually every
+ * position (~1,000,000 per strand). Returning all of them produced a 439 MB
+ * JSON for ONE pair and 24 pairs exhausted the heap. Only the FIRST
+ * `MAX_SITES_PER_STRAND` sites in ascending start order are kept; scanning
+ * stops as soon as one more site is found, and the pair reports
+ * `forward_sites_truncated` / `reverse_sites_truncated` so a cut list is never
+ * mistaken for the complete answer. 1000 is far more than anyone reads and,
+ * across the 24-pair ceiling, bounds the response to 48,000 site records.
+ *
+ * Deliberately NOT an option: it is a stability limit, not a knob. Raising it
+ * by passing `max_sites_per_strand` in options has no effect.
+ */
+export const MAX_SITES_PER_STRAND = 1000;
+
 /** Do an IUPAC primer base and a template base agree? Their base sets intersect. */
 function baseMatches(primerBase, templateBase) {
   const primerMask = IUPAC_MASKS[primerBase];
@@ -80,7 +97,9 @@ function sliceSequence(sequence, start, length) {
  * @param {string} primer primer sequence, 5'->3', as it would be ordered
  * @param {'forward'|'reverse'} strand which strand the primer reads
  * @param {{mismatches: number, three_prime_exact: number, circular: boolean}} options
- * @returns {Array<object>} sites, in ascending start order
+ * @returns {{sites: Array<object>, truncated: boolean}} the first
+ *   `MAX_SITES_PER_STRAND` sites in ascending start order, and whether the list
+ *   stopped at that ceiling (i.e. at least one further site exists)
  */
 function findBindingSites(template, primer, strand, options = {}) {
   const allowed = options.mismatches ?? PCR_DEFAULTS.mismatches;
@@ -93,13 +112,14 @@ function findBindingSites(template, primer, strand, options = {}) {
   // A reverse primer is matched as its reverse complement against the top strand.
   const probe = strand === 'reverse' ? reverseComplement(primer) : primer;
   const length = template.length;
-  if (!circular && length < probe.length) return [];
+  if (!circular && length < probe.length) return { sites: [], truncated: false };
   // A circular template has exactly `length` start positions. Scanning
   // `start <= length` examined position `length`, which is position 0 again, so
   // one real site was reported twice (as start=61 on a 60 bp template) and the
   // duplicated site produced a duplicate amplicon.
   const windows = circular ? length : length - probe.length + 1;
   const sites = [];
+  let truncated = false;
   for (let start = 0; start < windows; start++) {
     let mismatches = 0;
     let mismatchPositions = [];
@@ -127,6 +147,14 @@ function findBindingSites(template, primer, strand, options = {}) {
       if (!baseMatches(anchorRegion[offset], templateBase)) anchorMismatches++;
     }
     if (anchorMismatches > 0) continue;
+    // The cap is checked only once a real site is found (not when the array
+    // merely reaches the ceiling), so `truncated` is exact: at least one more
+    // site really exists beyond the retained ones. Scanning then stops, which
+    // also keeps a huge repetitive template from costing a full scan.
+    if (sites.length >= MAX_SITES_PER_STRAND) {
+      truncated = true;
+      break;
+    }
     const ambiguous = [...probe].some((base) => base !== 'A' && base !== 'C' && base !== 'G' && base !== 'T');
     sites.push({
       strand,
@@ -142,14 +170,15 @@ function findBindingSites(template, primer, strand, options = {}) {
       spans_origin: start + probe.length > length,
     });
   }
-  return sites;
+  return { sites, truncated };
 }
 
 /**
  * Run one primer pair against a template.
  *
  * @returns {{name: string, forward: string, reverse: string, forward_sites: Array<object>,
- *   reverse_sites: Array<object>, amplicons: Array<object>, out_of_range: number,
+ *   reverse_sites: Array<object>, forward_sites_truncated: boolean,
+ *   reverse_sites_truncated: boolean, amplicons: Array<object>, out_of_range: number,
  *   verdict: string, best_amplicon: object|undefined}}
  */
 function simulatePair(template, pair, options = {}) {
@@ -165,8 +194,10 @@ function simulatePair(template, pair, options = {}) {
   const reverse = normalizeSequence(pair.reverse);
   if (forward === '') throw new MolbioInputError(`primer pair ${name} forward primer has no bases`);
   if (reverse === '') throw new MolbioInputError(`primer pair ${name} reverse primer has no bases`);
-  const forwardSites = findBindingSites(template, forward, 'forward', { ...settings, circular });
-  const reverseSites = findBindingSites(template, reverse, 'reverse', { ...settings, circular });
+  const forwardScan = findBindingSites(template, forward, 'forward', { ...settings, circular });
+  const reverseScan = findBindingSites(template, reverse, 'reverse', { ...settings, circular });
+  const forwardSites = forwardScan.sites;
+  const reverseSites = reverseScan.sites;
   const amplicons = [];
   let outOfRange = 0;
   let pairsCapped = false;
@@ -229,9 +260,14 @@ function simulatePair(template, pair, options = {}) {
     reverse,
     forward_sites: forwardSites,
     reverse_sites: reverseSites,
+    forward_sites_truncated: forwardScan.truncated,
+    reverse_sites_truncated: reverseScan.truncated,
     amplicons: capped,
     amplicon_count: capped.length,
-    truncated: pairsCapped || amplicons.length > capped.length,
+    // Any of the three cuts makes the answer partial: the pair-evaluation
+    // budget, the amplicon listing cap, or a per-strand site-list cap (which
+    // can hide products whose site lay beyond the retained prefix).
+    truncated: pairsCapped || amplicons.length > capped.length || forwardScan.truncated || reverseScan.truncated,
     out_of_range: outOfRange,
     on_target_count: onTarget.length,
     off_target_count: capped.length - onTarget.length,

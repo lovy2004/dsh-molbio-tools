@@ -32,7 +32,7 @@ import { join, resolve } from 'node:path';
 import { findHarnessRoot, harnessVersion, launcherCommand } from './harness.mjs';
 import { PROFILE_NAME } from './profile.mjs';
 import { changedFiles, resolveChanged } from './changed.mjs';
-import { foldEvents, loadTasks, renderInstruction, scoreSuiteOffline, scoreTrace, tasksForTier } from './score.mjs';
+import { applyProcessStatus, foldEvents, loadTasks, renderInstruction, scoreSuiteOffline, scoreTrace, tasksForTier } from './score.mjs';
 import { makeWorkspace, pruneWorkspaces } from './tools.mjs';
 import { FIXTURES } from './sequences.mjs';
 import { sequenceFilesFor } from './sequence-fixtures.mjs';
@@ -217,6 +217,18 @@ export async function verifyInstructionDelivery(options) {
   ].join('\n');
   const run = await runTask({ ...options, instruction, timeoutMs: 120000 });
   const trace = foldEvents(run.events);
+  // A token echoed by a process that timed out or exited non-zero is not proof
+  // of delivery: the launcher may have printed it and then hung in cleanup, or
+  // died after flushing output. The probe must require a clean exit.
+  if (run.timedOut === true) {
+    return { ok: false, detail: 'the delivery probe timed out — the launcher did not finish a one-line answer' };
+  }
+  if (run.code !== 0) {
+    return {
+      ok: false,
+      detail: `the delivery probe exited with code ${String(run.code)} — no instruction-delivery conclusion can be drawn from that run`,
+    };
+  }
   if (trace.final.includes(token)) return { ok: true, detail: `the model echoed ${token}` };
   const saw = trace.final.trim() === '' ? '(empty answer)' : trace.final.replace(/\s+/g, ' ').slice(0, 200);
   return {
@@ -263,7 +275,14 @@ export function replayReport(options) {
       resultBytes: (recorded.toolResults ?? []).reduce((total, entry) => total + Buffer.byteLength(entry.result ?? '', 'utf8'), 0),
       resultsTruncated: recorded.evidence?.tool_evidence_truncated === true,
     };
-    results.push(scoreTrace(task, trace));
+    // Replay reproduces the run's process verdict too. A recorded timeout or
+    // non-zero exit was an infrastructure failure when it happened, and a
+    // re-grade must not turn that run into a PASS. Reports that predate these
+    // fields are treated as clean exits so their scores stay comparable.
+    results.push(applyProcessStatus(scoreTrace(task, trace), {
+      code: recorded.exitCode === undefined ? 0 : recorded.exitCode,
+      timedOut: recorded.timedOut === true,
+    }));
   }
   return {
     results,
@@ -539,6 +558,16 @@ export function parseArgs(argv) {
     const next = argv[index + 1];
     return next === undefined || next.startsWith('--') ? undefined : next;
   };
+  // A value-taking flag with nothing usable after it is a usage error, never
+  // "use the default". Silently accepting `--timeout` as `NaN` (or `--task`
+  // as `undefined`) used to turn a typo into a full-suite run or a 0 ms one.
+  const takeRequiredValue = (flag, index) => {
+    const next = argv[index + 1];
+    if (next === undefined || next.startsWith('--') || next.trim() === '') {
+      throw new Error(`benchmark: ${flag} takes a value (got "${String(next)}")`);
+    }
+    return next;
+  };
   for (let index = 0; index < argv.length; index += 1) {
     const value = argv[index];
     if (value === '--offline') options.mode = 'offline';
@@ -553,10 +582,23 @@ export function parseArgs(argv) {
         options.reportPath = path;
         index += 1;
       }
-    } else if (value === '--task') options.task = argv[++index];
-    else if (value === '--tools') options.tools = argv[++index];
+    } else if (value === '--task') {
+      options.task = takeRequiredValue(value, index);
+      index += 1;
+    } else if (value === '--tools') {
+      options.tools = takeRequiredValue(value, index);
+      index += 1;
+    }
     else if (value === '--changed') options.changed = true;
-    else if (value === '--timeout') options.timeoutMs = Number(argv[++index]);
+    else if (value === '--timeout') {
+      const raw = takeRequiredValue(value, index);
+      index += 1;
+      const timeoutMs = Number(raw);
+      if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+        throw new Error(`benchmark: --timeout takes a positive number of milliseconds (got "${raw}")`);
+      }
+      options.timeoutMs = timeoutMs;
+    }
     else if (value === '--jobs') {
       const raw = argv[++index];
       const jobs = Number(raw);
@@ -650,7 +692,21 @@ async function main() {
       console.error('benchmark: no report to replay — run `node benchmark/run.mjs --model` first, or pass --replay <report.json>');
       process.exit(2);
     }
-    const report = JSON.parse(await readFile(reportPath, 'utf8'));
+    let report;
+    try {
+      report = JSON.parse(await readFile(reportPath, 'utf8'));
+    } catch (error) {
+      console.error(`benchmark: cannot read replay report ${reportPath}: ${error instanceof Error ? error.message : String(error)}`);
+      process.exit(2);
+    }
+    if (!Array.isArray(report?.results)) {
+      console.error(`benchmark: ${reportPath} is not a benchmark report (missing a results array)`);
+      process.exit(2);
+    }
+    if (report.results.length === 0) {
+      console.error(`benchmark: ${reportPath} contains no recorded results to replay`);
+      process.exit(2);
+    }
     if (!Array.isArray(report.results?.[0]?.toolResults)) {
       console.error(
         `benchmark: ${reportPath} predates the recorded tool text, so assertions cannot be re-checked against it.\n` +
@@ -666,6 +722,22 @@ async function main() {
       taskList: { tasks },
       keep: selection.selected.length === tasks.length ? undefined : new Set(selection.selected.map((task) => task.id)),
     });
+    if (replay.results.length === 0) {
+      // 0/0 is not a passing replay: it means the selector (or the report)
+      // left nothing to re-grade. Say which side was empty and fail loudly.
+      if (selection.mode === 'none') {
+        console.error(`benchmark: nothing to replay — ${selection.reason ?? 'the selection matched no tasks'}`);
+      } else {
+        const selected = selection.selected.map((task) => task.id);
+        const recorded = report.results.map((result) => result.id);
+        console.error(
+          `benchmark: no recorded results in ${reportPath} match the current selection\n` +
+            `  selected: ${selected.length === 0 ? '(none)' : selected.join(', ')}\n` +
+            `  recorded: ${recorded.length === 0 ? '(none)' : recorded.join(', ')}`,
+        );
+      }
+      process.exit(2);
+    }
     console.log(`replaying ${reportPath}${describeSelection(options, selection, tasks)}`);
     console.log(`  recorded: ${replay.before.passed}/${replay.before.total} passed (whole run)`);
     let changed = 0;
@@ -739,7 +811,9 @@ async function main() {
   // or a concurrent run cannot read the previous run's files. It is removed at
   // the end unless --keep-workspace was passed.
   const runStamp = `${stamp()}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
-  if (options.keepWorkspace !== true) await pruneWorkspaces(undefined, { keep: 1 });
+  // Only STALE workspaces with no live owner are swept (see tools.mjs): pruning
+  // by "newest one" deleted a directory another concurrent run was still using.
+  if (options.keepWorkspace !== true) await pruneWorkspaces();
   const workspace = await makeWorkspace({ name: runStamp });
   const jobs = Math.min(options.jobs ?? DEFAULT_JOBS, selected.length);
   const wallStart = Date.now();
@@ -795,7 +869,9 @@ async function main() {
         profile: PROFILE_NAME,
       });
       const trace = foldEvents(run.events);
-      const scored = scoreTrace(task, trace);
+      // A timeout or non-zero exit is an infrastructure failure even when the
+      // partial trace happens to satisfy every assertion.
+      const scored = applyProcessStatus(scoreTrace(task, trace), run);
       process.stderr.write(`[${task.id}] ${scored.passed ? 'PASS' : 'FAIL'} (${(run.ms / 1000).toFixed(0)} s)\n`);
       return {
         ...scored,

@@ -29,7 +29,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { loadTasks, tasksForTier } from '../benchmark/score.mjs';
-import { invocationsFor, usePlasmid, useWorkspaceRoot } from '../benchmark/verifications.mjs';
+import { NETWORK_TASKS, invocationsFor, usePlasmid, useWorkspaceRoot } from '../benchmark/verifications.mjs';
 import { FIXTURES, NAMED_SEQUENCES, expandInstruction } from '../benchmark/sequences.mjs';
 import { parseSnapGeneBytes } from '../snapgene.mjs';
 import { loadTools } from '../benchmark/tools.mjs';
@@ -171,26 +171,76 @@ assert.equal(
 );
 assert.equal(genbankFixture.length, snapgeneFixture.length, 'and they still agree on the length');
 
-// ── (4c) every offline builder still names a real task ──────────────────────
+// ── (4c) every builder names a real task, and every tool task has a builder ─
 // The grader only ever asks for a task that exists, so a builder left behind by a
 // task RENAME is never consulted and never fails — it just stops verifying
 // anything (two were found that way: `plasmid-map`, `restriction-map`). The ids
-// live in a function-local map, so they are read from the source; the count
-// assertion first is what keeps a reformat from turning this into a blind scan.
+// live in a function-local map, so they are read from the source.
+//
+// The scan must see BOTH quoted and bare object keys. An earlier version
+// required quotes and silently missed 6 of 73 builders (orientation, mutagenesis,
+// hydropathy, dotplot, plotting, conservation), so the count check + per-task
+// required-builder check below would have missed those tasks entirely.
+function scanBuilderIds(source) {
+  return [...source.matchAll(/^ {4}(?:'([a-z0-9-]+)'|([a-z0-9-]+)):\s*\(\)\s*=>/gm)].map((match) => match[1] ?? match[2]);
+}
+const findOrphans = (ids, known) => ids.filter((id) => !known.has(id)).sort();
+const findMissing = (ids, required) => required.filter((id) => !ids.includes(id)).sort();
+
+// Prove the checks below can fail before trusting them on the real source.
+const scanSample = [
+  "    orientation: () => [],",
+  "    'quoted-task': () => [],",
+  "    orphan-task: () => [],",
+].join('\n');
+assert.deepEqual(
+  scanBuilderIds(scanSample),
+  ['orientation', 'quoted-task', 'orphan-task'],
+  'the builder scan must capture bare AND quoted keys',
+);
+assert.deepEqual(
+  findOrphans([...scanBuilderIds(scanSample), 'no-such-task'], new Set(['orientation', 'quoted-task', 'orphan-task'])),
+  ['no-such-task'],
+  'an orphan builder must be caught by the check applied to the real source',
+);
+assert.deepEqual(
+  findMissing(['orientation'], ['orientation', 'missing-task']),
+  ['missing-task'],
+  'a task whose builder was missed must be caught by the check applied to the real source',
+);
+
 const verifierSource = await readFile(join(import.meta.dirname, '..', 'benchmark', 'verifications.mjs'), 'utf8');
-const builderIds = [...verifierSource.matchAll(/^ {4}'([a-z0-9-]+)':\s*\(\)\s*=>/gm)].map((match) => match[1]);
-assert.ok(
-  builderIds.length >= 45,
-  `the builder scan found ${builderIds.length} id(s) — if the map was reformatted, fix this pattern rather than letting the check go blind`,
+const builderIds = scanBuilderIds(verifierSource);
+assert.equal(
+  new Set(builderIds).size,
+  builderIds.length,
+  `duplicate builder ids in benchmark/verifications.mjs: ${builderIds.filter((id, index) => builderIds.indexOf(id) !== index).join(', ')}`,
 );
 const taskIds = new Set(tasks.map((task) => task.id));
-const orphanedBuilders = builderIds.filter((id) => !taskIds.has(id)).sort();
+const orphanedBuilders = findOrphans(builderIds, taskIds);
 assert.deepEqual(
   orphanedBuilders,
   [],
   `these offline builders name tasks that no longer exist: ${orphanedBuilders.join(', ')} — renamed or removed, so the builder verifies nothing`,
 );
-console.log(`fixtures: .gb and .dna agree on all ${genbankFixture.length} bases; builders: ${builderIds.length} declared, every one naming a real task`);
+
+// The real requirement, not a low magic number: every task that asserts on a
+// tool result (and is not a live-network task) needs a builder, and the scan
+// must have found at least those. A blind regex fails the missing check.
+const requiredBuilders = tasks
+  .filter((task) => !NETWORK_TASKS.has(task.id) && task.assertions.some((assertion) => assertion.where === 'tool'))
+  .map((task) => task.id);
+const missingBuilders = findMissing(builderIds, requiredBuilders);
+assert.deepEqual(
+  missingBuilders,
+  [],
+  `these tasks have \`where: "tool"\` assertions but no offline builder: ${missingBuilders.join(', ')} — the source scan may be blind, or the builder is missing`,
+);
+assert.ok(
+  builderIds.length >= requiredBuilders.length,
+  `the builder scan found ${builderIds.length} id(s) but ${requiredBuilders.length} tool-asserting task(s) require one — the map was reformatted or the scan is blind`,
+);
+console.log(`fixtures: .gb and .dna agree on all ${genbankFixture.length} bases; builders: ${builderIds.length} declared, every one naming a real task, all ${requiredBuilders.length} tool tasks have one`);
 
 // ── (5) every instruction expands ───────────────────────────────────────────
 
@@ -203,7 +253,6 @@ console.log(`expand  : ${tasks.length} instruction(s) expand with no surviving p
 
 // ── (6) the ONLINE tasks are honestly marked ────────────────────────────────
 
-const { NETWORK_TASKS } = await import('../benchmark/verifications.mjs');
 for (const id of NETWORK_TASKS) {
   const task = tasks.find((entry) => entry.id === id);
   assert.ok(task, `NETWORK_TASKS names "${id}", which is not a task`);
@@ -217,11 +266,41 @@ console.log(`online  : ${NETWORK_TASKS.size} task(s) marked answer-only (live AP
 
 // ── (7) the suite's own metadata is consistent ──────────────────────────────
 
-const presetYml = await readFile(join(import.meta.dirname, '..', 'preset', 'molbio-lab', 'preset.yml'), 'utf8');
-const claimed = /(\d+)\s*个\s*molbio_|\b(\d+)\s+tools\b/.exec(presetYml);
-if (claimed !== null) {
-  assert.equal(Number(claimed[1] ?? claimed[2]), registered.size, 'preset.yml advertises a different tool count than the plugin registers');
+/**
+ * Assert that preset.yml still makes its tool-count claim and that the claim
+ * equals the registered count. A regex miss used to skip this check entirely,
+ * so a reworded description silently disabled the guard.
+ */
+function assertPresetToolCount(presetYmlText, registeredCount) {
+  const claimed = /(\d+)\s*个\s*molbio_|\b(\d+)\s+tools\b/.exec(presetYmlText);
+  if (claimed === null) {
+    throw new Error('preset.yml no longer contains a recognizable tool-count claim ("N 个 molbio_" or "N tools"); update this guard regex instead of skipping the comparison');
+  }
+  const claimedCount = Number(claimed[1] ?? claimed[2]);
+  if (claimedCount !== registeredCount) {
+    throw new Error(`preset.yml advertises ${claimedCount} molbio tool(s) but the plugin registers ${registeredCount}`);
+  }
+  return claimedCount;
 }
+
+// Prove both halves of the guard fail before trusting them on the real file:
+// a reworded description (the old silent-skip case) and a wrong count.
+assert.throws(
+  () => assertPresetToolCount('The tool list now lives in the registry.', registered.size),
+  /no longer contains a recognizable tool-count claim/,
+  'a preset description without the expected count wording must FAIL, not skip',
+);
+assert.throws(
+  () => assertPresetToolCount(`${registered.size + 1} tools`, registered.size),
+  /advertises/,
+  'a preset count that disagrees with the registration must FAIL',
+);
+assert.equal(assertPresetToolCount(`${registered.size} 个 molbio_ 工具`, registered.size), registered.size);
+assert.equal(assertPresetToolCount(`${registered.size} tools`, registered.size), registered.size);
+
+const presetYml = await readFile(join(import.meta.dirname, '..', 'preset', 'molbio-lab', 'preset.yml'), 'utf8');
+const claimedCount = assertPresetToolCount(presetYml, registered.size);
+console.log(`preset  : advertises ${claimedCount} tools, matching the ${registered.size} registered`);
 
 assert.ok(NAMED_SEQUENCES.qc_reads.split('\n').filter((line) => line.startsWith('@')).length === 3, 'qc_reads must carry the three reads the fastq-qc task describes');
 

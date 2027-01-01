@@ -17,6 +17,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { GROUPED_PROMPT_SECTION, ON_DEMAND_PROMPT_SECTION } from '../prompt.mjs';
 
 const SECTION_BUDGET = 6000;
 const MAX_LINE_CHARS = 400;
@@ -80,6 +81,29 @@ function auditPrompt({ section, tools }, limits = {}) {
   return problems;
 }
 
+// Hard rules and Conventions must survive every derivation, not just clear the
+// coverage/budget audit. The derived sections used to be built with
+// PROMPT_SECTION.slice(PROMPT_SECTION.indexOf('## Hard rules')): if that heading
+// was renamed, indexOf returned -1 and slice(-1) kept a single character,
+// silently dropping both blocks while every check above still passed.
+const HARD_RULES_HEADING = '## Hard rules';
+const CONVENTIONS_HEADING = '## Conventions';
+const HARD_RULE_1 = '1. Coordinates, feature positions and insert orientation come from tool output. Never re-derive them by reasoning, and never rebuild a feature list by hand.';
+const CONVENTION_1 = '- Pass *_path for workspace sequence files instead of retyping; multi-FASTA needs record.';
+
+/**
+ * @param {string} text
+ * @param {string} label
+ */
+function assertRulesBlock(text, label) {
+  const lines = text.split('\n');
+  for (const [heading, firstLine] of [[HARD_RULES_HEADING, HARD_RULE_1], [CONVENTIONS_HEADING, CONVENTION_1]]) {
+    const at = lines.indexOf(heading);
+    assert.ok(at >= 0, `${label}: missing "${heading}" — the derived section dropped its rules block`);
+    assert.equal(lines[at + 1], firstLine, `${label}: "${heading}" is not followed by its first entry`);
+  }
+}
+
 // ── the real surface ────────────────────────────────────────────────────────
 
 const plugin = await import('../index.mjs');
@@ -97,6 +121,19 @@ const [section] = sections;
 assert.equal(section.name, 'tool:molbio');
 assert.equal(section.order, 110, 'tool guidance belongs in the 100-199 band, beside tool-bash');
 assert.ok(typeof section.text === 'string' && section.text.length > 0, 'the section must carry text');
+
+assertRulesBlock(section.text, 'global section');
+// Mutation proof: corrupting either heading must make the guard fail.
+assert.throws(
+  () => assertRulesBlock(section.text.replace(HARD_RULES_HEADING, '## Rules'), 'mutated heading'),
+  /missing "## Hard rules"/,
+  'renaming the Hard rules heading must fail the prompt test',
+);
+assert.throws(
+  () => assertRulesBlock(section.text.replace(CONVENTIONS_HEADING, '## Notes'), 'mutated heading'),
+  /missing "## Conventions"/,
+  'renaming the Conventions heading must fail the prompt test',
+);
 
 const tools = registered.map((tool) => ({ name: tool.name, description: tool.description }));
 for (const tool of tools) {
@@ -169,6 +206,9 @@ const [odSection] = odSections;
 assert.equal(odSection.name, 'tool:molbio');
 assert.equal(odSection.order, 110, 'the remaining global rules keep the 110 slot');
 assert.ok(!odSection.text.includes('## Route by question'), 'the route block moved into the toolboxes guidance');
+assertRulesBlock(odSection.text, 'on-demand global section');
+assert.equal(odSection.text, ON_DEMAND_PROMPT_SECTION, 'the registered on-demand section is the derived ON_DEMAND_PROMPT_SECTION');
+assertRulesBlock(GROUPED_PROMPT_SECTION, 'grouped global section');
 assert.ok(odSection.text.length < SECTION_BUDGET, 'the global section stays under the 6,000-char budget');
 assert.equal(odRegistered.length, 74, '73 domain tools + the loader are registered even in on-demand mode (masking hides, it does not unregister)');
 
@@ -200,3 +240,4 @@ const uncovered = auditPrompt({ section: [odSection.text, ...withoutGroup].join(
 assert.ok(uncovered.some((problem) => /coverage: molbio_grna_design/.test(problem)), 'removing a group guidance uncovers that group (the audit is not vacuous)');
 
 console.log(`on-demand prompt surface: ${odSurface.length} chars across 1 global section + ${fullGuidance.length} guidance sections · ${odTools.length} tools`);
+console.log('prompt rules: Hard rules + Conventions present in global, on-demand and grouped; a renamed heading fails the guard');

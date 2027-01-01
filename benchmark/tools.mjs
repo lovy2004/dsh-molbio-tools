@@ -183,6 +183,45 @@ export function loadTools(options = {}) {
 export const WORKSPACE_ROOT = resolve(import.meta.dirname, '.workspace');
 
 /**
+ * Marker a live run keeps inside its workspace.
+ *
+ * It records the owning pid, so a prune can distinguish "a run someone is still
+ * using" from "a directory a crashed or finished run left behind". A run stamp
+ * is not enough: two benchmark processes started at once both see each other's
+ * directory as old, and the old "keep only the newest one" rule deleted the
+ * other process's live workspace.
+ */
+export const WORKSPACE_LOCK = '.benchmark-run.json';
+
+/** How old an unowned workspace must be before it is swept. */
+export const WORKSPACE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** Whether a pid is still running (signal 0 probes existence without killing). */
+function processIsAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // EPERM means the process exists but belongs to another user. Treat it as
+    // alive: refusing to prune is always safer than deleting a live workspace.
+    return error?.code === 'EPERM';
+  }
+}
+
+/** Whether a workspace has a live lock file naming a running process. */
+async function workspaceInUse(path) {
+  try {
+    const lock = JSON.parse(await readFile(join(path, WORKSPACE_LOCK), 'utf8'));
+    return processIsAlive(lock?.pid);
+  } catch {
+    // No lock (older workspace) or an unreadable one proves nothing; the age
+    // threshold below is what keeps a fresh directory safe.
+    return false;
+  }
+}
+
+/**
  * One run's workspace: benchmark/.workspace/<run-name> (or a mkdtemp under the
  * root when no name is given). The caller makes one task directory per task.
  * `dispose()` removes the directory unless the caller keeps it.
@@ -195,6 +234,10 @@ export async function makeWorkspace(options = {}) {
   await mkdir(root, { recursive: true });
   const path = options.name === undefined ? await mkdtemp(join(root, 'run-')) : join(root, options.name);
   await mkdir(path, { recursive: true });
+  // Claim the directory immediately. The stamp includes a pid already, but the
+  // lock is what a concurrent prune reads; it is cleared by dispose() removing
+  // the whole directory.
+  await writeFile(join(path, WORKSPACE_LOCK), `${JSON.stringify({ pid: process.pid, startedAt: Date.now() })}\n`, 'utf8');
   return {
     path,
     root,
@@ -206,15 +249,21 @@ export async function makeWorkspace(options = {}) {
 }
 
 /**
- * Prune old run workspaces, keeping the `keep` most recently modified ones.
- * The default runner keeps the newest previous directory and removes its own
- * directory at the end unless --keep-workspace was passed.
+ * Prune stale run workspaces, keeping the `keep` most recently modified ones.
+ *
+ * A directory is removed ONLY when it is older than `maxAgeMs` AND has no lock
+ * held by a live pid. Both conditions matter: the lock protects a concurrent
+ * benchmark run even when its directory is old enough to be swept, and the age
+ * threshold protects a just-created directory in the tiny window before its
+ * lock file exists (and any directory left by a version that had no locks).
+ * A directory left by a crashed run is still cleaned up: its lock names a dead
+ * pid, so age alone decides.
  *
  * @param {string} [root] workspace root.
- * @param {{keep?: number}} [options]
+ * @param {{keep?: number, maxAgeMs?: number, now?: number}} [options]
  * @returns {Promise<string[]>} removed directory names.
  */
-export async function pruneWorkspaces(root = WORKSPACE_ROOT, { keep = 0 } = {}) {
+export async function pruneWorkspaces(root = WORKSPACE_ROOT, { keep = 0, maxAgeMs = WORKSPACE_MAX_AGE_MS, now = Date.now() } = {}) {
   let entries;
   try { entries = await readdir(root, { withFileTypes: true }); } catch { return []; }
   const dirs = [];
@@ -222,12 +271,26 @@ export async function pruneWorkspaces(root = WORKSPACE_ROOT, { keep = 0 } = {}) 
     if (!entry.isDirectory()) continue;
     const full = join(root, entry.name);
     const info = await stat(full).catch(() => undefined);
-    dirs.push({ name: entry.name, mtime: info?.mtimeMs ?? 0 });
+    if (info === undefined || !info.isDirectory()) continue;
+    dirs.push({ name: entry.name, full, mtime: info.mtimeMs });
   }
   dirs.sort((a, b) => b.mtime - a.mtime);
+  const ageLimit = Number.isFinite(Number(maxAgeMs)) ? Math.max(0, Number(maxAgeMs)) : WORKSPACE_MAX_AGE_MS;
+  const current = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+  const keepCount = Math.max(0, Math.trunc(Number(keep)) || 0);
   const removed = [];
-  for (const dir of dirs.slice(Math.max(0, keep))) {
-    await rm(join(root, dir.name), { recursive: true, force: true });
+  for (let index = 0; index < dirs.length; index += 1) {
+    const dir = dirs[index];
+    if (index < keepCount) continue;
+    if (current - dir.mtime < ageLimit) continue;
+    if (await workspaceInUse(dir.full)) continue;
+    // Re-check immediately before removal: a directory created or claimed after
+    // the scan must not be deleted from under its owner.
+    const info = await stat(dir.full).catch(() => undefined);
+    if (info === undefined || !info.isDirectory()) continue;
+    if (current - info.mtimeMs < ageLimit) continue;
+    if (await workspaceInUse(dir.full)) continue;
+    await rm(dir.full, { recursive: true, force: true });
     removed.push(dir.name);
   }
   return removed;

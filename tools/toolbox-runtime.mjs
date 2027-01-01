@@ -126,12 +126,28 @@ export function applyOnDemand(ctx, settings) {
   /** agent -> { visible: Set<name>, loaded: Set<toolboxId>, mask: (()=>void)|undefined } */
   const states = new Map();
 
+  function disposeMask(mask) {
+    if (typeof mask !== 'function') return;
+    try { mask(); } catch (error) {
+      try { ctx.logger?.warn?.(`molbio-toolbox: could not release an old visibility mask: ${String(error)}`); } catch { /* optional */ }
+    }
+  }
+
   function refreshMask(agent, state) {
     const hidden = allNames.filter((name) => !state.visible.has(name));
     const old = state.mask;
-    state.mask = undefined;
-    if (typeof old === 'function') old();
-    if (hidden.length > 0) state.mask = agent.ctx.tools.restrict({ deny: hidden });
+    if (hidden.length === 0) {
+      state.mask = undefined;
+      disposeMask(old);
+      return;
+    }
+    // Install the new restriction BEFORE releasing the old one. If restrict()
+    // throws (a tools/change observer can make it), the previous mask is still
+    // active and state.mask still points at it — no fail-open window where the
+    // agent sees every tool while state believes they are hidden.
+    const next = agent.ctx.tools.restrict({ deny: hidden });
+    state.mask = next;
+    disposeMask(old);
   }
 
   /** Reveal the requested groups for one agent; no loader call or message. */
@@ -182,22 +198,41 @@ export function applyOnDemand(ctx, settings) {
 
   function attach(agent, announce) {
     const existing = states.get(agent);
-    if (existing !== undefined) return existing;
+    if (existing !== undefined) {
+      // A deferred agent/created still owes its resume notice when an earlier
+      // inbox insert or tools/change reconciliation attached this agent first.
+      if (announce) notifyResume(agent);
+      return existing;
+    }
     const state = { visible: new Set(initialVisible), loaded: new Set(initialLoaded), mask: undefined };
     states.set(agent, state);
-    refreshMask(agent, state);
+    try {
+      refreshMask(agent, state);
+    } catch (error) {
+      // Leave no half-attached state behind: a later inbox message, loader
+      // call or tools/change may retry the mask.
+      states.delete(agent);
+      throw error;
+    }
     // DSH restores interrupted inbox work before it announces agent/created.
     // Those inserted notifications arrive while no state exists, so replay the
     // pending direct user messages here instead of losing their prefetch.
     for (const message of pendingInboxMessages(agent)) prefetchFromMessage(agent, message);
-    if (announce) {
-      try {
-        agent.inject(resumeMessage());
-      } catch (error) {
-        try { ctx.logger?.warn?.(`molbio-toolbox: could not queue the resumed-session notice: ${String(error)}`); } catch { /* logger is optional */ }
-      }
-    }
+    if (announce) notifyResume(agent);
     return state;
+  }
+
+  const resumeNotified = new WeakSet();
+
+  /** Queue the resumed-session notice once per agent. */
+  function notifyResume(agent) {
+    if (resumeNotified.has(agent)) return;
+    resumeNotified.add(agent);
+    try {
+      agent.inject(resumeMessage());
+    } catch (error) {
+      try { ctx.logger?.warn?.(`molbio-toolbox: could not queue the resumed-session notice: ${String(error)}`); } catch { /* logger is optional */ }
+    }
   }
 
   function loadToolboxes(agent, requestedIds) {
@@ -268,18 +303,31 @@ export function applyOnDemand(ctx, settings) {
   ctx.tools.register(loader);
 
   // Everything below is live-agent wiring. In the real DSH the plugin context
-  // is a child of the preset's standing scope, so these listeners see exactly
-  // this preset's agents (events flow up the scope chain). The explicit
-  // getAll(agent) check also makes the module safe under a global listener.
+  // is a child of the preset's standing scope, so agent-scoped events flow up
+  // the scope chain and these listeners see exactly this preset's agents.
+  // `tools/change` is deliberately unfiltered (see the listener below), so
+  // ownership is always re-checked per agent instead of trusting the scope.
   const canQuery = typeof ctx.tools.getAll === 'function';
+  // molbio_toolbox is ours too: a fully masked agent (initialToolboxes: [])
+  // still sees it, so ownership must not depend on the domain names alone.
+  const ownedNameSet = new Set([...allNames, TOOLBOX_LOADER_NAME]);
   function ownsAgent(agent) {
     if (!canQuery) return true;
     try {
       const visible = ctx.tools.getAll(agent);
-      return Array.isArray(visible) && visible.some((definition) => allNameSet.has(definition.name));
+      return Array.isArray(visible) && visible.some((definition) => ownedNameSet.has(definition.name));
     } catch {
       return false;
     }
+  }
+
+  /** Live agents from the host registry; empty when the composition has none. */
+  function listAgents() {
+    try {
+      const registry = typeof ctx.get === 'function' ? ctx.get('agents') : ctx.agents;
+      if (registry !== undefined && typeof registry.list === 'function') return registry.list();
+    } catch { /* no agent registry in this composition */ }
+    return [];
   }
 
   function messageText(message) {
@@ -296,13 +344,15 @@ export function applyOnDemand(ctx, settings) {
   // the only safe point to reveal predicted boxes: agent/pre-step runs after
   // the step's ToolStep (and therefore its tool declarations) is already fixed.
   // A prefetched box is ordinary visible state for this agent -- no loader call
-  // or synthetic message is involved. Only direct, human-authored user
-  // messages qualify; notices, tool results and plugin contexts never do.
+  // or synthetic message is involved. Direct user messages and subagent task
+  // messages (source.kind 'agent-message') qualify; notices, tool results and
+  // plugin contexts never do.
   function prefetchFromMessage(agent, message) {
     if (settings.prefetchMode !== 'rule' && settings.prefetchMode !== 'tools') return [];
     const state = states.get(agent);
     if (state === undefined) return [];
-    if (message?.role !== 'user' || message?.source?.kind !== 'user') return [];
+    const sourceKind = message?.source?.kind;
+    if (message?.role !== 'user' || (sourceKind !== 'user' && sourceKind !== 'agent-message')) return [];
     const text = messageText(message);
     if (text === '') return [];
     try {
@@ -317,33 +367,77 @@ export function applyOnDemand(ctx, settings) {
   const disposers = [];
   if (typeof ctx.on === 'function') {
     disposers.push(ctx.on('agent/created', ({ agent, source }) => {
-      if (!ownsAgent(agent)) return;
-      // Ordinary DSH forks enter through createFromData() with mode:'create',
-      // which announces `source: 'startup'`. The inherited prefix is the only
-      // reliable signal that this is not a fresh conversation.
-      attach(agent, source !== 'startup' || agent?.session?.header?.isSeeded === true);
+      // DSH fails agent creation when an agent/created listener throws, so a
+      // mask failure must be logged and retried later (tools/change, the next
+      // inbox message or a loader call), never allowed to abort the session.
+      try {
+        // A state created earlier by an inbox insert or a tools/change
+        // reconciliation is already ours; ownsAgent understands the loader
+        // visibility so a masked agent is not mistaken for a foreign one.
+        if (!states.has(agent) && !ownsAgent(agent)) return;
+        // Ordinary DSH forks enter through createFromData() with mode:'create',
+        // which announces `source: 'startup'`. The inherited prefix is the only
+        // reliable signal that this is not a fresh conversation.
+        attach(agent, source !== 'startup' || agent?.session?.header?.isSeeded === true);
+      } catch (error) {
+        try { ctx.logger?.warn?.(`molbio-toolbox: could not mask a new agent: ${String(error)}`); } catch { /* optional */ }
+      }
     }));
     disposers.push(ctx.on('agent/disposed', ({ agent }) => {
       const state = states.get(agent);
+      resumeNotified.delete(agent);
       if (state === undefined) return;
       states.delete(agent);
       try { if (typeof state.mask === 'function') state.mask(); } catch { /* agent teardown owns it now */ }
     }));
-    if (settings.prefetchMode === 'rule' || settings.prefetchMode === 'tools') {
-      disposers.push(ctx.on('agent/inbox/inserted', ({ agent, message }) => {
+    // DSH's preset selector (`agentPresets.select`) binds an already-created
+    // agent to this preset's standing scope and then emits a global
+    // `tools/change` instead of a fresh `agent/created`. The event carries no
+    // agent and reaches every scope (Cordis emits it unscoped), so reconcile
+    // every live agent and attach only those that now see this preset's tools.
+    // Our own restrict() also emits `tools/change`; the reentrancy guard makes
+    // that nested notification a no-op. The listener must never throw
+    // synchronously: dsh-tools rethrows an observer failure as an
+    // AggregateError that undoes the contribution which emitted the event.
+    let reconciling = false;
+    const reconcileAgents = () => {
+      if (reconciling) return;
+      reconciling = true;
+      try {
+        for (const agent of listAgents()) {
+          if (states.has(agent)) continue;
+          try {
+            if (ownsAgent(agent)) attach(agent, false);
+          } catch (error) {
+            try { ctx.logger?.warn?.(`molbio-toolbox: could not mask a selected agent: ${String(error)}`); } catch { /* ignore */ }
+          }
+        }
+      } finally {
+        reconciling = false;
+      }
+    };
+    disposers.push(ctx.on('tools/change', () => {
+      try { reconcileAgents(); } catch (error) {
+        try { ctx.logger?.warn?.(`molbio-toolbox: tools/change reconciliation failed: ${String(error)}`); } catch { /* ignore */ }
+      }
+    }));
+    // A selected/resumed agent can receive its first user message without
+    // any agent/created reachable here. Give it its on-demand state first so
+    // this message still prefetches (and the next ToolStep is masked even
+    // when prefetch is off); a foreign agent is left untouched.
+    disposers.push(ctx.on('agent/inbox/inserted', ({ agent, message }) => {
+      try {
+        if (!states.has(agent) && ownsAgent(agent)) attach(agent, false);
         prefetchFromMessage(agent, message);
-      }));
-    }
+      } catch (error) {
+        try { ctx.logger?.warn?.(`molbio-toolbox: could not prepare an agent for its inbox message: ${String(error)}`); } catch { /* ignore */ }
+      }
+    }));
   }
 
   // Agents that already exist when this plugin is (re)loaded must get the mask
   // too: their agent/created event has already been delivered.
-  let agents = [];
-  try {
-    const registry = typeof ctx.get === 'function' ? ctx.get('agents') : ctx.agents;
-    if (registry !== undefined && typeof registry.list === 'function') agents = registry.list();
-  } catch { /* no agent registry in this composition */ }
-  for (const agent of agents) {
+  for (const agent of listAgents()) {
     try {
       if (ownsAgent(agent)) attach(agent, false);
     } catch (error) {

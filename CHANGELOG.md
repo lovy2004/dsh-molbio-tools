@@ -1,5 +1,40 @@
 # 变更日志（Changelog）
 
+## [1.4.0] — 2027-01-01（稳定性审计修复）
+
+**完整修复 1.3.0 稳定性审计确认的问题：修掉可令宿主/浏览器挂起、OOM 或崩溃的输入边界与循环，修复图形卡片、按需加载、克隆/引物/CRISPR/测序/比对/格式解析/文献库等模块的结果错误与资源上限，并为主流修复补充回归测试。73 个工具、75 题、DSH 基线 0.4.1-alpha.1 不变；面板 0.1.24。**
+
+### 修复
+
+- 修复 `molbio_mutagenesis_primers` 的引物长度参数、`extra_bases`、Gibson `overhang`/region 未校验导致的死循环、RangeError 与静默错误结果，并收紧对应 schema 边界。
+- 修复 `niceTicks`/`niceStep` 在大数小跨度下永不前进导致的 OOM（`molbio_plot` 等图表）以及 `molbio_gc_composition` 渲染时的栈溢出。
+- 修复 `molbio_primer_check`/`molbio_multiplex_check` 超长引物触发 O(n³) 评分、`translateFrames` 在 ATG 密集无终止序列上的 O(n²) 扫描、`silent-site` add 模式无界累积解、MSA 对齐矩阵超出内存预算、结构预览键推断无界，以及 PCR 位点列表/ABIF `elementCount`/FASTQ `max_plot_bases` 的分配上限问题。
+- 修复图形卡片在运行中、失败或旧日志的 `meta` 缺失时渲染崩溃并使卡片永久退订的问题；同时修复 map 卡的无数据文案。
+- 修复通过 preset 选择器切入 `molbio-lab` 时不进入按需加载状态、预取失效与工具中途消失的问题。
+- 修复 Tamura-Nei (tn93) 距离公式、密码子 Nc、引物设计 mispriming 自身位点与 `target_distance`、CRISPR 4 错配上限、TaqMan 反向探针最小间距、比对预算/锚点回退与文献库并发写等结果错误。
+- 修复 PubMed XML 内联标签文本丢失、FASTQ 记录间空行截断、FASTA 注释识别/数字记录 ID/空记录、GenBank 缺少 FEATURES 时丢序列、SDF 截断或坏坐标产生幽灵原子/错连键，以及文献库并发更新覆盖等静默数据问题。
+- 修复客户端面板在 5 MB 以上比对文件、刷新竞态、两个发布包同时安装时 tab id 冲突的崩溃与状态问题，并重建两份浏览器产物。
+- 修复剩余 Low 项：phylo 默认 bootstrap 预算（20×1000 不再必报错）、verify_sanger 超长 trace 明确限制、带设计错配的 multiplex 自身位点误报、记录库字段类型与取消信号、FASTA/FASTQ 记录数上限、POSIX 根路径面板、toolbox 掩码失败防御与子代理任务预取，以及 benchmark 守卫/replay/prefetch-report/js-yaml 残余项。
+- 修复 benchmark 判分忽略退出码/超时、缺失最终回答仍可通过、并发工作区清理误删活跃目录与评测守卫盲区；修复 CLI/发布预检/审计脚本和测试临时文件清理问题。
+
+### 内部（不计入 GitHub Release 说明）
+
+- 稳定性审计：按 17 High / 30 Medium 的审计清单修复（High 包括 mutagenesis 长度死循环、niceTicks/niceStep OOM、primer_check O(n³)、translate ORF O(n²)、MSA DP 预算、silent-site add、结构键推断、PCR 位点数组、ABIF elementCount、FASTQ max_plot_bases、图形卡片、preset select、TN93、Nc、mispriming 自身位点与 PubMed 内联 XML）；新增 `test/stability-*.mjs` 共 24 个独立回归测试并接入 `node --run test:stability`。
+- 资源与边界：`normalizeSequence` 之外的主要入口新增明确上限——引物 ≤200bp、FASTQ `max_plot_bases` ≤100000 且按上限分配、PCR 每链每对位点 ≤1000 并输出 `*_sites_truncated`、ABIF 元素 ≤1,000,000 且校验文件边界、MSA 单步/累计 DP 预算 25M/200M cells、结构键数 ≤40000 且扫描预算 4M 对、文库/记录 JSON ≤10MB；`tools/toolkit.mjs` 现在执行 schema 的 minimum/maximum/minItems/maxItems。
+- 性能：`selfEndScore` O(n²) 重写（结果等价）；`methylationSites` 重叠查询改二分；`silent-site` add 改有界 top-K；`translateFrames` 无 stop 时提前结束；引物设计反向扫描按 region 收窄、intron spliced 限 5000bp、错配枚举带预算。
+- 数据一致性：文献库/协议/实验记录采用 DSH `FsWriteOptions.expected` 乐观版本校验（并发修改报错并提示重试，不再静默覆盖）；SDF 缺行/坏坐标/坏键明确报错；FASTA 保留空记录、数字 ID 歧义报错、扩展名按 basename 判断；PubMed 递归 textContent。
+- 客户端：`figureCardView` 全分支一致形状与安全回退；对齐 FASTA 5MB 面板保护；listing/文件状态拆分消除刷新竞态；两包 tab id 冲突时后加载包整体 no-op；支持 `export { a as b }`；guide entry 补 id；panel-only 显示 NCBI key 区。
+- 工具链：benchmark 判分接入退出码/超时与缺失 final answer；工作区带锁/prune 仅清超过 24h 且无存活 pid 的目录；builder 扫描覆盖无引号 key；`_probe-all` 修复导入；Windows npm prefix、CLI 参数校验、profile junction 刷新、release-preflight 超时与 prerelease 策略、rebase-audit 失败不覆盖、测试临时文件隔离。
+- 测试基线：73 工具声明 payload 137032 → 138045，starter 22802 → 22937，initial 23470 → 23605，gated 最大预取 29903 < 30000；prompt 全局段 5986/6000；`test:stability` 新增 24 个回归文件，`test:unit`/`test` 脚本已接入。
+- 版本：根包 1.3.0 → 1.4.0；面板 0.1.23 → 0.1.24；`lib/client.js` 与 `packages/molbio-panel/lib/client.js` 已重建。
+
+### 验收（2027-01-01）
+
+- `node build/check.mjs` → PASS（仅 DSH 基线环境 warning）；`node --run test:unit`（smoke 73 工具、svg、charts、structure、client/panel/map-card/client-mount）全通过。
+- `node --run test:stability`（24 个新增回归套件）全通过；`prompt`、`toolboxes`、`prefetch`、`prefetch-tools`、`prefetch-pipeline`、`prefetch-capabilities`、`prefetch-ranker`、`prefetch-heldout`、`prefetch-validation`、`prefetch-report` 全通过。
+- `benchmark-score`、`benchmark-coverage`（73/73 工具、75 题）、`benchmark-changed`、`benchmark-jobs`、`benchmark-profile` 与 `benchmark/run.mjs --offline`（75 题）全通过。
+- 本机全局 DSH 仍为 0.3.0-rc.5（与仓库基线 0.4.1-alpha.1 不一致），`contract`/`preset-health`/`drift-probe` 的失败属环境漂移；未在真实桌面 0.4.1-alpha.1 上重跑这些契约门禁；真实模型 benchmark 未在本次执行（无新增工具/参数，offline 75 题已通过）。
+
 ## [1.3.0] — 2026-12-31（按需预取预测器升级）
 
 **按需预取预测器升级为“语义层 + BM25 能力检索 + 置信门控融合”：覆盖中文改写、否定作用域、概念同义表达、文件/动作冲突和记录类动作，并加入概念型提问弃权门。三次真实模型全量 A/B 显示 loader 调用 −37%、总步数 −17.5%、总 token −17.0%，通过数无显著差异。73 个工具、75 题、DSH 0.4.1-alpha.1 与面板 0.1.23 不变。**

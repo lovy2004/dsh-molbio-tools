@@ -245,10 +245,16 @@ export function scoreTrace(task, trace) {
   if (unwelcome.length > 0) failures.push({ kind: 'tool', detail: `called a tool this request does not need: ${unwelcome.join(', ')}` });
 
   if (trace.errors.length > 0) failures.push({ kind: 'tool', detail: `run errors: ${trace.errors.join('; ')}` });
-  if (trace.final.trim() === '') failures.push({ kind: 'answer', detail: 'the run produced no final answer' });
+  // A missing final answer is a FAILED answer, not merely a note. Recording
+  // the failure without clearing the verdict let a tool-only task report
+  // `passed: true` while `failures` was non-empty, and would let any future
+  // task whose assertions all happen to be `where: "tool"` pass on a run that
+  // never produced an answer.
+  const hasFinalAnswer = trace.final.trim() !== '';
+  if (!hasFinalAnswer) failures.push({ kind: 'answer', detail: 'the run produced no final answer' });
 
   let argsOk = true;
-  let answerOk = true;
+  let answerOk = hasFinalAnswer;
   for (const assertion of task.assertions) {
     const haystack = assertion.where === 'tool' ? toolText : answerText;
     if (new RegExp(assertion.pattern, 'i').test(haystack)) continue;
@@ -284,6 +290,41 @@ export function scoreTrace(task, trace) {
       tool_results: trace.results.length,
     },
   };
+}
+
+/**
+ * Fold the child process's ending into a score.
+ *
+ * The trace alone is not enough to call a run a PASS: a subprocess that timed
+ * out or exited non-zero may have emitted a perfect-looking final answer and
+ * still not be a valid measurement (the runner killed it, a cleanup hook
+ * crashed, or the launcher died after printing). The failure has to be visible
+ * in `failures`, in the summary, and therefore in the exit code.
+ *
+ * This is deliberately separate from `tools_ok` / `args_ok` / `answer_ok`:
+ * those describe the model's trace, while this describes the run itself. A
+ * zero exit with no timeout leaves the score untouched.
+ *
+ * @param {object} scored the result of {@link scoreTrace}.
+ * @param {{code: number|null|undefined, timedOut?: boolean}} run the child process status.
+ * @returns {object} the scored result, failed when the process did not end cleanly.
+ */
+export function applyProcessStatus(scored, run) {
+  const failures = [...scored.failures];
+  if (run.timedOut === true) {
+    failures.push({
+      kind: 'infrastructure',
+      detail: 'the benchmark child process timed out before it finished; its trace is incomplete',
+    });
+  }
+  if (run.code !== 0) {
+    const detail = run.code === null || run.code === undefined
+      ? 'the benchmark child process failed to start or was killed before reporting an exit code'
+      : `the benchmark child process exited with code ${run.code}`;
+    failures.push({ kind: 'infrastructure', detail });
+  }
+  if (failures.length === scored.failures.length) return scored;
+  return { ...scored, passed: false, failures };
 }
 
 // ── offline grading of the SUITE ────────────────────────────────────────────

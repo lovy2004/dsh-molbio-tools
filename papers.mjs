@@ -31,24 +31,71 @@ export function libraryPath(args, exec, workspaceRoot) {
  * (instead of the old optional `expected` guard); workspace files stay
  * group-readable with the 0o644 creation mode its migration guide prescribes.
  */
-export async function writeWorkspaceFile(fs, path, content, sandboxPolicy) {
+export async function writeWorkspaceFile(fs, path, content, sandboxPolicy, expected, signal) {
   try {
-    const target = await fs.resolve(path);
-    await fs.writeText(target, content, { createMode: 0o644 }, undefined, sandboxPolicy);
+    const target = await fs.resolve(path, { signal });
+    // `expected` is the DSH FsWriteIntent used for optimistic concurrency on
+    // JSON libraries: {kind:'replaceIfVersion', version} or {kind:'createIfAbsent'}.
+    await fs.writeText(target, content, { createMode: 0o644, ...expected === undefined ? {} : { expected } }, signal, sandboxPolicy);
     return target;
   } catch (error) {
-    throw new MolbioInputError(`could not write ${path}: ${error instanceof Error ? error.message : String(error)}`);
+    const wrapped = new MolbioInputError(`could not write ${path}: ${error instanceof Error ? error.message : String(error)}`);
+    wrapped.cause = error;
+    throw wrapped;
   }
 }
 
+/** Per-object metadata for optimistic concurrency on a loaded JSON library. */
+export const LIBRARY_VERSION = Symbol('molbio.libraryVersion');
+export const LIBRARY_EXISTS = Symbol('molbio.libraryExists');
+const MAX_LIBRARY_BYTES = 10 * 1024 * 1024;
+
+export function attachLibraryMeta(value, exists, version) {
+  Object.defineProperty(value, LIBRARY_EXISTS, { value: exists, enumerable: false, configurable: true, writable: true });
+  Object.defineProperty(value, LIBRARY_VERSION, { value: version, enumerable: false, configurable: true, writable: true });
+  return value;
+}
+
+/** True when the host fs rejected a version-guarded write as stale. */
+export function isStaleVersionError(error) {
+  const cause = error?.cause ?? error;
+  if (cause?.code === 'FS_STALE_VERSION') return true;
+  return /FS_STALE_VERSION/.test(String(cause?.message ?? error?.message ?? ''));
+}
+
 /** Read the library; a missing file is an empty library. */
-export async function loadLibrary(fs, path) {
+const PAPER_FIELDS = new Set(['id', 'title', 'added_at', 'pmid', 'url', 'authors', 'year', 'journal', 'note', 'tags']);
+const PAPER_OPTIONAL_STRINGS = ['pmid', 'url', 'authors', 'year', 'journal', 'note'];
+
+/** Reject a hand-edited entry that would otherwise fail later with a raw TypeError or an output-schema error. */
+function validatePaperEntry(entry, index) {
+  const at = `entry ${index + 1}`;
+  if (typeof entry.id !== 'string' || entry.id.trim() === '') throw new Error(`${at}: "id" must be a non-empty string`);
+  if (typeof entry.title !== 'string' || entry.title.trim() === '') throw new Error(`${at}: "title" must be a non-empty string`);
+  if (typeof entry.added_at !== 'string') throw new Error(`${at}: "added_at" must be a string`);
+  for (const key of PAPER_OPTIONAL_STRINGS) {
+    if (entry[key] !== undefined && typeof entry[key] !== 'string') throw new Error(`${at}: "${key}" must be a string`);
+  }
+  if (entry.tags !== undefined && (!Array.isArray(entry.tags) || entry.tags.some((tag) => typeof tag !== 'string'))) {
+    throw new Error(`${at}: "tags" must be an array of strings`);
+  }
+  for (const key of Object.keys(entry)) {
+    if (!PAPER_FIELDS.has(key)) throw new Error(`${at}: unknown field ${JSON.stringify(key)}`);
+  }
+}
+
+export async function loadLibrary(fs, path, signal) {
   let raw;
+  let version;
   try {
-    const target = await fs.resolve(path);
-    const info = await fs.stat(target);
-    if (info === undefined) return { papers: [] };
-    raw = await fs.readText(target);
+    const target = await fs.resolve(path, { signal });
+    const info = await fs.stat(target, signal);
+    if (info === undefined) return attachLibraryMeta({ papers: [] }, false, undefined);
+    if (typeof info.size === 'number' && info.size > MAX_LIBRARY_BYTES) {
+      throw new Error(`the file is ${info.size} bytes; libraries are limited to ${MAX_LIBRARY_BYTES} bytes`);
+    }
+    version = info.version;
+    raw = await fs.readText(target, signal);
   } catch (error) {
     throw new MolbioInputError(`could not read the paper library at ${path}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -57,21 +104,31 @@ export async function loadLibrary(fs, path) {
     if (typeof parsed !== 'object' || parsed === null || !Array.isArray(parsed.papers)) {
       throw new Error('expected an object with a "papers" array');
     }
-    // A hand-edited library can contain a null or scalar entry. Without this
-    // check, paperKey()/render() would throw a raw TypeError; a clear input
-    // error names the file instead.
-    if (!parsed.papers.every((paper) => typeof paper === 'object' && paper !== null && !Array.isArray(paper))) {
-      throw new Error('every entry in "papers" must be an object');
-    }
-    return parsed;
+    parsed.papers.forEach((paper, index) => {
+      if (typeof paper !== 'object' || paper === null || Array.isArray(paper)) throw new Error(`entry ${index + 1} in "papers" must be an object`);
+      validatePaperEntry(paper, index);
+    });
+    return attachLibraryMeta(parsed, true, version);
   } catch (error) {
-    throw new MolbioInputError(`the paper library at ${path} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+    throw new MolbioInputError(`the paper library at ${path} is not valid: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
 /** Write the library atomically through the fs service with the standing policy. */
-export async function saveLibrary(fs, path, library, sandboxPolicy) {
-  await writeWorkspaceFile(fs, path, JSON.stringify(library, null, 2) + '\n', sandboxPolicy);
+export async function saveLibrary(fs, path, library, sandboxPolicy, signal) {
+  const version = library?.[LIBRARY_VERSION];
+  const exists = library?.[LIBRARY_EXISTS];
+  const expected = exists === true && version !== undefined
+    ? { kind: 'replaceIfVersion', version }
+    : exists === false ? { kind: 'createIfAbsent' } : undefined;
+  try {
+    await writeWorkspaceFile(fs, path, JSON.stringify(library, null, 2) + '\n', sandboxPolicy, expected, signal);
+  } catch (error) {
+    if (isStaleVersionError(error)) {
+      throw new MolbioInputError(`the paper library at ${path} changed while it was being updated by another session or editor; retry so that change is not overwritten`);
+    }
+    throw error;
+  }
 }
 
 /** Stable identity for dedupe: pmid, else url, else title (+year). */
@@ -121,16 +178,26 @@ export function addPapers(library, entries) {
 export function updatePaper(library, id, changes) {
   const paper = library.papers.find((candidate) => candidate.id === id);
   if (paper === undefined) return undefined;
+  // Work on a copy so a rejected update (duplicate derived id) leaves the
+  // library entry exactly as it was.
+  const updated = { ...paper };
   for (const key of ['title', 'note', 'authors', 'year', 'journal', 'url']) {
-    if (typeof changes[key] === 'string' && changes[key].trim() !== '') paper[key] = changes[key].trim();
+    if (typeof changes[key] === 'string' && changes[key].trim() !== '') updated[key] = changes[key].trim();
   }
   if (Array.isArray(changes.tags)) {
-    paper.tags = changes.tags.filter((tag) => typeof tag === 'string').map((tag) => tag.trim()).filter((tag) => tag !== '');
+    updated.tags = changes.tags.filter((tag) => typeof tag === 'string').map((tag) => tag.trim()).filter((tag) => tag !== '');
   }
   // The id is DERIVED from pmid, then url, then title+year. Recompute it after
   // an update: leaving the old title-based id in place means adding the renamed
-  // paper later is not recognised as a duplicate.
-  paper.id = paperKey(paper);
+  // paper later is not recognised as a duplicate. If the new id collides with
+  // another paper, refuse rather than creating two entries with the same id
+  // (after which update/remove could only reach the first one).
+  const nextId = paperKey(updated);
+  if (library.papers.some((other) => other !== paper && other.id === nextId)) {
+    throw new MolbioInputError(`updating this paper would duplicate id ${JSON.stringify(nextId)}; change another field or remove the other entry first`);
+  }
+  updated.id = nextId;
+  Object.assign(paper, updated);
   return paper;
 }
 

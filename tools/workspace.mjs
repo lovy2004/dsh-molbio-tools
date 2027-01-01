@@ -69,8 +69,12 @@ async function readFileBytes(ctx, exec, path) {
   // the agent's cwd; the sandbox policy carries the same root here. Absolute
   // paths are still accepted unchanged (workspaceFilePath leaves them alone).
   const policy = resolveSandboxPolicy(ctx, exec);
-  const target = await fs.resolve(workspaceFilePath(path, exec, policy?.workspaceRoot), { signal: exec?.signal });
-  return await fs.readBytes(target, exec?.signal, MAX_DNA_BYTES);
+  try {
+    const target = await fs.resolve(workspaceFilePath(path, exec, policy?.workspaceRoot), { signal: exec?.signal });
+    return await fs.readBytes(target, exec?.signal, MAX_DNA_BYTES);
+  } catch (error) {
+    throw new MolbioInputError(`could not read ${path}: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 async function writeTextOutput(ctx, exec, path, content) {

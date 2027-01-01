@@ -1,6 +1,6 @@
 # 路线图（Roadmap）
 
-> 更新：2026-12-31 · 当前包版本 **1.3.0** · DSH 基线 **0.4.1-alpha.1**
+> 更新：2027-01-01 · 当前包版本 **1.4.0** · DSH 基线 **0.4.1-alpha.1**
 
 本文只回答“接下来做什么”。已经完成的版本、事故与教训见 [history.md](history.md) 和
 [CHANGELOG.md](../CHANGELOG.md)；候选能力的评分依据、外部来源与不可行原因见
@@ -11,8 +11,8 @@
 
 ## 1. 当前状态
 
-- **版本与接口**：根包 `dsh-molbio-tools` 1.3.0（73 个 `molbio_*` 工具 + on-demand `molbio_toolbox` loader，零运行时依赖）；
-  `dsh-molbio-panel` 独立版本线 0.1.23。`engines.dsh` 覆盖 0.4.1-alpha.1 起的 0.4.x，CI pin 到 0.4.1-alpha.1。
+- **版本与接口**：根包 `dsh-molbio-tools` 1.4.0（73 个 `molbio_*` 工具 + on-demand `molbio_toolbox` loader，零运行时依赖）；
+  `dsh-molbio-panel` 独立版本线 0.1.24。`engines.dsh` 覆盖 0.4.1-alpha.1 起的 0.4.x，CI pin 到 0.4.1-alpha.1。
 - **DSH 基线**：0.4.1-alpha.1（桌面运行时 Electron 44.11.5 / Node 24.22.3）。
 - **默认架构（2026-12-20 起）**：`molbio-lab` 使用 0-starter + 精确工具预取——`toolLoading: on-demand`、
   `initialToolboxes: []`、`guidanceMode: grouped`、`prefetchMode: 'tools'`。见
@@ -24,6 +24,7 @@
 - **Computer Use 是宿主能力**：DSH 0.4.1-alpha.1 起按预设显式加载 `@deepseek-ai/dsh-tool-cua`（`exposedTool: cua_run_code`），宿主再通过“插件 → 内置插件配置”的“自动电脑操作”开关启用。本包的 `molbio-lab` 逐字吸收上游 `tool-cua` 行以保持 `standard` 等价；本包不注册 provider、不新增 `molbio_*` 工具，也不把 GUI 操作当确定性计算或文件写入路径。
 - **benchmark**：75 题覆盖 73/73 个工具、14 道 core 题；真实模型评测按需运行，不进入 `npm test` 或 CI。
 - **最近交付**：
+  - 1.4.0：稳定性审计修复 — 修复挂起/OOM/崩溃类与静默结果错误（详见 CHANGELOG 1.4.0）；新增 `test/stability-*.mjs` 24 个回归套件；73 工具 / 75 题、DSH 0.4.1-alpha.1 不变；面板 0.1.24。
   - 1.3.0：按需预取预测器升级为语义层 + BM25 能力索引 + 置信门控融合，加入概念题弃权门；三次真实模型全量 A/B 显示 loader 调用 −36.8%、总步数 −17.5%、总 token −17.0%，通过数无显著差异；73 工具 / 75 题、DSH 基线 0.4.1-alpha.1、面板 0.1.23 不变。
   - 1.2.0：适配 DSH 0.4.1-alpha.1 — 预设吸收 `tool-cua`；工作区文本/PNG 写入改用必填 FsWriteOptions（`createMode: 0o644`）；浏览器面板解码 `workspaceFiles.readBytes` 的 `Blob`；按需工具箱组级 guidance 改为整组可见后一次渲染，避免预取/加载反复改写提示段；面板 0.1.23；兼容下界、CI pin 与 Store 证据同步；73 工具 / 75 题不变。
   - 1.1.0：适配 DSH 0.4.0-rc.1 — 预设吸收 `progress-updates` 并移除 workflow/Ralph；右侧栏改用 `useProjection`/`useSession` 与 WorkspaceLocation 形状的 `workspaceFiles`，服务键迁到 `remote:workspaceFiles`；面板 0.1.22；25 个序列工具补 `*_path`，长序列 benchmark 题面迁到工作区文件并加 schema/题面守卫；真实模型复测 5/5；统一 vector/alignment/bench/sequence/primers 的序列文件解析；面板改为完整文件读取，并支持目录导航、当前目录过滤、刷新和文献库分页。
