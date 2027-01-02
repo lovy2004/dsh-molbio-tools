@@ -1,0 +1,82 @@
+{
+  "tasks": [
+    {
+      "id": "coiled-coil-disorder",
+      "category": "protein",
+      "tier": "full",
+      "covers": [
+        "molbio_coiled_coil_disorder"
+      ],
+      "instruction": "Does this protein contain a coiled-coil or a disordered region? Run the coiled-coil/disorder heuristic scan and report the candidate coiled-coil window, the disorder region and the FoldIndex.\n\nRMKQLEDKVEELLSKNYHLENEVARLKKLVGGGGSGGGGSEEEKKKSSSSPPPPQQQQNNNNDDDDRRRR",
+      "timeout_ms": 180000,
+      "expect_tools": [
+        "molbio_coiled_coil_disorder"
+      ],
+      "assertions": [
+        {
+          "where": "tool",
+          "pattern": "70 aa · coiled-coil: best 28-residue window 1-28 \\(register 6, score 27\\.2, p≈0\\.983\\)"
+        },
+        {
+          "where": "tool",
+          "pattern": "coiled-coil 1-38 \\(38 aa; peak 1-28, register 6, score 27\\.2, p≈0\\.983\\)"
+        },
+        {
+          "where": "tool",
+          "pattern": "disorder 1-70 \\(70 aa, mean 0\\.891, max 0\\.995 at 65\\)"
+        },
+        {
+          "where": "tool",
+          "pattern": "FoldIndex -0\\.317 \\(disordered_tendency\\)"
+        },
+        {
+          "where": "answer",
+          "pattern": "1-38|1–38|1 to 38"
+        },
+        {
+          "where": "answer",
+          "pattern": "-0\\.317|−0\\.317"
+        }
+      ]
+    },
+    {
+      "id": "rna-structure",
+      "category": "rna",
+      "tier": "full",
+      "covers": [
+        "molbio_rna_structure"
+      ],
+      "instruction": "Predict the likely secondary structure of the RNA in rna.fa with Nussinov base-pair maximisation. Report the dot-bracket string, the number of base pairs and the hairpins.",
+      "timeout_ms": 180000,
+      "expect_tools": [
+        "molbio_rna_structure"
+      ],
+      "assertions": [
+        {
+          "where": "tool",
+          "pattern": "76 nt · 28 base pair\\(s\\) · 2 hairpin\\(s\\) · min loop 3 · GU wobble allowed"
+        },
+        {
+          "where": "tool",
+          "pattern": "dot-bracket: \\(\\.\\(\\(\\(\\(\\(\\(\\.\\.\\."
+        },
+        {
+          "where": "tool",
+          "pattern": "20-25 \\(loop 4 nt\\)"
+        },
+        {
+          "where": "tool",
+          "pattern": "54-58 \\(loop 3 nt\\)"
+        },
+        {
+          "where": "answer",
+          "pattern": "28 (base pairs|pairs)"
+        },
+        {
+          "where": "answer",
+          "pattern": "20[-–]25"
+        }
+      ]
+    }
+  ]
+}

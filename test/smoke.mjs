@@ -3900,7 +3900,7 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
     'molbio_grna_design', 'molbio_qpcr_efficiency', 'molbio_plot', 'molbio_virtual_gel',
     'molbio_sequence_logo', 'molbio_helical_wheel', 'molbio_hydropathy_plot',
     'molbio_fastq_qc', 'molbio_phylogenetic_tree', 'molbio_pcr_simulate', 'molbio_gc_composition',
-    'molbio_protein_charge', 'molbio_dotplot', 'molbio_signal_peptide',
+    'molbio_protein_charge', 'molbio_dotplot', 'molbio_signal_peptide', 'molbio_rna_structure',
   ];
   for (const toolName of pictureTools) {
     const tool = toolByName(toolName);
@@ -3910,8 +3910,8 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
     assert.ok(Object.hasOwn(tool.output.schema.properties, 'image_note'), `${toolName} can explain a missing image`);
     assert.ok(Object.hasOwn(tool.output.schema.properties, 'png_path'), `${toolName} can report the written PNG path`);
   }
-  assert.equal(registered.filter((tool) => Object.hasOwn(tool.parameters.properties, 'attach_image')).length, 18, 'exactly the 18 picture tools — the report-only analysis tools are untouched');
-  assert.equal(registered.filter((tool) => Object.hasOwn(tool.parameters.properties, 'png_path')).length, 18, 'exactly the 18 picture tools can write a PNG');
+  assert.equal(registered.filter((tool) => Object.hasOwn(tool.parameters.properties, 'attach_image')).length, 19, 'exactly the 19 picture tools — the report-only analysis tools are untouched');
+  assert.equal(registered.filter((tool) => Object.hasOwn(tool.parameters.properties, 'png_path')).length, 19, 'exactly the 19 picture tools can write a PNG');
 
   // 9. png_path writes the same picture as exact PNG bytes through ctx.fs.
   committed.length = 0;
@@ -5426,9 +5426,79 @@ if (savedNcbiEnv.MOLBIO_NCBI_API_KEY !== undefined) process.env.MOLBIO_NCBI_API_
   await assert.rejects(() => run('molbio_editing_outcome', { reads: editReads, reference: editRef, cds_start: 1 }), /both cds_start and cds_end/);
   await assert.rejects(() => run('molbio_editing_outcome', { reads: editReads, reference: editRef, min_frequency: 2 }), /min_frequency/);
 }
+// ── roadmap #22: coiled-coil / disorder / FoldIndex heuristics ──────────────
+{
+  const zip = 'RMKQLEDKVEELLSKNYHLENEVARLKKLV';
+  const cc = await run('molbio_coiled_coil_disorder', { sequence: zip });
+  assert.equal(cc.length, 30);
+  assert.equal(cc.coiled_coil.evaluated, true);
+  assert.equal(cc.coiled_coil.window, 28);
+  assert.equal(cc.coiled_coil.registers_scanned, 7);
+  assert.equal(cc.coiled_coil.best_score, 27.2);
+  assert.equal(cc.coiled_coil.best_probability, 0.983);
+  assert.equal(cc.coiled_coil.regions.length, 1, 'the GCN4 zipper candidate is reported');
+  assert.equal(cc.disorder.points.length, 30);
+  assert.ok(cc.disorder.regions.length >= 1);
+  assert.equal(cc.fold_index.pka_set, 'bjellqvist');
+  assert.equal(cc.fold_index.fold_index, -0.065);
+  assert.equal(cc.fold_index.fold_index_class, 'disordered_tendency');
+  assert.ok(cc.notes.some((note) => note.includes('NOT the original Lupas COILS matrix')));
+  assert.ok(cc.notes.some((note) => note.includes('NOT IUPred/IUPred2A')));
+
+  const gly = await run('molbio_coiled_coil_disorder', { sequence: 'GGGGS'.repeat(8) });
+  assert.equal(gly.coiled_coil.regions.length, 0, 'a flexible Gly/Ser linker has no coiled-coil candidate');
+  assert.ok(gly.coiled_coil.best_probability < 0.1);
+
+  const short = await run('molbio_coiled_coil_disorder', { sequence: 'ACDE' });
+  assert.equal(short.coiled_coil.evaluated, false, 'shorter than 28 residues is not scored');
+  assert.equal(short.coiled_coil.best_start, 0);
+
+  const acid = await run('molbio_coiled_coil_disorder', { sequence: 'E'.repeat(30) });
+  assert.ok(acid.disorder.mean_score > 0.9, 'poly-Glu is strongly disordered by the composition energy');
+  assert.ok(acid.fold_index.fold_index < 0);
+
+  await assert.rejects(() => run('molbio_coiled_coil_disorder', { sequence: zip, disorder_window: 24 }), /odd integer/);
+  await assert.rejects(() => run('molbio_coiled_coil_disorder', { sequence: 'A'.repeat(20001) }), /limit is 20000/);
+  await assert.rejects(() => run('molbio_coiled_coil_disorder', { sequence: 'ACGTX' }), /invalid character/);
+}
+
+// ── roadmap #24: Nussinov RNA secondary structure ───────────────────────────
+{
+  const folded = await run('molbio_rna_structure', { sequence: 'GGGAAAUCC', output_path: at('rna.svg'), auto_view: false });
+  assert.equal(folded.length, 9);
+  assert.equal(folded.base_pair_count, 3);
+  assert.equal(folded.dot_bracket, '(((...)))');
+  assert.deepEqual(folded.hairpins, [{ start: 3, end: 7, loop_length: 3 }]);
+  assert.equal(folded.loops.length, 1);
+  assert.equal(folded.svg_path, at('rna.svg'));
+  assert.equal(folded.auto_viewed, false);
+  const rnaSvg = memFs.files.get(folded.svg_path).toString('utf8');
+  assert.ok(rnaSvg.includes('<path') && rnaSvg.includes('((( ... )))'.replaceAll(' ', '')), 'the arc diagram is written');
+
+  const dnaLetters = await run('molbio_rna_structure', { sequence: 'gggaaaucc', output_path: at('rna2.svg'), auto_view: false });
+  assert.equal(dnaLetters.sequence, 'GGGAAAUCC');
+  assert.equal(dnaLetters.dot_bracket, '(((...)))', 'lowercase and T/U normalization preserve the fold');
+
+  const tight = await run('molbio_rna_structure', { sequence: 'GCGC', min_loop: 0, output_path: at('rna3.svg'), auto_view: false });
+  assert.equal(tight.base_pair_count, 2);
+  assert.equal(tight.dot_bracket, '(())');
+  const noTight = await run('molbio_rna_structure', { sequence: 'GCGC', output_path: at('rna4.svg'), auto_view: false });
+  assert.equal(noTight.base_pair_count, 0, 'the default hairpin loop of 3 forbids the GCGC pair');
+
+  const wobble = await run('molbio_rna_structure', { sequence: 'GAAAGU', output_path: at('rna5.svg'), auto_view: false });
+  assert.equal(wobble.base_pair_count, 1);
+  assert.equal(wobble.dot_bracket, '(....)');
+  const noWobble = await run('molbio_rna_structure', { sequence: 'GAAAGU', allow_wobble: false, output_path: at('rna6.svg'), auto_view: false });
+  assert.equal(noWobble.base_pair_count, 1);
+  assert.equal(noWobble.dot_bracket, '.(...)', 'without wobble the A-U pair at 2-6 is chosen instead');
+
+  await assert.rejects(() => run('molbio_rna_structure', { sequence: 'A'.repeat(501) }), /limit is 500 nt/);
+  await assert.rejects(() => run('molbio_rna_structure', { sequence: 'ACGTX' }), /invalid character/);
+  await assert.rejects(() => run('molbio_rna_structure', { sequence: 'GCGC', min_loop: 21 }), /min_loop/);
+}
 // ── plugin surface ──────────────────────────────────────────────────────────
 
-assert.equal(registered.length, 73, 'the registry carries the 72 prior tools plus the v0.31.0 qPCR curve tool');
+assert.equal(registered.length, 75, 'the registry carries the two roadmap additions (#22/#24) on top of the 73 prior tools');
 assert.equal(plugin.name, 'dsh-molbio-tools');
 assert.deepEqual(plugin.inject, ['tools', 'systemPrompt']);
 

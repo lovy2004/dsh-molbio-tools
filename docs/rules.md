@@ -54,7 +54,7 @@ specifier 就 FAIL，并已用突变实验证明它会失败。同一套守卫�
 
 ## 2. preset 的 `order` 不得与上游撞号
 
-`build/preset-patch.mjs` 里写死的 `order: 6` 是有意的：DSH 0.4.1-alpha.1 的 dsh-web-app 自带 preset 占用
+`build/preset-patch.mjs` 里写死的 `order: 6` 是有意的：DSH 0.4.1-alpha.2 的 dsh-web-app 自带 preset 占用
 **ptc=1、chat=2、standard=3、minimal=4**（内置 `cordis` 已移除）；5 可能被部署的 CUA preset 占用，因此取 6。
 而注册表按 `(a.order ?? Infinity) - (b.order ?? Infinity) || a.id.localeCompare(b.id)` 排序。
 
@@ -145,7 +145,7 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 > 以 `FS_IO_ERROR` 拒绝，纯文本 provider 行为不变）。**0.4.1-alpha.1 起第三个参数是必填的
 > `FsWriteOptions`（本包统一传 `{ createMode: 0o644 }`）。** `test/contract.mjs` 的断言因此从
 > "二进制写必须不存在"翻转为"新增的二进制写必须仍在这条缝上、且底座默认拒绝"，并带两条
-> 突变实验。**`png_path` 已在 0.29.0 落地**：18 个画图工具经 `ctx.fs.writeBytes` 并携带会话
+> 突变实验。**`png_path` 已在 0.29.0 落地**：19 个画图工具经 `ctx.fs.writeBytes` 并携带会话
 > `sandboxPolicy` 写 PNG，显式写出失败会报错，`attach_image` 仍保留文本降级；见 [roadmap.md](roadmap.md)。
 
 ---
@@ -162,7 +162,7 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 
 这条规则有两道**机器守卫**，它们让"忘了"变成"红"：
 
-- `test/benchmark-coverage.mjs` 断言 **73/73 个已注册工具都被至少一个任务覆盖**。
+- `test/benchmark-coverage.mjs` 断言 **75/75 个已注册工具都被至少一个任务覆盖**。
   新增工具而没加任务 = **直接 FAIL**。它同时守住 fixture 的前提（Golden Gate 的载体必须
   无 BsaI 位点、诱变模板必须仍能设计出引物）与 tier/占位符的健全性。
 - `test/benchmark-score.mjs` 用**真实模型响应的冻结副本**（`test/fixtures/benchmark-traces.json`）
@@ -233,7 +233,7 @@ ctx.effect(() => ctx.slots.inject(座位, () => ctx.slots.register({name: 座位
 
 ## 10. 提示面是受测产物（预算 / 覆盖 / 去重）
 
-`ctx.systemPrompt.section` 那一段，加上 73 条工具 `description`，随**每个请求**发送；
+`ctx.systemPrompt.section` 那一段，加上 75 条工具 `description`，随**每个请求**发送；
 模型决定“调哪个工具”时读到的就是它们。它们和产物一样有预算、也会腐坏，所以由
 `test/prompt.mjs` 看守五条不变量（0.32.0 起**同时审计 on-demand 面**——全局段 + 10 个 toolbox guidance + loader 目录的并集）：
 

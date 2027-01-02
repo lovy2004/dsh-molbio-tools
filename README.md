@@ -1,6 +1,6 @@
 # dsh-molbio-tools
 
-**给 AI 助手装上分子生物学的"手"**：一个零依赖的 DeepSeek Harness 插件包，为它提供 **73 个
+**给 AI 助手装上分子生物学的"手"**：一个零依赖的 DeepSeek Harness 插件包，为它提供 **75 个
 `molbio_*` 工具**——序列分析、引物/探针自动设计、克隆模拟、质粒图谱、测序验证、蛋白与 CRISPR
 分析、qPCR 统计、文献与实验记录。装上之后，你可以直接用自然语言让助手完成这些计算，并把结果
 画成图。
@@ -32,7 +32,7 @@
 ## 目录
 
 - [安装](#安装)（3 步）
-- [它会做什么](#它会做什么)（按任务分组的 73 个工具）
+- [它会做什么](#它会做什么)（按任务分组的 75 个工具）
 - [典型用法示例](#典型用法示例)
 - [输出文件、自动打开与浏览器面板](#输出文件自动打开与浏览器面板)
 - [方法学与使用须知](#方法学与使用须知)（各工具的模型、估算范围与边界）
@@ -47,7 +47,7 @@
 
 ### 推荐：在 DSH 插件页安装（3 步）
 
-装完后，预设选择器里会出现 **Molecular Biology Lab** 模式；**73 个工具只在这个模式里出现**，
+装完后，预设选择器里会出现 **Molecular Biology Lab** 模式；**75 个工具只在这个模式里出现**，
 不会污染你其它会话（这点很重要：工具多了会占提示预算）。**右栏的 Molbio / Papers 两个面板也随这个包
 一起装好**，不需要再装 `dsh-molbio-panel`。
 
@@ -107,9 +107,9 @@ dsh plugin --profile web update dsh-molbio-tools
 | 层（同一个 `cordis.patch.yml` 里的两段） | 作用 |
 | --- | --- |
 | `molbio-client` → `./host.mjs` | 只插一行**惰性宿主锚点**，不注册任何工具 |
-| `preset-molbio-lab` → `@deepseek-ai/dsh-agent-preset` | 声明 **Molecular Biology Lab** 模式，73 个工具在这一层里 |
+| `preset-molbio-lab` → `@deepseek-ai/dsh-agent-preset` | 声明 **Molecular Biology Lab** 模式，75 个工具在这一层里 |
 
-所以 73 个工具**只在选中该模式的会话里加载**，其它模式（standard / ptc / minimal / cordis）
+所以 75 个工具**只在选中该模式的会话里加载**，其它模式（standard / ptc / minimal / cordis）
 不带它们，不占提示预算。bundle 安装 ≠ 工具全局可见：bundle 只是把"模式"和"面板"一起装进来。
 
 > **那一行锚点不是多余的。** DSH 的客户端模块扫描只走**宿主 Loader 树**（官方原话：
@@ -125,7 +125,7 @@ dsh plugin --profile web update dsh-molbio-tools
 
 ### 只要浏览器面板
 
-如果只想要图形面板、不想让该 profile 装 73 个工具（连模式都不装），装面板专用包即可
+如果只想要图形面板、不想让该 profile 装 75 个工具（连模式都不装），装面板专用包即可
 （见[浏览器面板](#浏览器面板可选)）。**它和 `dsh-molbio-tools` 二选一**：两者注册同一组右栏 tab
 （`dsh-molbio-tools` / `dsh-molbio-tools/papers`），同时装会重复注册并报
 `tab type id ... is already registered`。同样在 **插件 → 添加插件** 里输入 `dsh-molbio-panel`，
@@ -141,7 +141,7 @@ dsh plugin --profile <profile> add dsh-molbio-panel
 
 ## 它会做什么
 
-73 个工具按任务分为十组。下表是"你想做什么 → 用哪个工具"的索引，参数细节模型会在调用时自己
+75 个工具按任务分为十组。下表是"你想做什么 → 用哪个工具"的索引，参数细节模型会在调用时自己
 填；你只需要把意图说清楚。
 
 ### 按需工具箱（molbio_toolbox）
@@ -169,7 +169,7 @@ guidance 采用缓存稳定语义：组未完整可见时不渲染（隐藏工�
   无效则整次失败。
 - 首轮预取：`prefetchMode: 'rule' | 'tools'`（仅 on-demand，schema 默认 off）会在直接用户消息进入 inbox、
   下一步 ToolStep 被捕获之前提前显示。`rule` 预测最多两个 toolbox，`tools` 预测最多两个具体工具
-  （`scoreTools` / `predictTools`，73 工具）。预测错只多带 schema，仍可调用 loader 兜底；不会调用模型，
+  （`scoreTools` / `predictTools`，75 工具）。预测错只多带 schema，仍可调用 loader 兜底；不会调用模型，
   也不注入额外对话消息。**当前预设用 `tools`。**
 - 当前 0-starter 组合：初始只有 loader（668 字符）；具体工具只加入可见集、不把整组标为 loaded，仍可
   由 loader 补全。旧 B 臂（`toolLoading: eager` + `guidanceMode: grouped`）、C2 与 starter+工具都保留为
@@ -180,7 +180,7 @@ guidance 采用缓存稳定语义：组未完整可见时不渲染（隐藏工�
   `prefetchMode: off | rule | tools`。当前 `molbio-lab` 预设设 `on-demand` + `[]` + `grouped` + `tools`；
   schema 的 bare `validateConfig`/`apply(ctx)` 无参默认仍是 eager+legacy+off（兼容路径）。
 
-### 1. 序列分析与酶切（11）
+### 1. 序列分析与酶切（12）
 
 | 工具 | 用途 |
 | --- | --- |
@@ -192,6 +192,7 @@ guidance 采用缓存稳定语义：组未完整可见时不渲染（隐藏工�
 | `molbio_methylation_check` | **甲基化会不会挡住酶切**：列出序列中每个 Dam（GATC）/Dcm（CCWGG）位点，把每个酶判为 `cuts` / `impaired` / `blocked` / `no_site`，并给出"哪些酶能用来切"的清单 |
 | `molbio_double_digest` | **双酶切规划**：两个酶各自的切点/片段、合并切点与片段，以及两者**是否共用 buffer**（无共用则提示顺序酶切或换用厂商双酶切 buffer） |
 | `molbio_dotplot` | **序列自身 dotplot**：按 k-mer 精确匹配画直接重复（黑）与反向重复（红），网格分箱以限制文件大小，并报告匹配数与任何扫描/绘图截断；是精确 k-mer 视图，不是滑窗同一性打分图 |
+| `molbio_rna_structure` | **RNA 二级结构（Nussinov）**：无权重碱基对最大化 DP + 回溯，输出点括号、碱基对、发夹与环列表（默认最小发夹环 3 nt，AU/GC + 可选 GU 摆动，不允许假结）；可写出轮廓弧线 SVG。上限 500 nt；不是热力学自由能预测 |
 | `molbio_contamination_screen` | **载体/接头污染筛查**：用内置的短签名表（pUC/pBR322、pUC19 lacZ/M13、pET T7、pcDNA CMV/BGH、Gateway attB1/attB2、Illumina/Nextera 接头）扫描序列或 FASTA/FASTQ；双链、默认精确、可选 0–2 错配，报告每个签名命中的 reads 数、示例位置/链/错配。**短签名筛查，不是 BLAST/全库比对；未命中不等于干净** |
 | `molbio_feature_export` | **注释导出**：特征 → GFF3（1-based 闭区间）/ BED（0-based 半开）/ CSV，输出里写明用哪套坐标；多段特征按外边界导出并保留原 `location`；CDS phase 不建模，写 `.` |
 | `molbio_sequence_edit` | **序列编辑**：rotate / insert / delete / replace / split / join（join 可校验精确 overlap）；坐标 1-based 闭区间；**不重映射特征** |
@@ -243,7 +244,7 @@ guidance 采用缓存稳定语义：组未完整可见时不渲染（隐藏工�
 | `molbio_sanger_assemble` | **Sanger 读段组装**：1–24 条 `.ab1`/`.seq`/`.fasta` 的贪心 overlap-layout，双朝向、Phred 末端修剪、质量加权共识、覆盖度/冲突/未放置读，可选精确 end-overlap 环化 |
 | `molbio_editing_outcome` | **编辑结果归类**：读段两向比对参考 → 按精确变异签名聚类 → 频率与 CDS 蛋白效应（silent/missense/nonsense/frameshift/in_frame_indel）；频率是**已比对 reads** 的比例，不是 TIDE |
 
-### 6. 蛋白质（9）
+### 6. 蛋白质（10）
 
 | 工具 | 用途 |
 | --- | --- |
@@ -256,6 +257,7 @@ guidance 采用缓存稳定语义：组未完整可见时不渲染（隐藏工�
 | `molbio_protein_features` | **蛋白注释**：PTM 基序（N-糖基化/甘露糖基化/肉豆蔻酰化/SUMO/PKA/CK2/脯氨酸导向）、SEG 风格低复杂度区、芳香性、Guruprasad 不稳定指数（>40 = unstable） |
 | `molbio_signal_peptide` | **信号肽与跨膜段**：von Heijne 1986 −13..+2 权重（真核/革兰阴性），报切割位点/信号肽/候选位点；跨膜段与 `molbio_hydropathy_plot` 同窗口同阈值；出分数曲线 SVG |
 | `molbio_antigenicity` | **抗原性**：Kolaskar–Tongaonkar 1990 的 7-mer A(p) 倾向 + Parker/Emini/Vihinen 区间均值；启发式排序，不是表位预测 |
+| `molbio_coiled_coil_disorder` | **卷曲螺旋 / 无序区启发式**：28-aa 窗口 heptad log-odds 扫描（全部 7 个寄存器，简化矩阵，不是原版 COILS）；IUPred 风格局部成对能量无序剖面（Kyte-Doolittle 接触能，默认窗口 25，不是 IUPred2A）；电荷-疏水 / FoldIndex 边界（2.785·归一化平均疏水性 − \|pH 7 平均净电荷\| − 1.151）。输出候选区、逐残基无序分值与 FoldIndex |
 
 ### 7. 比对与保守性（7）
 
@@ -360,12 +362,13 @@ SVG 文件**并在结果里返回路径：
 | `molbio_pcr_simulate` | `pcr-gel.svg`（预期凝胶） |
 | `molbio_gc_composition` | `gc-composition.svg`（GC/CpG 三面板图） |
 | `molbio_protein_charge` / `molbio_dotplot` | 电荷-pH 曲线；直接/反向重复 dotplot |
+| `molbio_rna_structure` | RNA 二级结构弧线图（默认 `rna-structure.svg`） |
 | `molbio_fasta_fastq` / `molbio_extract_region` / `molbio_paper_export_bibtex` | FASTA / `.bib` |
-| 所有画图工具（共 18 个） | 可选 `png_path`：同一张图的 PNG 文件（见下） |
+| 所有画图工具（共 19 个） | 可选 `png_path`：同一张图的 PNG 文件（见下） |
 
 ### 让模型自己看图：`attach_image`（可选，默认关）
 
-上面这些**画图工具**（共 18 个）都接受 `attach_image` 与 `png_path` 两个彼此独立的可选参数；
+上面这些**画图工具**（共 19 个）都接受 `attach_image` 与 `png_path` 两个彼此独立的可选参数；
 都不传时行为不变。先看 **`attach_image: true`**：打开后，工具会把
 同一张图**当场光栅化成 PNG 并作为图片附件挂到这次调用的结果上**——模型因此能直接"看见"凝胶
 条带、质粒图谱、logo、螺旋轮、曲线，而不是只能读数值。传了就会在结果里回一个 `image` 对象
@@ -390,7 +393,7 @@ molbio_plasmid_map_file(path="pUC118.dna", attach_image=true)
 
 ### 写出 PNG 文件：`png_path`（可选，默认关）
 
-18 个画图工具还都接受 **`png_path: "figure.png"`**：工具把同一张图光栅化为 PNG，经会话的
+19 个画图工具还都接受 **`png_path: "figure.png"`**：工具把同一张图光栅化为 PNG，经会话的
 `ctx.fs.writeBytes`（携带当前 `sandboxPolicy`）写进工作区；结果里回传 `png_path`，文本里写明路径。
 它与 `attach_image` 共用同一次光栅化；两者可以同时传，得到的字节完全一致。
 
@@ -729,6 +732,11 @@ molbio_plasmid_map_file(path="pUC118.dna", png_path="map.png", attach_image=true
   `min_overlap` 的重复可能塌缩。**编辑结果归类**按精确变异签名聚类，频率是已比对 reads 的比例，
   不做 TIDE 的混合峰分解；一条读还必须至少比对到自身一半长度（最少 20 bp），否则一段偶然的短
   局部匹配会被误收成一个等位基因。
+### 卷曲螺旋 / 无序区与 RNA 二级结构（路线图 #22/#24）
+
+- **`molbio_coiled_coil_disorder`**：三条都是**序列启发式**，不是训练过的结构预测器。卷曲螺旋用 28-aa 窗口的 heptad log-odds 扫描并检查全部 7 个寄存器；矩阵是简化的 a/d 疏水、e/g 静电偏好表，**不是原版 Lupas COILS 矩阵**，逻辑函数给出的 p≈ 也不是校准概率。无序用 IUPred 风格的局部成对能量近似（Kyte-Doolittle 接触能，默认 25-aa 窗口），**不是 IUPred/IUPred2A**。FoldIndex = 2.785 × 归一化平均疏水性 − |pH 7 平均净电荷| − 1.151，只是电荷-疏水边界启发式；短肽与跨膜段的读数尤其要谨慎。
+- **`molbio_rna_structure`**：Nussinov **无权重碱基对最大化**动态规划（O(n³)，输入上限 500 nt）+ 回溯，输出 dot-bracket、碱基对、发夹与 bulge/internal/multiloop 列表；默认发夹环至少 3 个未配对碱基，允许 AU/GC 与可选 GU 摆动，**不允许假结**。最大碱基对数**不是**自由能——没有 Turner 最近邻参数；弧线 SVG 也只是同一结构的可读化。
+
 ### 明确不做的事（以及为什么）
 
 这些是这个工具集的**边界**，写在这里是为了不再重复勘察：**BAM/CRAM**（二进制格式）、
@@ -822,7 +830,7 @@ agent 的 shell 子进程继承**，内联参数会出现在对话记录与工�
 
 想评估"模型到底会不会用这些工具"，看 **[benchmark/README.md](benchmark/README.md)**：
 `npm run bench:offline` 零成本校验期望值（在 `npm test` 里），`npm run bench` 用真实模型
-跑 **core 档 14 题**，`npm run bench:full` 跑**全部 75 题（覆盖 73/73 个工具）**。
+跑 **core 档 14 题**，`npm run bench:full` 跑**全部 77 题（覆盖 75/75 个工具）**。
 真实模型评测**按需**：只在新工具或优化/改动已有工具时跑，平时与 CI 都不跑。
 
 > **改动与 benchmark 的关系（硬规则）**：新增或改动任何工具行为，**必须**新增/更新对应的
@@ -830,7 +838,7 @@ agent 的 shell 子进程继承**，内联参数会出现在对话记录与工�
 > `node benchmark/run.mjs --model --changed`——它从你的改动反推出该跑哪几题
 > （先加 `--list` 可零成本看判断结果；`lib.mjs` 这类共享库会自动放大到全量）。
 > 常规门禁只跑两道零成本检查：`test/benchmark-coverage.mjs` 拦住"新工具没有任务"
-> （断言 73/73 覆盖），`bench --offline` 拦住"期望值过期"。完整对照表见
+> （断言 75/75 覆盖），`bench --offline` 拦住"期望值过期"。完整对照表见
 > [docs/workflow.md](docs/workflow.md) 第 2 节。
 
 > **benchmark 已经查出的一个真实缺陷**：`molbio_design_primers` 返回的引物对把
@@ -846,6 +854,7 @@ agent 的 shell 子进程继承**，内联参数会出现在对话记录与工�
 | --- | --- |
 | [docs/maintainer.md](docs/maintainer.md) | 维护者导航页 + 60 秒速览 + 代码结构 |
 | [docs/change-process.md](docs/change-process.md) | 一次变更的分类、流程、提交与版本规范 |
+| [docs/workflows/README.md](docs/workflows/README.md) | 更新 / 修复 / 适配 / 提交四套工作流（agent 入口见 [AGENTS.md](AGENTS.md)） |
 | [docs/default-baseline-2026-12-20.md](docs/default-baseline-2026-12-20.md) | 0-starter + 精确工具预取的默认基线决策记录与回滚方式 |
 | [docs/client-panel.md](docs/client-panel.md) | 浏览器内面板：产物格式、服务契约、上限、验证方式、已知限制 |
 | [docs/capability-gap-survey.md](docs/capability-gap-survey.md) | 能力缺口调查：40 条排序候选、必做 top-5、以及"想做但不可行"的确切阻断原因 |

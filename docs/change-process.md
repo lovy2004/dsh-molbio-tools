@@ -7,7 +7,9 @@
 > **一句话原则：一个提交 = 一个意图。** 能独立回滚、能独立解释、能独立测。
 > 混在一起的东西，出问题时你会先花时间拆它。
 
-当前规模：**73 个工具**、**75 道 benchmark 题**（`npm run check` 会验证这两个数字与代码一致）。
+> 日常操作按 [workflows/README.md](workflows/README.md) 划分为**更新 / 修复 / 适配 / 提交**四套工作流（agent 入口见 [AGENTS.md](../AGENTS.md)）；本文保留为通用的变更分类、步骤与门禁字典。
+
+当前规模：**75 个工具**、**77 道 benchmark 题**（`npm run check` 会验证这两个数字与代码一致）。
 
 ---
 
@@ -16,7 +18,7 @@
 | 项 | 要求 | 怎么确认 |
 | --- | --- | --- |
 | Node | `engines.node` 声明 `>=24` | `node --version` |
-| DSH 基线 | 与 preset 头部 `# Baseline:` 一致（当前 0.4.1-alpha.1） | `npm run check` 的「DSH 基线」一行 |
+| DSH 基线 | 与 preset 头部 `# Baseline:` 一致（当前 0.4.1-alpha.2） | `npm run check` 的「DSH 基线」一行 |
 | 自动打开图片 | 所有命令带 `MOLBIO_AUTO_VIEW=0` | 否则会真的弹窗（rules.md §8） |
 | 终端 | 用普通 shell 跑；沙箱会拒绝子进程（EPERM） | 失败信息里出现 `EPERM` 就是它 |
 

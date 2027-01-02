@@ -1,5 +1,24 @@
 # 变更日志（Changelog）
 
+## [1.5.0] — 2027-01-02（路线图 #22/#24：卷曲螺旋/无序区启发式与 Nussinov RNA 二级结构）
+
+**新增 `molbio_coiled_coil_disorder` 与 `molbio_rna_structure` 两个工具（73 → 75 个工具，75 → 77 道 benchmark 题）；适配 DSH 0.4.1-alpha.2；落地更新/修复/适配/提交四套工作流与版本脚本。面板包版本 0.1.24 → 0.1.25（DSH 兼容声明同步）。**
+
+### 新增工具
+
+- **`molbio_coiled_coil_disorder`（路线图 #22）**：蛋白卷曲螺旋 / 无序区 / FoldIndex 启发式——28-aa 窗口 heptad log-odds 扫描（全部 7 个寄存器，简化 a/d 疏水与 e/g 静电偏好矩阵，明确不是原版 Lupas COILS）；IUPred 风格局部成对能量无序剖面（Kyte-Doolittle 接触能，默认窗口 25，明确不是 IUPred/IUPred2A）；电荷-疏水 / FoldIndex 边界（2.785·归一化平均疏水 − |pH 7 平均净电荷| − 1.151）。输出候选区、逐残基无序分值、整体 FoldIndex 与口径说明；上限 20,000 aa。
+- **`molbio_rna_structure`（路线图 #24）**：Nussinov 无权重碱基对最大化 DP（O(n³)，上限 500 nt）+ 回溯，输出 dot-bracket、碱基对、发夹与 bulge/internal/multiloop 列表；默认最小发夹环 3 nt、AU/GC + 可选 GU 摆动、不允许假结；写出并自动打开弧线 SVG，支持 `attach_image`/`png_path` 图片交接。
+
+### 修复
+
+- 适配 DSH 0.4.1-alpha.2：全局 DSH 验证与 `fiber.inject` 只读变更确认；同步 `engines.dsh`、`dsh.compatibility.dshReleases`、preset 基线头部、CI pin 与 Store 证据。
+
+### 内部（不计入 GitHub Release 说明）
+
+- 新增维护者工作流规范（`AGENTS.md`、`docs/workflows/` 四套工作流与索引）和版本号脚本 `build/bump-version.mjs`（含 `test/workflow-version.mjs`）。
+- 工具数 73 → 75、benchmark 75 → 77（新增 `coiled-coil-disorder` / `rna-structure` 两题并补离线验证器），toolbox 新增对应引导，prefetch 类别与工具 cue 补齐，行为锁与提示面计数同步；`PROMPT_SECTION` 5,959/6,000，on-demand 全文本面 8,434/10,000，声明载荷 142,078。
+- 新增 `protein-disorder.mjs`、`rna-structure.mjs` 并在根包 `files` 白名单登记；新增 `test/smoke.mjs` 用例与离线 benchmark 验证。
+
 ## [1.4.0] — 2027-01-01（稳定性审计修复）
 
 **完整修复 1.3.0 稳定性审计确认的问题：修掉可令宿主/浏览器挂起、OOM 或崩溃的输入边界与循环，修复图形卡片、按需加载、克隆/引物/CRISPR/测序/比对/格式解析/文献库等模块的结果错误与资源上限，并为主流修复补充回归测试。73 个工具、75 题、DSH 基线 0.4.1-alpha.1 不变；面板 0.1.24。**

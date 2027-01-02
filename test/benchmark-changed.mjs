@@ -104,9 +104,9 @@ for (const file of pluginFiles) {
   assert.equal(narrow.mode, 'partial');
   // After the index split the attribution granularity is the DOMAIN module:
   // a change to methylation.mjs affects tools/sequence.mjs and therefore every
-  // task covering one of the 11 sequence-domain tools. That is the intended
+  // task covering one of the 12 sequence-domain tools. That is the intended
   // trade for a thin entry: `--changed` selects a domain, not the whole suite.
-  assert.deepEqual(narrow.tasks.map((task) => task.id).sort(), ["contamination-screen", "dotplot", "double-digest-buffer", "enzyme-catalog", "feature-export", "methylation-block", "orientation", "plasmid-digest", "reading-frames", "sequence-edit", "translate-orf"]);
+  assert.deepEqual(narrow.tasks.map((task) => task.id).sort(), ["contamination-screen", "dotplot", "double-digest-buffer", "enzyme-catalog", "feature-export", "methylation-block", "orientation", "plasmid-digest", "reading-frames", "rna-structure", "sequence-edit", "translate-orf"]);
 
   const broad = resolveChanged({ tasks, files: ['lib.mjs'] });
   assert.equal(broad.mode, 'partial', 'lib.mjs is a dependency of nearly everything, which is still a subset');

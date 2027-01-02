@@ -23,6 +23,7 @@ const ASCII_WORD_CHAR = /[A-Za-z0-9_]/;
 
 const CUE_WEIGHTS = Object.freeze({
   sequence: [
+    [5, ["nussinov", "rna secondary structure", "rna structure", "rna folding", "dot-bracket", "rna二级结构", "rna结构", "二级结构"]],
     [5, ["restriction map", "restriction-site map", "dotplot", "dot plot", "self dotplot", "self dot plot", "contaminat", "vector backbone", "adapter signature", "nextera", "gff3", "feature export", "sequence edit", "sequence editing", "rotate the sequence", "rotate sequence", "限制酶图谱", "限制性酶切图谱", "酶切图谱", "点阵图", "对角点图", "载体污染", "载体骨架", "接头污染", "污染筛查", "特征导出", "注释导出", "序列编辑", "旋转序列", "序列旋转"]],
     [4, ["restriction sites", "inverted repeats", "adapter signatures", "gff", "contamination screen", "限制性酶切位点", "限制酶位点", "反向重复", "接头序列", "污染检测"]],
     [3, ["restriction site", "酶切位点"]],
@@ -49,6 +50,7 @@ const CUE_WEIGHTS = Object.freeze({
     [3, ["expected band", "protein effect", "sanger read", "重叠群拼接"]],
   ],
   protein: [
+    [5, ["coiled-coil", "coiled coil", "foldindex", "iupred", "disorder", "disordered", "卷曲螺旋", "无序区", "折叠指数"]],
     [5, ["peptide", "isoelectric point", "extinction coefficient", "trypsin", "monoisotopic", "helical wheel", "amphipathic", "hydropathy", "kyte-doolittle", "codon optimi", "optimize this coding sequence", "post-translational", "instability index", "low-complexity", "signal peptide", "antigenic", "kolaskar", "多肽", "等电点", "消光系数", "胰蛋白酶", "单同位素", "螺旋轮", "两亲性", "疏水性", "跨膜片段", "密码子优化", "翻译后修饰", "不稳定指数", "低复杂度", "信号肽", "抗原性", "抗原表位"]],
     [4, ["molecular weight", "hydrophobic moment", "gravy", "transmembrane", "net charge", "ptm", "glycosylation", "cleavable", "epitope", "a280", "charge changes with ph", "分子量", "疏水矩", "跨膜", "净电荷", "糖基化", "可裂解", "表位"]],
     [3, ["protein", "amino acid", "pka", "蛋白质", "蛋白", "氨基酸", "肽"]],
@@ -157,6 +159,8 @@ const TOOL_CUE_WEIGHTS = Object.freeze({
   protein_features: [[5,["ptm","post-translational","low-complexity","instability index","翻译后修饰","不稳定指数","低复杂度"]],[3,["protein features"]],[5,["蛋白特征","蛋白质特征"]]],
   signal_peptide: [[5,["signal peptide","cleavable signal","信号肽"]],[4,["cleavable"]],[3,["cleavage position"]],[5,["信号肽序列","裂解位点"]]],
   antigenicity: [[5,["antigenicity","kolaskar","抗原性","抗原表位"]],[4,["surface-exposed","antigenic"]],[5,["表面暴露"]]],
+  coiled_coil_disorder: [[10,["coiled-coil","coiled coil","foldindex","iupred"]],[5,["disorder","disordered","卷曲螺旋","无序区","折叠指数"]],[3,["heptad"]]],
+  rna_structure: [[10,["nussinov","rna secondary structure","rna structure","dot-bracket","dot bracket","rna folding","rna二级结构","rna结构"]],[5,["secondary structure","fold this rna","rna折叠","二级结构","点括号"]]],
   msa_align: [[5,["align these three","multiple sequence alignment","multiple alignment","msa","多序列比对"]],[4,["align these","pairwise identity"]],[3,["align"]],[5,["多序列对齐","多序列匹配","多重序列比对"]]],
   conservation: [[5,["fraction of conserved","which positions vary","conservation","conserved columns","保守性","保守列"]],[4,["conserved"]],[5,["保守位点","保守分析"]]],
   alignment_postprocess: [[5,["alignment postprocess","gap-heavy","column trimming","trim columns","mean coverage","consensus sequence","比对后处理"]],[4,["alignment","consensus"]],[3,["gap"]],[5,["缺口修剪","空位修剪","列修剪","一致序列","共识序列","逐列覆盖度"]]],

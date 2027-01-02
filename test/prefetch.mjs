@@ -58,10 +58,10 @@ assert.equal(ranked[0].id, 'records', 'the records signal must outrank the incid
 assert.ok(ranked[0].score >= PREFETCH_MIN_SCORE, 'the top score clears the returned threshold');
 assert.equal(new Set(predictToolboxes('PubMed abstracts about CRISPR')).size, predictToolboxes('PubMed abstracts about CRISPR').length, 'predicted ids are unique');
 
-// ── 75-task replay: gold = expect_tools minus starter, grouped by toolbox ───
+// ── 77-task replay: gold = expect_tools minus starter, grouped by toolbox ───
 
 const { tasks } = await loadTasks();
-assert.equal(tasks.length, 75, 'the benchmark still carries 75 tasks');
+assert.equal(tasks.length, 77, 'the benchmark still carries 77 tasks');
 
 const toolboxOfTool = new Map(createToolEntries({}).map(({ toolbox, definition }) => [definition.name, toolbox]));
 const starter = new Set(STARTER_TOOL_NAMES);
@@ -110,7 +110,7 @@ for (const task of tasks) {
   }
 }
 
-assert.equal(hiddenTasks, 58, '58 tasks need a hidden toolbox');
+assert.equal(hiddenTasks, 60, '60 tasks need a hidden toolbox');
 assert.equal(noHiddenTasks, 17, '15 starter-only tasks plus two no-tool restraint tasks');
 assert.equal(coveredTasks, hiddenTasks, 'every hidden expected toolbox is covered: ' + misses.join('; '));
 assert.equal(top1Tasks, hiddenTasks, 'the expected hidden group is the first-ranked prediction on every hidden task');

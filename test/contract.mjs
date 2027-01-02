@@ -832,9 +832,9 @@ check('a tool may show the model a picture the way read_image does', () => {
   // The count is deliberate: it is what catches a NEW picture tool that forgets
   // the hand-off (or a report tool that quietly grows it).
   const index = pluginSourceText();
-  assert.equal((index.match(/image: ATTACHED_IMAGE_SCHEMA/g) ?? []).length, 18, 'all 18 picture tools declare the image output field');
-  assert.equal((index.match(/png_path: \{ type: 'string' \}/g) ?? []).length, 18, 'and the PNG output field');
-  assert.equal((index.match(/\.\.\.PICTURE_OUTPUT_PARAMS/g) ?? []).length, 18, 'and offer the shared attach_image + png_path parameters');
+  assert.equal((index.match(/image: ATTACHED_IMAGE_SCHEMA/g) ?? []).length, 19, 'all 19 picture tools declare the image output field');
+  assert.equal((index.match(/png_path: \{ type: 'string' \}/g) ?? []).length, 19, 'and the PNG output field');
+  assert.equal((index.match(/\.\.\.PICTURE_OUTPUT_PARAMS/g) ?? []).length, 19, 'and offer the shared attach_image + png_path parameters');
   assert.match(index, /const PICTURE_OUTPUT_PARAMS = \{[\s\S]*?attach_image:[\s\S]*?png_path:/, 'the shared parameter block carries both picture outputs');
   assert.match(index, /fs\.writeBytes\(target, data, \{ createMode: 0o644 \}, undefined, policy\)/, 'png_path writes bytes through ctx.fs with FsWriteOptions and the session sandboxPolicy');
   assert.ok(/output\.render/.test(index) || index.includes('imageBlockFor(value)'), 'the block builder is wired into define()');

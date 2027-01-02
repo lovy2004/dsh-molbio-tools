@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "source": "tools/prefetch.mjs@1.2.0 after the step-5 semantics/records pass",
+  "source": "tools/prefetch.mjs@1.2.0 after the step-5 semantics/records pass; re-baselined for the #22/#24 tool additions",
   "note": "Behavior lock: hashes cover the complete ordered score[] (with matched evidence) and predict[] output for each text. Any hash change is a behavior change, not an internal refactor.",
   "tasks": [
     {
@@ -2280,6 +2280,62 @@
           {
             "id": "molbio_qpcr_curve",
             "score": 26
+          }
+        ]
+      }
+    },
+    {
+      "id": "coiled-coil-disorder",
+      "text": "Does this protein contain a coiled-coil or a disordered region? Run the coiled-coil/disorder heuristic scan and report the candidate coiled-coil window, the disorder region and the FoldIndex.\n\nRMKQLEDKVEELLSKNYHLENEVARLKKLVGGGGSGGGGSEEEKKKSSSSPPPPQQQQNNNNDDDDRRRR",
+      "toolboxes": {
+        "hash": "a4e30dbdb0d301ce9e124d30d7fea179a3fa426a84d58f2c933f8080522da91a",
+        "predicted": [
+          "protein"
+        ],
+        "top": [
+          {
+            "id": "protein",
+            "score": 23
+          }
+        ]
+      },
+      "tools": {
+        "hash": "8ef023763d350b623926cb4894c689b2276d840c09423927449797b8173c13f7",
+        "predicted": [
+          "molbio_coiled_coil_disorder"
+        ],
+        "top": [
+          {
+            "id": "molbio_coiled_coil_disorder",
+            "score": 30
+          }
+        ]
+      }
+    },
+    {
+      "id": "rna-structure",
+      "text": "Predict the likely secondary structure of this short RNA with Nussinov base-pair maximisation. Report the dot-bracket string, the number of base pairs and the hairpins.\n\nGCGGAUUUAGCUCAGUUGGGAGAGCGCCAGACUGAAGAUCUGGAGGUCCUGUGUUCGAUCCACAGAAUUCGCACCA",
+      "toolboxes": {
+        "hash": "54772a62b108131cf5a534ca1098615aab8316b6c9fcdbb8dca38627e9da03ef",
+        "predicted": [
+          "sequence"
+        ],
+        "top": [
+          {
+            "id": "sequence",
+            "score": 10
+          }
+        ]
+      },
+      "tools": {
+        "hash": "fc114bb030576a7a67bd7a4380f095a90e2b7362669db502080e8fe4448a9f6e",
+        "predicted": [
+          "molbio_rna_structure"
+        ],
+        "top": [
+          {
+            "id": "molbio_rna_structure",
+            "score": 25
           }
         ]
       }

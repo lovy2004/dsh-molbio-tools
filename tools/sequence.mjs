@@ -5,6 +5,7 @@ import { dotplot, renderDotplot } from '../dotplot.mjs';
 import { complement, normalizeSequence, reverseComplement, baseCounts, MolbioInputError, GENETIC_CODES, translateFrames, ENZYME_NAMES, digest, enzymeCatalog } from '../lib.mjs';
 import { analyzeMethylation, planDoubleDigest } from '../methylation.mjs';
 import { exportFeatures, editSequence } from '../sequence-ops.mjs';
+import { RNA_FOLD_LIMITS, foldRnaNussinov, renderRnaStructureSvg } from '../rna-structure.mjs';
 import { writeSvgFile } from './picture.mjs';
 import { ATTACHED_IMAGE_SCHEMA, PICTURE_OUTPUT_PARAMS, define, imageNote, mergePictureOutputs, requiredString } from './toolkit.mjs';
 import { resolveVector } from './vector.mjs';
@@ -931,4 +932,110 @@ const sequenceEditTool = (ctx) => define({
   },
 });
 
-export { reverseComplementTool, gcTool, translateTool, restrictionTool, enzymeLookupTool, methylationTool, doubleDigestTool, dotplotTool, contaminationScreenTool, featureExportTool, sequenceEditTool };
+const rnaStructureTool = (ctx) => define({
+  safe: false,
+  name: 'molbio_rna_structure',
+  description: `Predict a nested RNA secondary structure by Nussinov base-pair maximisation (dynamic programming with traceback), returning the dot-bracket string, base pairs, hairpins and loop listing, and an optional arc-diagram SVG (written and auto-opened by default). Canonical AU/GC pairs and optional GU wobble are allowed; a hairpin needs at least min_loop unpaired nucleotides. The score is the unweighted NUMBER of base pairs (NOT a thermodynamic/Turner free-energy prediction), pseudoknots are excluded, and input is capped at ${RNA_FOLD_LIMITS.maxLength} nt (O(n^3) DP).`,
+  parameters: {
+    type: 'object',
+    required: ['sequence'],
+    properties: {
+      sequence: requiredString('RNA sequence (A/C/G/U; T is accepted as U; IUPAC ambiguous bases never pair).'),
+      min_loop: { type: 'integer', minimum: 0, maximum: 20, description: 'Minimum unpaired nucleotides inside a hairpin closing pair (0-20, default 3).' },
+      allow_wobble: { type: 'boolean', description: 'Allow GU wobble base pairs (default true).' },
+      title: { type: 'string', description: 'Title drawn on the SVG (default "RNA secondary structure (Nussinov)").' },
+      output_path: { type: 'string', description: 'Optional SVG file path; default rna-structure.svg in the session workspace.' },
+      auto_view: { type: 'boolean', description: 'Open the SVG automatically with the OS default application (default true).' },
+      ...PICTURE_OUTPUT_PARAMS,
+    },
+  },
+  outputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['length', 'sequence', 'min_loop', 'allow_wobble', 'ambiguous_bases', 'base_pair_count', 'dot_bracket', 'base_pairs', 'hairpins', 'loops', 'notes', 'svg_path', 'auto_viewed'],
+    properties: {
+      length: { type: 'integer' },
+      sequence: { type: 'string' },
+      min_loop: { type: 'integer' },
+      allow_wobble: { type: 'boolean' },
+      ambiguous_bases: { type: 'integer' },
+      base_pair_count: { type: 'integer' },
+      dot_bracket: { type: 'string' },
+      base_pairs: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['start', 'end', 'type'],
+          properties: {
+            start: { type: 'integer' },
+            end: { type: 'integer' },
+            type: { type: 'string', enum: ['AU', 'GC', 'GU'] },
+          },
+        },
+      },
+      hairpins: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['start', 'end', 'loop_length'],
+          properties: {
+            start: { type: 'integer' },
+            end: { type: 'integer' },
+            loop_length: { type: 'integer' },
+          },
+        },
+      },
+      loops: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['type', 'start', 'end', 'loop_length'],
+          properties: {
+            type: { type: 'string', enum: ['hairpin', 'bulge', 'internal', 'multiloop'] },
+            start: { type: 'integer' },
+            end: { type: 'integer' },
+            loop_length: { type: 'integer' },
+          },
+        },
+      },
+      notes: { type: 'array', items: { type: 'string' } },
+      svg_path: { type: 'string' },
+      auto_viewed: { type: 'boolean' },
+      png_path: { type: 'string' },
+      image: ATTACHED_IMAGE_SCHEMA,
+      image_note: { type: 'string' },
+      raster_warnings: { type: 'array', items: { type: 'string' }, description: 'Plain-language warnings from the PNG rasterizer (missing glyphs, unsupported SVG constructs). Absent when the raster is clean.' },
+    },
+  },
+  render(value) {
+    const lines = [
+      `${value.length} nt · ${value.base_pair_count} base pair(s) · ${value.hairpins.length} hairpin(s) · min loop ${value.min_loop}${value.allow_wobble ? ' · GU wobble allowed' : ' · GU wobble disabled'}`,
+      `dot-bracket: ${value.dot_bracket}`,
+    ];
+    if (value.hairpins.length === 0) lines.push('hairpins: none');
+    else {
+      lines.push('hairpins:');
+      for (const hairpin of value.hairpins.slice(0, 20)) lines.push(`  ${hairpin.start}-${hairpin.end} (loop ${hairpin.loop_length} nt)`);
+      if (value.hairpins.length > 20) lines.push(`  ... ${value.hairpins.length - 20} more`);
+    }
+    const counts = { hairpin: 0, bulge: 0, internal: 0, multiloop: 0 };
+    for (const loop of value.loops) counts[loop.type] += 1;
+    lines.push(`loops: ${counts.hairpin} hairpin, ${counts.bulge} bulge, ${counts.internal} internal, ${counts.multiloop} multiloop`);
+    if (value.ambiguous_bases > 0) lines.push(`${value.ambiguous_bases} ambiguous base(s) treated as unpaired`);
+    lines.push(`SVG written to ${value.svg_path}${value.auto_viewed === true ? ' and opened automatically' : ''}.`);
+    lines.push('Nussinov base-pair maximisation (unweighted, no pseudoknots); maximum pairing, not a thermodynamic free-energy prediction.');
+    if (imageNote(value) !== '') lines.push(imageNote(value).trim());
+    return lines.join('\n');
+  },
+  async execute(args, exec) {
+    const folded = foldRnaNussinov(args.sequence, { minLoop: args.min_loop, allowWobble: args.allow_wobble });
+    const svg = renderRnaStructureSvg(folded, { title: args.title });
+    const { file, viewed, attached } = await writeSvgFile(ctx, exec, args, svg, 'rna-structure.svg');
+    return mergePictureOutputs({ ...folded, svg_path: file, auto_viewed: viewed }, attached);
+  },
+});
+
+export { reverseComplementTool, gcTool, translateTool, restrictionTool, enzymeLookupTool, methylationTool, doubleDigestTool, dotplotTool, contaminationScreenTool, featureExportTool, sequenceEditTool, rnaStructureTool };

@@ -11,7 +11,7 @@ import { STARTER_TOOL_NAMES, TOOLBOXES, TOOLBOX_LOADER_NAME } from '../tools/too
 import { predictTools } from '../tools/prefetch.mjs';
 
 const entries = createToolEntries({});
-assert.equal(entries.length, 73, 'the 73 domain tools are unchanged');
+assert.equal(entries.length, 75, 'the 75 domain tools are registered');
 const membersByBox = new Map(TOOLBOXES.map((box) => [box.id, entries.filter((entry) => entry.toolbox === box.id).map((entry) => entry.definition.name)]));
 
 // Mirrors test/toolboxes.mjs, plus the two DSH behaviours this fix depends on:
@@ -92,22 +92,22 @@ const direct = (text) => ({ role: 'user', content: [{ type: 'text', text }], sou
 {
   const world = mount(SHIPPED);
   assert.equal(world.agents.length, 0, 'the plugin applies before any agent exists');
-  assert.equal(world.registered.length, 74, 'the standing preset registered the 73 tools and the loader');
+  assert.equal(world.registered.length, 76, 'the standing preset registered the 75 tools and the loader');
   const loader = world.registered.find((definition) => definition.name === TOOLBOX_LOADER_NAME);
   // What select() does: the agent already exists elsewhere and is now bound to
   // this preset's scope; getAll(agent) sees the molbio tools but agent/created
   // is never re-delivered.
   const selected = world.makeAgent();
-  assert.equal(world.visibleNames(selected).length, 74, 'before select the mock exposes every molbio tool');
+  assert.equal(world.visibleNames(selected).length, 76, 'before select the mock exposes every molbio tool');
   world.emit('tools/change');
-  assert.deepEqual(world.visibleNames(selected), [TOOLBOX_LOADER_NAME], 'select attaches on-demand state: only the loader is visible before the first message (not 73 tools)');
+  assert.deepEqual(world.visibleNames(selected), [TOOLBOX_LOADER_NAME], 'select attaches on-demand state: only the loader is visible before the first message (not 75 tools)');
   assert.equal(selected.filters.size, 1, 'select installs exactly one mask');
   assert.equal(selected.injected.length, 0, 'select is not a resume: no notice is injected');
 
   // First user message: prefetch works from the state select installed.
   world.emit('agent/inbox/inserted', { agent: selected, message: direct(PREFETCH_TEXT) });
   let visible = world.visibleNames(selected);
-  assert.equal(visible.length, 1 + predicted.length, 'the first message prefetches instead of exposing all 73 tools');
+  assert.equal(visible.length, 1 + predicted.length, 'the first message prefetches instead of exposing all 75 tools');
   for (const name of predicted) assert.ok(visible.includes(name), `${name} is prefetched after select`);
   assert.ok(!visible.includes('molbio_translate'), 'an unpredicted starter tool stays hidden');
   assert.ok(!visible.includes('molbio_restriction_sites'), 'an unpredicted hidden tool stays hidden');

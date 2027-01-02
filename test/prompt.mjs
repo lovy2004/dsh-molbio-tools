@@ -190,8 +190,8 @@ console.log(`prompt audit: 5 properties hold; ${mutations.length} mutations caug
 // on each toolbox's shared guidance, which DSH filters by the visible tool
 // names. The audit therefore runs over the union of the global section and the
 // full-group guidance texts (partial-visibility filtering is tested in
-// test/toolboxes.mjs) — one document that must still name all 74 registered
-// tools (73 domain tools + molbio_toolbox).
+// test/toolboxes.mjs) — one document that must still name all 76 registered
+// tools (75 domain tools + molbio_toolbox).
 
 const odRegistered = [];
 const odSections = [];
@@ -210,7 +210,7 @@ assertRulesBlock(odSection.text, 'on-demand global section');
 assert.equal(odSection.text, ON_DEMAND_PROMPT_SECTION, 'the registered on-demand section is the derived ON_DEMAND_PROMPT_SECTION');
 assertRulesBlock(GROUPED_PROMPT_SECTION, 'grouped global section');
 assert.ok(odSection.text.length < SECTION_BUDGET, 'the global section stays under the 6,000-char budget');
-assert.equal(odRegistered.length, 74, '73 domain tools + the loader are registered even in on-demand mode (masking hides, it does not unregister)');
+assert.equal(odRegistered.length, 76, '75 domain tools + the loader are registered even in on-demand mode (masking hides, it does not unregister)');
 
 const odTools = odRegistered.map((tool) => ({ name: tool.name, description: tool.description }));
 const guidanceBySection = new Map();

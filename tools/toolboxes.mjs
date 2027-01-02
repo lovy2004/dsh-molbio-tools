@@ -31,11 +31,12 @@ export const TOOLBOXES = Object.freeze([
   Object.freeze({
     id: 'sequence',
     title: 'Sequence analysis and restriction',
-    summary: 'Sequence basics, restriction enzymes, methylation blocking, double digests, dotplot, contamination screening, feature export and sequence edit.',
+    summary: 'Sequence basics, restriction enzymes, methylation blocking, double digests, RNA Nussinov folding, dotplot, contamination screening, feature export and sequence edit.',
     guidance: [
       '- sequence basics — reverse complement, GC, translation and ORFs, where enzymes cut: molbio_reverse_complement, molbio_gc_content, molbio_translate, molbio_restriction_sites.',
       '- enzymes — catalog entry and cut geometry, Dam/Dcm blocking, two-enzyme plans: molbio_enzyme_lookup, molbio_methylation_check, molbio_double_digest.',
       '- dotplot — exact k-mer self dotplot: molbio_dotplot.',
+      '- RNA secondary structure — Nussinov base-pair maximisation, dot-bracket and hairpin arcs: molbio_rna_structure.',
       '- contamination screening — vector/adapter signatures: molbio_contamination_screen.',
       '- formats and sequence edits — feature export (GFF3/BED/CSV), sequence surgery: molbio_feature_export, molbio_sequence_edit.',
     ].join('\n'),
@@ -81,10 +82,11 @@ export const TOOLBOXES = Object.freeze([
   Object.freeze({
     id: 'protein',
     title: 'Protein analysis',
-    summary: 'Protein properties and charge, peptide digest, codon optimization, helical wheel, hydropathy, protein features, signal peptide and antigenicity.',
+    summary: 'Protein properties and charge, peptide digest, codon optimization, helical wheel, hydropathy, protein features, signal peptide, antigenicity, coiled-coil and disorder heuristics.',
     guidance: [
       '- proteins — properties and charge curve, peptide digest, codon optimisation, wheel, hydropathy: molbio_protein_props, molbio_protein_charge, molbio_peptide_digest, molbio_codon_optimize, molbio_helical_wheel, molbio_hydropathy_plot.',
       '- protein annotation — PTM motifs and low-complexity regions, signal peptide, antigenicity: molbio_protein_features, molbio_signal_peptide, molbio_antigenicity.',
+      '- coiled-coil, disorder and FoldIndex heuristics: molbio_coiled_coil_disorder.',
     ].join('\n'),
   }),
   Object.freeze({

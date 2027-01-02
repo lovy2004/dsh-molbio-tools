@@ -39,24 +39,24 @@ const PROMPT_SECTION = [
   'Molecular-biology tools (dsh-molbio-tools) are available with the molbio_* prefix. Route by the question being asked: each tool description carries its arguments, its model and its limits, so read it before filling parameters.',
   '',
   '## Route by question',
-  '- sequence basics — reverse complement, GC, translation and ORFs, where enzymes cut: molbio_reverse_complement, molbio_gc_content, molbio_translate, molbio_restriction_sites.',
+  '- sequence basics — reverse complement, GC, translation, cut sites: molbio_reverse_complement, molbio_gc_content, molbio_translate, molbio_restriction_sites.',
   '- enzymes — catalog entry and cut geometry, Dam/Dcm blocking, two-enzyme plans: molbio_enzyme_lookup, molbio_methylation_check, molbio_double_digest.',
-  '- primers — automatic pair design, a qPCR pair across an exon junction, Tm, red-flag screen: molbio_design_primers, molbio_design_intron_primers, molbio_primer_tm, molbio_primer_check.',
+  '- primers — pair design (incl. exon-junction qPCR), Tm, red-flag screen: molbio_design_primers, molbio_design_intron_primers, molbio_primer_tm, molbio_primer_check.',
   '- probe assays and multiplexing — hydrolysis probe with an ordering CSV, several pairs in one tube: molbio_design_taqman, molbio_multiplex_check.',
   '- thermodynamics of one exact duplex: molbio_duplex_thermo.',
   '- qPCR numbers and bench math — Ct to fold change, standard curve, fluorescence curves/melt peaks/plate setup, dilutions and molarity: molbio_qpcr_analysis, molbio_qpcr_efficiency, molbio_qpcr_curve, molbio_lab_math.',
-  '- plasmids — open a GenBank text or a SnapGene .dna file, draw and annotate the map: molbio_parse_genbank, molbio_parse_snapgene, molbio_plasmid_map_file, molbio_plasmid_map.',
+  '- plasmids — parse GenBank/SnapGene, draw an annotated map: molbio_parse_genbank, molbio_parse_snapgene, molbio_plasmid_map_file, molbio_plasmid_map.',
   '- cloning — unique cutters, restriction or Gibson simulation, Golden Gate, tails on primers: molbio_unique_cutters, molbio_clone_simulate, molbio_golden_gate, molbio_clone_primers.',
   '- mutagenesis — QuickChange-style primers, add or drop a site without changing the protein: molbio_mutagenesis_primers, molbio_silent_site_mutagenesis.',
   '- sequencing — verify a trace against the reference, assemble reads into a contig, classify editing outcomes: molbio_verify_sanger, molbio_sanger_assemble, molbio_editing_outcome.',
-  '- proteins — properties and charge curve, peptide digest, codon optimisation, wheel, hydropathy: molbio_protein_props, molbio_protein_charge, molbio_peptide_digest, molbio_codon_optimize, molbio_helical_wheel, molbio_hydropathy_plot.',
-  '- protein annotation — PTM motifs and low-complexity regions, signal peptide, antigenicity: molbio_protein_features, molbio_signal_peptide, molbio_antigenicity.',
+  '- proteins — properties, charge, digest, codon optimisation, wheel, hydropathy: molbio_protein_props, molbio_protein_charge, molbio_peptide_digest, molbio_codon_optimize, molbio_helical_wheel, molbio_hydropathy_plot.',
+  '- protein annotation — PTM motifs, low-complexity, signal peptide, antigenicity, coiled-coil/disorder: molbio_protein_features, molbio_signal_peptide, molbio_antigenicity, molbio_coiled_coil_disorder.',
   '- figures — experiment-data charts, expected gel: molbio_plot, molbio_virtual_gel.',
   '- alignments — pairwise, multiple, conservation, consensus and column trimming, logo, dotplot: molbio_align, molbio_msa_align, molbio_conservation, molbio_alignment_postprocess, molbio_sequence_logo, molbio_dotplot.',
   '- CRISPR guide candidates with off-target search: molbio_grna_design.',
   '- files — FASTA/FASTQ stats and conversion, read QC, trimming, vector/adapter screen: molbio_fasta_fastq, molbio_fastq_qc, molbio_fastq_trim, molbio_contamination_screen.',
   '- batch and formats — one table for a whole directory, region extraction, feature export (GFF3/BED/CSV), sequence surgery: molbio_batch_analyze, molbio_extract_region, molbio_feature_export, molbio_sequence_edit.',
-  '- predictions over a sequence — in-silico PCR and expected bands, composition and CpG islands, phylogeny, codon usage: molbio_pcr_simulate, molbio_gc_composition, molbio_phylogenetic_tree, molbio_codon_usage.',
+  '- predictions over a sequence — in-silico PCR, composition/CpG islands, phylogeny, codon usage, RNA folding: molbio_pcr_simulate, molbio_gc_composition, molbio_phylogenetic_tree, molbio_codon_usage, molbio_rna_structure.',
   '- literature and records — search, abstracts, BibTeX, reading library, protocols, experiment log: molbio_pubmed_search, molbio_pubmed_abstract, molbio_paper_export_bibtex, molbio_paper_add, molbio_paper_list, molbio_paper_update, molbio_paper_remove, molbio_protocol_add, molbio_protocol_list, molbio_protocol_update, molbio_experiment_log, molbio_experiment_list.',
   '',
   RULES_AND_CONVENTIONS,
@@ -66,7 +66,7 @@ const PROMPT_SECTION = [
 /**
  * Arm-B / grouped-guidance global section: the same domain-independent material
  * without the Route block (the Route text lives on each toolbox's guidance), and
- * without any loader sentence (arm B is eager: all 73 tools are visible).
+ * without any loader sentence (arm B is eager: all 75 tools are visible).
  */
 const GROUPED_PROMPT_SECTION = [
   'Molecular-biology tools (dsh-molbio-tools) are available with the molbio_* prefix. Each tool description carries its arguments, its model and its limits, so read it before filling parameters.',

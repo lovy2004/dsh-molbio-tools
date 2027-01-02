@@ -24,7 +24,7 @@
 
 ```bash
 node build/check.mjs        # 提交前快检：文档计数/任务名/产物/版本/DSH 基线/隐形改动（秒级）
-node test/smoke.mjs         # 插件：mock 注册表跑全部 73 个工具 + 输出 schema 校验
+node test/smoke.mjs         # 插件：mock 注册表跑全部 75 个工具 + 输出 schema 校验
 node test/svgpng.mjs        # 光栅化器：PNG 结构 + inflate 回像素断言 + 真实渲染器子集检查
 node test/svgio.mjs         # 共享绘图助手：几何手算值 + 每种助手拼一张文档后光栅化必须干净
 node test/charts.mjs        # 图表：CSV/TSV 读取层 + 八种图表（含色带）的统计量与光栅化
@@ -33,9 +33,9 @@ node test/panel-render.mjs  # 面板组件：最小钩子宿主里跑真实组�
 node test/map-card.mjs      # 调用卡（图谱 + logo/gRNA）：跨界 meta 投影断言
 node test/client-mount.mjs  # 客户端挂载：复刻宿主侧图扫描，核对 web profile 的行与依赖
 node test/toolboxes.mjs     # on-demand 工具箱：结构、掩码、隔离、恢复提示、guidance 缓存稳定性/门控与初始预算
-node test/prefetch.mjs      # 首轮预取的本地规则预测：单测 + 75 题隐藏工具组的离线覆盖回放
-node test/prefetch-tools.mjs # 工具级预测：73 工具 top-2 覆盖 + starter 保留 / 0-starter 首轮声明预算模拟
-node test/prefetch-pipeline.mjs # 预取阶段拆分 + 语义层 + 行为锁：75 题 / 47 留出 / 12 探针的全量分数与预测哈希
+node test/prefetch.mjs      # 首轮预取的本地规则预测：单测 + 77 题隐藏工具组的离线覆盖回放
+node test/prefetch-tools.mjs # 工具级预测：75 工具 top-2 覆盖 + starter 保留 / 0-starter 首轮声明预算模拟
+node test/prefetch-pipeline.mjs # 预取阶段拆分 + 语义层 + 行为锁：77 题 / 47 留出 / 16 探针的全量分数与预测哈希
 node test/prefetch-capabilities.mjs # 能力目录：从注册表描述/schema 建的 BM25 索引 + 置信门控融合策略单测
 node test/prefetch-ranker.mjs # 离线学习式 reranker 实验：合成集生成、特征/模型一致性、推理单测（默认未启用）
 node test/prefetch-heldout.mjs # 留出式评测：top-2 覆盖、召回/精确率、负例克制、声明载荷（作者自建，非盲测）
@@ -69,7 +69,7 @@ node benchmark/run.mjs --offline # benchmark 的期望值是否仍等于工具�
 
 ### 各套件到底在防什么
 
-- **`smoke.mjs`** 证明**插件**可用：mock 注册表运行全部 73 个工具，并用 harness 自身的
+- **`smoke.mjs`** 证明**插件**可用：mock 注册表运行全部 75 个工具，并用 harness 自身的
   `assertSupportedJsonSchema` / `validateJsonSchemaValue` 校验每个输出 schema 与返回值；
   覆盖已知值用例（EcoRI 酶切、ΔΔCt=-3 → fold 8、GenBank/SnapGene 解析、引物对一致性、
   SVG 文件写入与无旋转标签断言、克隆模拟手算序列比对、合成 ABIF 夹具、环状参考跨原点
@@ -237,7 +237,7 @@ benchmark 不是"每天跑一遍"的门禁，而是**行为的验收测试**—�
 
 | 这次改了什么 | benchmark 要不要动 | 为什么 |
 | --- | --- | --- |
-| 新增一个工具 | **必须**：加任务 + `verifications.mjs` 的 invocation | `test/benchmark-coverage.mjs` 会**直接 FAIL**（`73/73 tools covered` 是断言） |
+| 新增一个工具 | **必须**：加任务 + `verifications.mjs` 的 invocation | `test/benchmark-coverage.mjs` 会**直接 FAIL**（`75/75 tools covered` 是断言） |
 | 改工具的参数、默认值、输出字段、渲染文本 | **必须**：更新受影响任务的断言，重跑 `--offline`，再重跑该任务 | 断言比对的是**渲染文本**，改了文本就改了对错 |
 | 改工具的描述或参数说明（prompt 面） | **必须**：重跑对应任务 | 这正是 benchmark 唯一能测的东西——模型是否还选得对 |
 | 改 `preset/molbio-lab/agent.cordis.yml`（行清单） | **必须**：先 `node test/benchmark-profile.mjs`，再重建 profile | 行清单变了，benchmark 的 headless profile 是**推导**出来的，守卫会 FAIL |
@@ -256,7 +256,7 @@ benchmark 不是"每天跑一遍"的门禁，而是**行为的验收测试**—�
 
 ```bash
 node benchmark/run.mjs --offline    # 每条 where:"tool" 断言是否仍等于工具的真实渲染输出
-node test/benchmark-coverage.mjs    # 73/73 工具有任务覆盖、fixture 前提仍成立、tier 与占位符健全
+node test/benchmark-coverage.mjs    # 75/75 工具有任务覆盖、fixture 前提仍成立、tier 与占位符健全
 node test/benchmark-score.mjs       # 判分器对冻结的真实响应仍判对，且仍能判错
 ```
 
@@ -276,7 +276,7 @@ offline 证明"期望值仍然为真"，model 测量"模型是否仍然会用"�
 | 改了**几个**工具 | `--tools a,b,c`（也接受 `molbio_` 前缀与 `primer_*` 通配） | 并集 |
 | 改了**一个**已知任务 | `--task <id>` | 一题 |
 | 改了**共享模块**，想知道影响面 | `--list --changed`（不花钱） | 0 |
-| 发版前，**本版改过工具行为** | `node --run bench:changed`（需要全量覆盖时 `bench:full`） | 相关题 / 75 题 |
+| 发版前，**本版改过工具行为** | `node --run bench:changed`（需要全量覆盖时 `bench:full`） | 相关题 / 77 题 |
 | 发版前，**本版没改工具行为** | **不跑模型**，只 `node --run bench:offline` | 0 |
 | 只是提交文档 | `--changed` 会回答"无事可跑" | 0 |
 
@@ -322,7 +322,7 @@ $ touch lib.mjs && node benchmark/run.mjs --list --changed
 1. **不可判定 → 全量**：没有 git / 没有 HEAD / 读不到插件结构，一律回落全量并打印原因；
 2. **认不出的文件 → 全量**：新模块、重命名的文件（`not in the plugin's module set`）；
 3. **`index.mjs` → 全量**：它是绑定全部工具的那个入口；
-4. **映射到的工具有题没覆盖 → 全量**（并由 `test/benchmark-coverage.mjs` 断言 73/73 覆盖）。
+4. **映射到的工具有题没覆盖 → 全量**（并由 `test/benchmark-coverage.mjs` 断言 75/75 覆盖）。
 
 反过来，**唯一会返回"无事可跑"的情况**是改动**可证明**不影响工具行为：`docs/`、
 `CHANGELOG.md`、`README.md`、`test/`、`benchmark/`、`package.json`。这不是走后门——
@@ -479,7 +479,7 @@ git status --short           # lib/client.js 与 packages/molbio-panel/lib/clien
 ### DSH 升级后：preset 组合的维护（必做）
 
 `preset/molbio-lab/agent.cordis.yml` 是官方 `standard` 预设的**行清单**副本 + 末尾一行
-`tool-molbio`（当前基线：**dsh 0.4.1-alpha.1**）。它不会自动跟随 DSH 升级，因此每次升级
+`tool-molbio`（当前基线：**dsh 0.4.1-alpha.2**）。它不会自动跟随 DSH 升级，因此每次升级
 DSH 后：
 
 1. 取新版的 shipped `standard`：
@@ -540,6 +540,11 @@ npm test                                   # 本地先绿（CI 还会在 tag 的
 node build/release-preflight.mjs --tag v0.19.0   # 先干跑一遍发布前置检查
 git push origin main && git push origin v0.19.0  # 推 tag = 触发发布
 ```
+
+> **本机远程通道**：本机 git HTTPS 连接不稳定，统一使用已登录的 `gh` 账号对应 SSH：
+> `ssh -T git@github.com` 应显示 `Hi lovy2004! You've successfully authenticated...`；
+> remote 用 `git@github.com:lovy2004/dsh-molbio-tools.git`（`~/.ssh/config` 走 `ssh.github.com:443`）。
+> 若 remote 仍是 HTTPS，先 `git remote set-url origin git@github.com:lovy2004/dsh-molbio-tools.git`。
 
 流水线按顺序做六件事，**任何一步失败都不会发布**：
 

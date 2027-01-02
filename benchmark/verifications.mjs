@@ -437,6 +437,14 @@ export function invocationsFor(task) {
       },
     ],
 
+    // update v1.5: roadmap #22 and #24
+    'coiled-coil-disorder': () => [
+      { tool: 'molbio_coiled_coil_disorder', args: { sequence: 'RMKQLEDKVEELLSKNYHLENEVARLKKLVGGGGSGGGGSEEEKKKSSSSPPPPQQQQNNNNDDDDRRRR' } },
+    ],
+    'rna-structure': () => [
+      { tool: 'molbio_rna_structure', args: { sequence_path: at('rna.fa'), output_path: at('rna-structure.svg'), auto_view: false } },
+    ],
+
     // network (see NETWORK_TASKS: online-only assertions, `where: "answer"`)
     'literature-search': () => [
       { tool: 'molbio_pubmed_search', args: { query: 'CRISPR base editing', max_results: 5 } },

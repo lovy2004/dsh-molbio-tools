@@ -21,8 +21,8 @@ import { predictTools } from '../tools/prefetch.mjs';
 // ── 1. metadata: one toolbox per tool, one owner per name ────────────────────
 
 const entries = createToolEntries({});
-assert.equal(entries.length, 73, 'the 73 domain tools are unchanged');
-assert.equal(new Set(entries.map((e) => e.definition.name)).size, 73, 'every tool name is unique');
+assert.equal(entries.length, 75, 'the 75 domain tools are registered');
+assert.equal(new Set(entries.map((e) => e.definition.name)).size, 75, 'every tool name is unique');
 assert.equal(new Set(TOOLBOXES.map((box) => box.id)).size, TOOLBOXES.length, 'toolbox ids are unique');
 const validIds = new Set(TOOLBOXES.map((box) => box.id));
 for (const entry of entries) assert.ok(validIds.has(entry.toolbox), `${entry.definition.name} has one valid toolbox (${entry.toolbox})`);
@@ -96,7 +96,7 @@ function mount(config, options = {}) {
 
 const OD = { toolLoading: 'on-demand', initialToolboxes: ['starter'] };
 const world = mount(OD);
-assert.equal(world.registered.length, 74, 'on-demand registers the 73 tools plus the loader');
+assert.equal(world.registered.length, 76, 'on-demand registers the 75 tools plus the loader');
 assert.equal(world.sections.length, 1, 'on-demand has exactly one global prompt section');
 assert.equal(world.sections[0].name, 'tool:molbio');
 assert.equal(world.sections[0].order, 110, 'the domain-independent section keeps the stable 110 slot');
@@ -171,10 +171,10 @@ const toolPayload = (definitions) => definitions.reduce((sum, definition) => sum
 const eagerEntries = createToolEntries({});
 const eag = { systemPrompt: { section() {} }, get() { return undefined; }, tools: { register() {} } };
 plugin.apply(eag);
-// (eager's 73 definitions are the baseline number; its own registration is checked in smoke)
-assert.ok(toolPayload(entries.map((entry) => entry.definition)) === 138045, 'the 73-tool declaration payload is the known baseline');
+// (eager's 75 definitions are the baseline number; its own registration is checked in smoke)
+assert.ok(toolPayload(entries.map((entry) => entry.definition)) === 142078, 'the 75-tool declaration payload is the known baseline');
 const initialPayload = toolPayload(world.visible(agentA));
-assert.ok(initialPayload <= 30000, `the initial visible declaration payload is ${initialPayload} chars (budget 30000; eager is 138045)`);
+assert.ok(initialPayload <= 30000, `the initial visible declaration payload is ${initialPayload} chars (budget 30000; eager is 142078)`);
 const initialText = world.sections[0].text + '\n' + loader.guidance.text();
 assert.ok(initialText.length < 6000, `starter prompt text is ${initialText.length} chars`);
 
@@ -188,10 +188,10 @@ assert.ok(!world.visibleNames(agentA).includes('molbio_restriction_sites'), 'a r
 const first = await loader.execute({ toolboxes: ['protein'] }, { agent: agentA });
 assert.deepEqual(first.loaded, ['protein']);
 assert.deepEqual(first.already_loaded, []);
-assert.equal(first.loaded_tool_count, 23, '14 starter + 9 protein tools visible after the load');
+assert.equal(first.loaded_tool_count, 24, '14 starter + 10 protein tools visible after the load');
 assert.match(first.note, /next model step/);
 visible = world.visibleNames(agentA);
-assert.equal(visible.length, 24, '23 molbio tools + the loader');
+assert.equal(visible.length, 25, '24 molbio tools + the loader');
 for (const name of membersByBox.get('protein')) assert.ok(visible.includes(name), `${name} becomes visible`);
 const proteinGuidance = world.registered.find((definition) => definition.name === 'molbio_protein_props').guidance;
 assert.ok(proteinGuidance.text(membersByBox.get('protein').sort()).startsWith('- proteins —'), 'a fully visible group guidance is rendered');
@@ -199,20 +199,20 @@ assert.ok(proteinGuidance.text(membersByBox.get('protein').sort()).startsWith('-
 const again = await loader.execute({ toolboxes: ['protein'] }, { agent: agentA });
 assert.deepEqual(again.loaded, []);
 assert.deepEqual(again.already_loaded, ['protein']);
-assert.equal(again.loaded_tool_count, 23, 'idempotent load keeps the same count');
+assert.equal(again.loaded_tool_count, 24, 'idempotent load keeps the same count');
 assert.match(again.note, /already loaded/);
 
 const mixed = await loader.execute({ toolboxes: ['protein', 'crispr'] }, { agent: agentA });
 assert.deepEqual(mixed.loaded, ['crispr']);
 assert.deepEqual(mixed.already_loaded, ['protein']);
-assert.equal(mixed.loaded_tool_count, 24);
+assert.equal(mixed.loaded_tool_count, 25);
 assert.ok(world.visibleNames(agentA).includes('molbio_grna_design'));
 
 // Loading other groups does not change the sequence group's 6/11 partial guidance.
 assert.equal(sequenceGuidance.text(world.visibleNames(agentA).filter((name) => membersByBox.get('sequence').includes(name)).sort()), '', 'loading other groups leaves the partial sequence guidance empty and unchanged');
 const seq = await loader.execute({ toolboxes: ['sequence'] }, { agent: agentA });
 assert.deepEqual(seq.loaded, ['sequence']);
-assert.equal(seq.loaded_tool_count, 29, 'the sequence group overlaps 6 starter tools, so it adds 5');
+assert.equal(seq.loaded_tool_count, 31, 'the sequence group overlaps 6 starter tools, so it adds 6');
 const sequenceFullText = sequenceGuidance.text(membersByBox.get('sequence').sort());
 assert.equal(sequenceFullText, sequenceBox.guidance, 'the whole group now shares (and renders) its guidance');
 assert.equal(sequenceGuidance.text([...membersByBox.get('sequence'), ...membersByBox.get('protein')]), sequenceFullText, 'unrelated visible tools never alter a completed guidance section');
@@ -290,7 +290,7 @@ assert.throws(() => validateConfig({ toolLoading: 'eager', prefetchMode: 'tools'
 const custom = mount({ toolLoading: 'on-demand', initialToolboxes: ['protein'] });
 const customAgent = custom.makeAgent();
 custom.emit('agent/created', { agent: customAgent, source: 'startup' });
-assert.equal(custom.visibleNames(customAgent).length, 10, 'initialToolboxes replaces starter with that group + loader');
+assert.equal(custom.visibleNames(customAgent).length, 11, 'initialToolboxes replaces starter with that group + loader');
 assert.ok(custom.visibleNames(customAgent).includes('molbio_protein_props'));
 assert.ok(!custom.visibleNames(customAgent).includes('molbio_align'));
 
@@ -400,11 +400,11 @@ assert.ok(!custom.visibleNames(customAgent).includes('molbio_align'));
   zeroWorld.cleanup();
 }
 
-// eager (no config) keeps the original single section and the 73 definitions only
+// eager (no config) keeps the original single section and the 75 definitions only
 const eagerDefs = [];
 const eagerSections = [];
 plugin.apply({ systemPrompt: { section(s) { eagerSections.push(s); } }, get() { return undefined; }, tools: { register(d) { eagerDefs.push(d); } } });
-assert.equal(eagerDefs.length, 73, 'the eager default has no loader and the original 73 tools');
+assert.equal(eagerDefs.length, 75, 'the eager default has no loader and the 75 tools');
 assert.equal(eagerSections.length, 1);
 assert.ok(eagerSections[0].text.includes('## Route by question'), 'eager keeps the original prompt text');
 
@@ -418,7 +418,7 @@ assert.ok(eagerSections[0].text.includes('## Route by question'), 'eager keeps t
     get() { return undefined; },
     tools: { register(definition) { bDefs.push(definition); } },
   }, { toolLoading: 'eager', guidanceMode: 'grouped' });
-  assert.equal(bDefs.length, 73, 'arm B registers the 73 tools and no loader');
+  assert.equal(bDefs.length, 75, 'arm B registers the 75 tools and no loader');
   assert.equal(bSections.length, 1);
   assert.ok(!bSections[0].text.includes('## Route by question'), 'arm B moves Route out of the global section');
   assert.ok(bDefs.every((definition) => definition.guidance !== undefined), 'arm B attaches group guidance to every tool');
@@ -430,7 +430,7 @@ assert.ok(eagerSections[0].text.includes('## Route by question'), 'eager keeps t
   }
 }
 
-// ── 8. loading all ten toolboxes makes all 73 domain tools visible again ───
+// ── 8. loading all ten toolboxes makes all 75 domain tools visible again ───
 
 {
   const world4 = mount(OD);
@@ -439,13 +439,13 @@ assert.ok(eagerSections[0].text.includes('## Route by question'), 'eager keeps t
   const loader4 = world4.registered.find((definition) => definition.name === TOOLBOX_LOADER_NAME);
   const result = await loader4.execute({ toolboxes: TOOLBOXES.map((box) => box.id) }, { agent: all });
   assert.deepEqual(result.loaded, TOOLBOXES.map((box) => box.id), 'all ten toolbox ids can be loaded in one call');
-  assert.equal(result.loaded_tool_count, 73);
-  assert.equal(world4.visibleNames(all).length, 74, 'all 73 domain tools + the loader are visible');
+  assert.equal(result.loaded_tool_count, 75);
+  assert.equal(world4.visibleNames(all).length, 76, 'all 75 domain tools + the loader are visible');
   for (const entry of entries) assert.ok(world4.visibleNames(all).includes(entry.definition.name), `${entry.definition.name} is reachable after loading all toolboxes`);
   const repeat = await loader4.execute({ toolboxes: TOOLBOXES.map((box) => box.id) }, { agent: all });
   assert.deepEqual(repeat.loaded, []);
   assert.equal(repeat.already_loaded.length, 10);
-  assert.equal(repeat.loaded_tool_count, 73);
+  assert.equal(repeat.loaded_tool_count, 75);
 }
 
 console.log(`toolboxes OK: ${TOOLBOXES.length} boxes, ${entries.length} tools, ${STARTER_TOOL_NAMES.length} starter, initial payload ${initialPayload} chars`);

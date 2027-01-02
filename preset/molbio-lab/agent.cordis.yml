@@ -17,7 +17,7 @@
 #
 # Edit THIS file, then run `node build/preset-patch.mjs`.
 #
-# NOTE: the mode is the ONLY place these 73 tools load. The same bundle patch's
+# NOTE: the mode is the ONLY place these 75 tools load. The same bundle patch's
 # other insert (`molbio-client` → `./host.mjs`) deliberately registers nothing —
 # registering the tool at the host level as well would put it in every session
 # and is not what this package is for.
@@ -54,17 +54,16 @@
 # assistant powered by the {{model}} model." `test/preset-health.mjs` allows ONLY
 # this exact prefix; a suffix or any other config change is still drift.
 #
-# Baseline: the `standard` preset of dsh 0.4.1-alpha.1 (the installed desktop
-# runtime, `resources/app.asar` →
-# `dsh/node_modules/@deepseek-ai/dsh-web-app/presets/standard.patch.yml`,
+# Baseline: the `standard` preset of dsh 0.4.1-alpha.2 (the globally installed
+# `@deepseek-ai/dsh`, `node_modules/@deepseek-ai/dsh-web-app/presets/standard.patch.yml`,
 # 7038 B, sha256 f5e09240…; rows live under the `preset-standard` row's
-# `config.plugins:`). 0.4.1-alpha.1 differs from 0.4.0-rc.1 in one absorbed
-# row: it adds `tool-cua` (`@deepseek-ai/dsh-tool-cua`) after `tool-jobs`,
-# with `exposedTool: cua_run_code` (native Computer use tools are now opt-in
-# per preset). The earlier 0.4.0-rc.1 changes (`progress-updates` after
-# `persona`; removal of the workflow/Ralph surface) remain in the list below.
+# `config.plugins:`). 0.4.1-alpha.2 leaves the standard row list byte-identical
+# to 0.4.1-alpha.1 (32 rows); its Cordis change makes `fiber.inject` read-only
+# (`fiber.setInject()` replaces in-place mutation), which this package does not
+# use. The earlier 0.4.1-alpha.1 changes (`tool-cua` after `tool-jobs`, with
+# `exposedTool: cua_run_code`) and 0.4.0-rc.1 changes remain in the list below.
 #
-# The preset's `order` stays 6: 0.4.1-alpha.1's dsh-web-app presets occupy 1..4
+# The preset's `order` stays 6: 0.4.1-alpha.2's dsh-web-app presets occupy 1..4
 # (ptc=1, chat=2, standard=3, minimal=4; built-in `cordis` is gone), and the
 # registry sorts by `order` with an id tie-break, so 6 stays clear of any
 # built-in or deployed CUA preset. `order` is hard-coded in
@@ -222,7 +221,7 @@
   name: '@deepseek-ai/dsh-plugin-market/tools'
   disabled: true
 
-# dsh-molbio-tools: molecular-biology toolset (73 tools across sequence
+# dsh-molbio-tools: molecular-biology toolset (75 tools across sequence
 # analysis, primers (incl. TaqMan probes and multiplex compatibility),
 # in-silico PCR, cloning (incl. Golden Gate), enzyme catalog, methylation-aware
 # and double digests, plasmids, Sanger verification, proteins (incl. helical

@@ -116,6 +116,9 @@ export function createToolEntries(ctx) {
     // sequencing
     { toolbox: 'sequencing', factory: sequencing.sangerAssembleTool },
     { toolbox: 'sequencing', factory: sequencing.editingOutcomeTool },
+    // update: roadmap #22 (protein) and #24 (RNA)
+    { toolbox: 'protein', factory: protein.coiledCoilDisorderTool },
+    { toolbox: 'sequence', factory: sequence.rnaStructureTool },
   ].map(({ toolbox, factory }) => {
     const definition = typeof factory === 'function' ? factory(ctx) : factory;
     const input = SEQUENCE_FILE_INPUTS[definition.name];

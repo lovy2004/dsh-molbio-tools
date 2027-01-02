@@ -43,6 +43,8 @@ const SEQUENCE_FILE_INPUTS = Object.freeze({
   molbio_protein_features: { inlineKey: 'sequence' },
   molbio_signal_peptide: { inlineKey: 'sequence' },
   molbio_antigenicity: { inlineKey: 'sequence' },
+  molbio_coiled_coil_disorder: { inlineKey: 'sequence' },
+  molbio_rna_structure: { inlineKey: 'sequence' },
 });
 
 const FASTA_FILE = /\.(fa|fasta|fna|fas|faa|ffn|frn)$/i;

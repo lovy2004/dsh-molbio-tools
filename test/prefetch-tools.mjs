@@ -76,10 +76,10 @@ mustInclude('Open this .gb file', 'molbio_parse_genbank', '.gb after whitespace'
 mustInclude('Open this .gbk file', 'molbio_parse_genbank', '.gbk after whitespace');
 mustInclude('parse this pUC118.dna', 'molbio_parse_snapgene', '.dna attached to a filename');
 
-// ── 75-task raw replay: every expect_tools set fits in top-2 ────────────────
+// ── 77-task raw replay: every expect_tools set fits in top-2 ────────────────
 
 const { tasks } = await loadTasks();
-assert.equal(tasks.length, 75);
+assert.equal(tasks.length, 77);
 let withExpectations = 0;
 let rawCovered = 0;
 let rawFirstHit = 0;
@@ -98,9 +98,9 @@ for (const task of tasks) {
   if (predicted[0] !== undefined && expected.includes(predicted[0])) rawFirstHit += 1;
   rawExtras += predicted.filter((name) => !expected.includes(name)).length;
 }
-assert.equal(withExpectations, 73);
+assert.equal(withExpectations, 75);
 assert.equal(rawCovered, withExpectations, 'raw top-2 covers every expect_tools set: ' + rawMisses.join('; '));
-assert.equal(rawFirstHit, 71, 'raw first pick is an expected tool on 71/73 tasks');
+assert.equal(rawFirstHit, 73, 'raw first pick is an expected tool on 73/75 tasks');
 
 // ── current-stage replay: starter retained, group-gated concrete tools ─────
 
@@ -145,10 +145,10 @@ for (const task of tasks) {
   }
   toolPayload.push(basePayload + sum(predicted.map(payload)));
 }
-assert.equal(hiddenTasks, 58);
+assert.equal(hiddenTasks, 60);
 assert.equal(gatedCovered, hiddenTasks, 'group-gated top-2 covers every hidden expected tool: ' + gatedMisses.join('; '));
 assert.equal(gatedExtras, 5, 'the current-stage replay adds five non-required hidden tools');
-assert.equal(gatedPredictions, 68, '68 hidden tools are predicted across the 75 tasks');
+assert.equal(gatedPredictions, 70, '70 hidden tools are predicted across the 77 tasks');
 assert.equal(Math.max(...toolPayload) <= 30000, true, 'gated tool-level prefetch stays within 30,000 chars');
 assert.equal(toolPayload.filter((chars) => chars > 30000).length, 0);
 assert.ok(mean(groupPayload) - mean(toolPayload) > 8000, 'tool-level prefetch removes at least 8k chars on average');
@@ -170,8 +170,8 @@ for (const task of tasks) {
     noExpectExamples.push(`${task.id} -> ${predicted.join(',')}`);
   }
 }
-assert.equal(zeroPredictions, 98);
-assert.equal(mean(zeroPayload), 3618);
+assert.equal(zeroPredictions, 100);
+assert.equal(mean(zeroPayload), 3593);
 assert.equal(Math.max(...zeroPayload), 12956);
 assert.equal(zeroPayload.filter((chars) => chars > 30000).length, 0);
 assert.equal(noExpectPredicted, 1, 'one of the two no-expectation tasks receives a concrete pick (lab_math)');

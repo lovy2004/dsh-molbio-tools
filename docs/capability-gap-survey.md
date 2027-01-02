@@ -1,6 +1,6 @@
 # Capability-gap survey: what to build next in `dsh-molbio-tools`
 
-**Question answered:** given the 52 shipped at the time of this survey (73 as of 1.2.0), zero-dependency, pure-JS `molbio_*` tools, what does the
+**Question answered:** given the 52 shipped at the time of this survey (73 as of 1.2.0; current package: 75), zero-dependency, pure-JS `molbio_*` tools, what does the
 mainstream bioinformatics landscape offer that this toolset does **not**, and which of those gaps are
 (a) genuinely useful to bench/analysis work and (b) plausibly implementable as self-contained
 deterministic algorithms in a few hundred lines of dependency-free JS with **no external data files,
@@ -8,7 +8,7 @@ binaries, network, or reference databases**?
 
 > **Status note (1.2.0).** This survey was written against the 52-tool package. The original delivery
 > list was rows 1–15, 21, 23, 27, 30, 31, 34, 40 and the Cas-family half of row 20; later releases
-> added more tools (current package: 73 tools; see [history.md](history.md)). Remaining rows are
+> added more tools (current package: 75 tools; #22 and #24 delivered; see [history.md](history.md)). Remaining rows are
 > still candidates unless §3 names a blocker; current priorities live in [roadmap.md](roadmap.md).
 > Rankings are left as written so the original judgement can be audited.
 

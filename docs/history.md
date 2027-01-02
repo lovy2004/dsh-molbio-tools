@@ -18,6 +18,7 @@
 
 | 版本 | 交付主题 | 工具数 |
 | --- | --- | --- |
+| 1.5.0 | 2027-01-02 路线图 #22/#24：新增 `molbio_coiled_coil_disorder`（heptad log-odds 卷曲螺旋、IUPred 风格局部无序能量、FoldIndex）与 `molbio_rna_structure`（Nussinov DP + 回溯、点括号/发夹/环、弧线 SVG，500 nt 上限）；适配 DSH 0.4.1-alpha.2；落地更新/修复/适配/提交四套工作流与版本脚本；75 工具 / 77 题；面板 0.1.25 | 75 + loader |
 | 1.4.0 | 2027-01-01 稳定性审计修复：17 High / 30 Medium 清单落地——修掉 mutagenesis 长度死循环、niceTicks/niceStep OOM、primer_check O(n³)、translate ORF O(n²)、MSA DP 预算、silent-site add、结构键推断、PCR 位点列表、ABIF elementCount、FASTQ max_plot_bases、图形卡片崩溃、preset select 按需状态、TN93/Nc/mispriming/PubMed XML 等；新增 24 个 stability 回归套件，73 工具 / 75 题、DSH 0.4.1-alpha.1 不变；面板 0.1.24 | 73 + loader |
 | 1.3.0 | 2026-12-31 按需预取预测器升级：语义层（中文改写/否定作用域/概念同义/文件与动作冲突/记录类动作）+ 从注册表派生的 BM25 能力索引 + 置信门控融合 + 概念题弃权门；新增 5 份独立盲验证集和真实报告回放；真实模型全量 75 题×3 轮 A/B：loader 调用 −36.8%、步数 −17.5%、总 token −17.0%，通过数无显著差异；学习式 reranker 离线实验未启用；73 工具 / 75 题、面板 0.1.23 不变 | 73 + loader |
 | 1.2.0 | 2026-12-30 适配 DSH 0.4.1-alpha.1：preset 吸收 `tool-cua` 行；工作区文本/PNG 写入改用必填 FsWriteOptions（`createMode: 0o644`）；浏览器面板解码 `workspaceFiles.readBytes` 的 `Blob` 结果；按需工具箱组级 guidance 改为整组可见后一次渲染，消除预取/加载反复改写提示段的缓存失效；兼容下界抬到 0.4.1-alpha.1、CI pin 与 Store 证据同步；面板 0.1.23 | 73 + loader |

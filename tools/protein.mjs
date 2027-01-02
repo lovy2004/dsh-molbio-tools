@@ -4,6 +4,7 @@ import { scanProteinFeatures, signalPeptideAnalysis, renderSignalPeptideProfile,
 import { chargeCurve, renderChargeCurve } from '../protein-charge.mjs';
 import { helicalWheel, renderHelicalWheel, hydropathyProfile, renderHydropathyPlot } from '../protein-structure.mjs';
 import { proteinProperties, peptideDigest, CODON_HOSTS, codonOptimize } from '../protein.mjs';
+import { proteinDisorderProfile } from '../protein-disorder.mjs';
 import { writeSvgFile } from './picture.mjs';
 import { ATTACHED_IMAGE_SCHEMA, PICTURE_OUTPUT_PARAMS, define, imageNote, mergePictureOutputs, requiredString } from './toolkit.mjs';
 
@@ -687,4 +688,156 @@ const antigenicityTool = define({
   },
 });
 
-export { proteinPropsTool, proteinChargeTool, peptideDigestTool, codonOptimizeTool, helicalWheelTool, hydropathyTool, proteinFeaturesTool, signalPeptideTool, antigenicityTool };
+const coiledCoilDisorderTool = define({
+  name: 'molbio_coiled_coil_disorder',
+  description: 'Estimate coiled-coil, disorder and FoldIndex heuristics for a protein sequence: a COILS-style 28-residue window log-odds scan over all seven heptad registers (simplified heptad-propensity matrix, not the original Lupas COILS matrix), an IUPred-style local pairwise-energy disorder profile (Kyte-Doolittle contact energies, window default 25; NOT IUPred/IUPred2A), and the charge-hydropathy / FoldIndex boundary (2.785 * normalized mean hydropathy - |mean net charge at pH 7| - 1.151). Returns candidate coiled-coil regions, disorder regions, the whole-protein FoldIndex, and per-residue disorder scores. All numbers are sequence heuristics, not trained structure predictors.',
+  parameters: {
+    type: 'object',
+    required: ['sequence'],
+    properties: {
+      sequence: requiredString('Protein sequence (one-letter amino acid codes).'),
+      disorder_window: { type: 'integer', minimum: 5, maximum: 101, description: 'Odd local window in residues for the disorder energy average (5-101, default 25).' },
+      disorder_threshold: { type: 'number', minimum: 0, maximum: 1, description: 'Disorder score threshold for a region (0-1, default 0.5).' },
+      min_region_length: { type: 'integer', minimum: 1, maximum: 1000, description: 'Minimum consecutive residues for a reported disorder region (default 3).' },
+      coiled_coil_threshold: { type: 'number', minimum: 0, maximum: 1, description: 'Heuristic coiled-coil probability-like score threshold (0-1, default 0.5).' },
+      max_regions: { type: 'integer', minimum: 1, maximum: 2000, description: 'Maximum reported coiled-coil and disorder regions (default 200 each).' },
+    },
+  },
+  outputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['length', 'disorder_window', 'disorder_threshold', 'min_region_length', 'coiled_coil_threshold', 'coiled_coil', 'disorder', 'fold_index', 'notes'],
+    properties: {
+      length: { type: 'integer' },
+      disorder_window: { type: 'integer' },
+      disorder_threshold: { type: 'number' },
+      min_region_length: { type: 'integer' },
+      coiled_coil_threshold: { type: 'number' },
+      coiled_coil: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['evaluated', 'window', 'registers_scanned', 'best_score', 'best_probability', 'best_start', 'best_end', 'best_register', 'regions', 'truncated'],
+        properties: {
+          evaluated: { type: 'boolean' },
+          window: { type: 'integer' },
+          registers_scanned: { type: 'integer' },
+          best_score: { type: 'number' },
+          best_probability: { type: 'number' },
+          best_start: { type: 'integer' },
+          best_end: { type: 'integer' },
+          best_register: { type: 'integer' },
+          regions: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['start', 'end', 'length', 'peak_window_start', 'peak_window_end', 'register', 'score', 'probability'],
+              properties: {
+                start: { type: 'integer' },
+                end: { type: 'integer' },
+                length: { type: 'integer' },
+                peak_window_start: { type: 'integer' },
+                peak_window_end: { type: 'integer' },
+                register: { type: 'integer' },
+                score: { type: 'number' },
+                probability: { type: 'number' },
+              },
+            },
+          },
+          truncated: { type: 'boolean' },
+        },
+      },
+      disorder: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['window', 'threshold', 'min_region_length', 'mean_score', 'max_score', 'max_position', 'regions', 'truncated', 'points'],
+        properties: {
+          window: { type: 'integer' },
+          threshold: { type: 'number' },
+          min_region_length: { type: 'integer' },
+          mean_score: { type: 'number' },
+          max_score: { type: 'number' },
+          max_position: { type: 'integer' },
+          regions: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['start', 'end', 'length', 'mean_score', 'max_score', 'max_position'],
+              properties: {
+                start: { type: 'integer' },
+                end: { type: 'integer' },
+                length: { type: 'integer' },
+                mean_score: { type: 'number' },
+                max_score: { type: 'number' },
+                max_position: { type: 'integer' },
+              },
+            },
+          },
+          truncated: { type: 'boolean' },
+          points: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['position', 'amino_acid', 'score'],
+              properties: {
+                position: { type: 'integer' },
+                amino_acid: { type: 'string' },
+                score: { type: 'number' },
+              },
+            },
+          },
+        },
+      },
+      fold_index: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['mean_hydropathy', 'mean_hydropathy_normalized', 'mean_net_charge_ph7', 'abs_mean_net_charge_ph7', 'charge_hydropathy_boundary', 'fold_index', 'fold_index_class', 'charge_hydropathy_class', 'pka_set'],
+        properties: {
+          mean_hydropathy: { type: 'number' },
+          mean_hydropathy_normalized: { type: 'number' },
+          mean_net_charge_ph7: { type: 'number' },
+          abs_mean_net_charge_ph7: { type: 'number' },
+          charge_hydropathy_boundary: { type: 'number' },
+          fold_index: { type: 'number' },
+          fold_index_class: { type: 'string', enum: ['folded_tendency', 'disordered_tendency'] },
+          charge_hydropathy_class: { type: 'string', enum: ['folded_tendency', 'disordered_tendency'] },
+          pka_set: { type: 'string' },
+        },
+      },
+      notes: { type: 'array', items: { type: 'string' } },
+    },
+  },
+  render(value) {
+    const lines = [];
+    const coil = value.coiled_coil;
+    if (!coil.evaluated) lines.push(`${value.length} aa · coiled-coil: not evaluated (shorter than the 28-residue window)`);
+    else {
+      lines.push(`${value.length} aa · coiled-coil: best 28-residue window ${coil.best_start}-${coil.best_end} (register ${coil.best_register}, score ${coil.best_score}, p≈${coil.best_probability}); ${coil.regions.length} candidate region(s) at threshold ${value.coiled_coil_threshold}`);
+      for (const region of coil.regions.slice(0, 10)) lines.push(`  coiled-coil ${region.start}-${region.end} (${region.length} aa; peak ${region.peak_window_start}-${region.peak_window_end}, register ${region.register}, score ${region.score}, p≈${region.probability})`);
+      if (coil.regions.length > 10) lines.push(`  ... ${coil.regions.length - 10} more`);
+      if (coil.truncated) lines.push('  coiled-coil region list truncated');
+    }
+    const disorder = value.disorder;
+    lines.push(`disorder (IUPred-style local pairwise energy, window ${disorder.window}): mean ${disorder.mean_score}, max ${disorder.max_score} at ${disorder.max_position}; ${disorder.regions.length} region(s) at or above ${value.disorder_threshold} (min length ${value.min_region_length})`);
+    for (const region of disorder.regions.slice(0, 10)) lines.push(`  disorder ${region.start}-${region.end} (${region.length} aa, mean ${region.mean_score}, max ${region.max_score} at ${region.max_position})`);
+    if (disorder.regions.length > 10) lines.push(`  ... ${disorder.regions.length - 10} more`);
+    if (disorder.truncated) lines.push('  disorder region list truncated');
+    const fi = value.fold_index;
+    lines.push(`FoldIndex ${fi.fold_index} (${fi.fold_index_class}); mean hydropathy ${fi.mean_hydropathy} (normalized ${fi.mean_hydropathy_normalized}), mean charge at pH 7 ${fi.mean_net_charge_ph7} (|q| ${fi.abs_mean_net_charge_ph7}); charge-hydropathy boundary ${fi.charge_hydropathy_boundary}`);
+    for (const note of value.notes) lines.push(`note: ${note}`);
+    return lines.join('\n');
+  },
+  execute(args) {
+    return proteinDisorderProfile(args.sequence, {
+      disorderWindow: args.disorder_window,
+      disorderThreshold: args.disorder_threshold,
+      minRegionLength: args.min_region_length,
+      coiledCoilThreshold: args.coiled_coil_threshold,
+      maxRegions: args.max_regions,
+    });
+  },
+});
+
+export { proteinPropsTool, proteinChargeTool, peptideDigestTool, codonOptimizeTool, helicalWheelTool, hydropathyTool, proteinFeaturesTool, signalPeptideTool, antigenicityTool, coiledCoilDisorderTool };
